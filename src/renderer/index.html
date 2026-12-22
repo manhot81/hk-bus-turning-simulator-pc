@@ -24,6 +24,9 @@
         <option value="3">4. Left Gentle Curve</option>
         <option value="4">5. Chicane / S-Bend</option>
         <option value="5">6. Tight Estate Turn</option>
+        <option value="6">7. Give Way Left (T-Junction 讓路左轉)</option>
+        <option value="7">8. Give Way Right (T-Junction 讓路右轉)</option>
+        <option value="8">9. Give Way Left (Slip Road 讓路匯入)</option>
       </select>
 
       <div class="flex items-center gap-1 shrink-0" role="group" aria-label="Camera views">
@@ -39,6 +42,11 @@
         <span id="wheelStatusLabel">Wheel Setup</span>
       </button>
 
+      <label class="toggle-pill flex items-center gap-1 cursor-pointer" title="Toggle oncoming main-road traffic on Give Way corners">
+        <input type="checkbox" id="toggleTraffic" class="hidden" checked />
+        <span class="relative w-7 h-4 rounded-full bg-slate-700 border border-slate-600"></span>
+        <span>Traffic</span>
+      </label>
       <label class="toggle-pill flex items-center gap-1 cursor-pointer">
         <input type="checkbox" id="toggleTrails" class="hidden" checked />
         <span class="relative w-7 h-4 rounded-full bg-slate-700 border border-slate-600"></span>
@@ -100,6 +108,12 @@
           <span class="text-slate-500">|</span>
           <span id="inputSourceBadge" class="text-[10px] font-semibold text-slate-300">KB / Mouse</span>
         </div>
+      </div>
+
+      <!-- Look Left / Look Right Quick-Peek Controls (Driver View / Give Way check) -->
+      <div class="absolute bottom-2 right-2 z-10 flex items-center gap-1.5">
+        <button id="btnLookLeft" style="touch-action:none;" class="bg-slate-900/88 hover:bg-slate-800 active:bg-sky-700 text-slate-100 border border-slate-600 rounded-lg px-2.5 py-1 text-[11px] font-bold shadow-lg" title="Hold to glance Left (Z key or bound wheel button)">◀ Look L (Z)</button>
+        <button id="btnLookRight" style="touch-action:none;" class="bg-slate-900/88 hover:bg-slate-800 active:bg-sky-700 text-slate-100 border border-slate-600 rounded-lg px-2.5 py-1 text-[11px] font-bold shadow-lg" title="Hold to glance Right (X key or bound wheel button)">Look R (X) ▶</button>
       </div>
     </div>
 
@@ -420,6 +434,14 @@
             <button data-btn-action="shiftDown" class="btn-bind-action bg-slate-900 hover:bg-slate-700 border border-slate-600 rounded-lg p-2 text-left">
               <div class="text-[10px] text-slate-400">Shift Down (D→N→R)</div>
               <div id="btnLabel_shiftDown" class="font-mono font-bold text-amber-300 text-[11px] truncate">Unbound</div>
+            </button>
+            <button data-btn-action="lookLeft" class="btn-bind-action bg-slate-900 hover:bg-slate-700 border border-slate-600 rounded-lg p-2 text-left">
+              <div class="text-[10px] text-slate-400">Look Left (Hold)</div>
+              <div id="btnLabel_lookLeft" class="font-mono font-bold text-cyan-300 text-[11px] truncate">Unbound</div>
+            </button>
+            <button data-btn-action="lookRight" class="btn-bind-action bg-slate-900 hover:bg-slate-700 border border-slate-600 rounded-lg p-2 text-left">
+              <div class="text-[10px] text-slate-400">Look Right (Hold)</div>
+              <div id="btnLabel_lookRight" class="font-mono font-bold text-cyan-300 text-[11px] truncate">Unbound</div>
             </button>
             <button data-btn-action="cycleCam" class="btn-bind-action bg-slate-900 hover:bg-slate-700 border border-slate-600 rounded-lg p-2 text-left">
               <div class="text-[10px] text-slate-400">Cycle Camera</div>

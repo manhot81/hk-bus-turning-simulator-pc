@@ -46,6 +46,8 @@
     buttons: {
       shiftUp: null,      // { deviceId, button }
       shiftDown: null,
+      lookLeft: null,
+      lookRight: null,
       cycleCam: null,
       reset: null,
       logRun: null,
@@ -643,8 +645,10 @@
       this.state.throttle = tLinear > 0 ? Math.pow(tLinear, tGamma) : 0;
       this.state.brake = bLinear > 0 ? Math.pow(bLinear, bGamma) : 0;
       this.state.pedalsActiveThisFrame = this.state.throttle > 0.015 || this.state.brake > 0.015;
+      this.state.lookLeftHeld = false;
+      this.state.lookRightHeld = false;
 
-      // 3. Edge-triggered Button Bindings
+      // 3. Button Bindings (hold-type for lookLeft/lookRight, edge-triggered for discrete actions)
       Object.keys(this.profile.buttons).forEach((action) => {
         const binding = this.profile.buttons[action];
         if (!binding || binding.button === null || binding.button === undefined) return;
@@ -653,6 +657,14 @@
 
         const key = `${gp.index}:${binding.button}`;
         const pressed = !!gp.buttons[binding.button].pressed;
+        if (action === 'lookLeft') {
+          if (pressed) this.state.lookLeftHeld = true;
+          return;
+        }
+        if (action === 'lookRight') {
+          if (pressed) this.state.lookRightHeld = true;
+          return;
+        }
         const wasPressed = !!this.prevButtons.get(key);
         if (pressed && !wasPressed) {
           if (this.callbacks && typeof this.callbacks.onAction === 'function') {

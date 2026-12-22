@@ -49,7 +49,10 @@
     { name: 'Right 90° Junction', turnDir: 1, turnDeg: 90, curbRadius: 3.2, exitLanes: 2, targetLaneIdx: 1, isSCurve: false, tip: 'Right turn: move forward until your shoulder passes the center line before turning right into the exit lane.' },
     { name: 'Left Gentle Curve', turnDir: -1, turnDeg: -50, curbRadius: 6.0, exitLanes: 2, targetLaneIdx: 0, isSCurve: false, tip: 'Gentle curve: small steady steering angle (-15° to -25°) keeps both wheels cleanly centered.' },
     { name: 'Chicane / S-Bend', turnDir: -1, turnDeg: -65, curbRadius: 3.6, exitLanes: 2, targetLaneIdx: 0, isSCurve: true, tip: 'S-Bend: commit early on the first left, then unwind smoothly through 0° before the counter-steer.' },
-    { name: 'Tight Estate Turn', turnDir: -1, turnDeg: -105, curbRadius: 2.2, exitLanes: 2, targetLaneIdx: 0, isSCurve: false, tip: 'Estate turn: use full -40° lock cleanly and monitor the L MIRROR Min/Max curb distance.' }
+    { name: 'Tight Estate Turn', turnDir: -1, turnDeg: -105, curbRadius: 2.2, exitLanes: 2, targetLaneIdx: 0, isSCurve: false, tip: 'Estate turn: use full -40° lock cleanly and monitor the L MIRROR Min/Max curb distance.' },
+    { name: 'Give Way Left (T-Junction)', turnDir: -1, turnDeg: -90, curbRadius: 2.6, exitLanes: 2, targetLaneIdx: 0, isGiveWay: true, giveWayType: 't-left', tip: 'HK Give Way Left (讓路左轉): slow down & stop at the double broken Give Way line, hold Look R (X) to check oncoming main-road traffic, then sweep cleanly into the nearside left lane.' },
+    { name: 'Give Way Right (T-Junction)', turnDir: 1, turnDeg: 90, curbRadius: 2.8, exitLanes: 2, targetLaneIdx: 1, isGiveWay: true, giveWayType: 't-right', tip: 'HK Give Way Right (讓路右轉): yield at the double broken line, check BOTH Right (X) and Left (Z) for a clear gap in both lanes, pull past the centerline, then turn into the far lane.' },
+    { name: 'Give Way Left (Slip Road)', turnDir: -1, turnDeg: -52, curbRadius: 3.2, exitLanes: 2, targetLaneIdx: 0, isGiveWay: true, giveWayType: 'slip-left', tip: 'HK Give Way Slip Road (讓路左轉匯入): angle along the slip lane, yield at the double broken line while checking Right (X) for main-road traffic, and merge smoothly without clipping the kerb or splitter island.' }
   ];
 
   const MIRROR_SIZES = ['L', 'XL', 'M', 'Off'];
@@ -61,12 +64,15 @@
   const controlsEl = document.getElementById('controls');
   const scenarioSelect = document.getElementById('scenarioSelect');
   const camModeBtns = document.querySelectorAll('.cam-mode-btn');
+  const toggleTraffic = document.getElementById('toggleTraffic');
   const toggleTrails = document.getElementById('toggleTrails');
   const toggleRefs = document.getElementById('toggleRefs');
   const mirrorSizeBtn = document.getElementById('mirrorSizeBtn');
   const toggleControlsBtn = document.getElementById('toggleControlsBtn');
   const resetBtn = document.getElementById('resetBtn');
   const fullscreenBtn = document.getElementById('fullscreenBtn');
+  const btnLookLeft = document.getElementById('btnLookLeft');
+  const btnLookRight = document.getElementById('btnLookRight');
 
   const wheelSetupBtn = document.getElementById('wheelSetupBtn');
   const wheelStatusDot = document.getElementById('wheelStatusDot');
@@ -169,6 +175,8 @@
   let cabShellGroup = null;
   let driverDashGroup = null;
   let roadGroup = null;
+  let trafficGroup = null;
+  let trafficCars = [];
   let refsGroup = null;
   let mirrorStalkGroup = null;
   let brakeLightMat = null;
@@ -189,6 +197,7 @@
   let contextLost = false;
   let wheelModalOpen = false;
   let lastInspectorUpdate = 0;
+  let headYawRad = 0;
 
   let audioCtx = null;
 
@@ -197,6 +206,8 @@
     holdGas: false,
     holdBrake: false,
     holdRev: false,
+    holdLookLeft: false,
+    holdLookRight: false,
     cruiseOn: false,
     draggingWheel: false,
     lastWheelAngle: 0,
@@ -221,6 +232,8 @@
     clearRight: 9.99,
     curbHit: false,
     curbHitAlerted: false,
+    trafficHit: false,
+    trafficHitAlerted: false,
     seeded: false,
     leftMin: Infinity,
     leftMax: -Infinity,
@@ -387,6 +400,8 @@
     telemetry.seeded = false;
     telemetry.curbHit = false;
     telemetry.curbHitAlerted = false;
+    telemetry.trafficHit = false;
+    telemetry.trafficHitAlerted = false;
     telemetry.leftMin = Infinity;
     telemetry.leftMax = -Infinity;
     telemetry.rightMin = Infinity;
@@ -825,11 +840,516 @@
   }
 
   // =========================================================================
-  // 7. ROAD SCENARIO BUILDER
+  // 7. ROAD SCENARIO BUILDER (INCLUDING HK GIVE WAY 讓路 CORNERS & TRAFFIC)
   // =========================================================================
+  let cachedGiveWaySignTex = null;
+  let cachedGiveWayRoadTex = null;
+
+  function createGiveWaySignTexture() {
+    if (cachedGiveWaySignTex) return cachedGiveWaySignTex;
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 256;
+    const ctx = c.getContext('2d');
+    ctx.clearRect(0, 0, 256, 256);
+
+    // Inverted equilateral triangle with bold HK red border
+    ctx.beginPath();
+    ctx.moveTo(22, 26);
+    ctx.lineTo(234, 26);
+    ctx.lineTo(128, 226);
+    ctx.closePath();
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.lineWidth = 22;
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#dc2626';
+    ctx.stroke();
+
+    ctx.fillStyle = '#0f172a';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '800 30px "Segoe UI", Arial, sans-serif';
+    ctx.fillText('GIVE', 128, 66);
+    ctx.fillText('WAY', 128, 98);
+    ctx.font = '800 34px "Microsoft JhengHei", "PingFang HK", sans-serif';
+    ctx.fillText('讓路', 128, 144);
+
+    cachedGiveWaySignTex = new THREE.CanvasTexture(c);
+    return cachedGiveWaySignTex;
+  }
+
+  function createGiveWayRoadTexture() {
+    if (cachedGiveWayRoadTex) return cachedGiveWayRoadTex;
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 256;
+    const ctx = c.getContext('2d');
+    ctx.clearRect(0, 0, 256, 256);
+
+    // HK Road Users' Code inverted white Give Way triangle painted on asphalt
+    ctx.beginPath();
+    ctx.moveTo(28, 22);
+    ctx.lineTo(228, 22);
+    ctx.lineTo(128, 234);
+    ctx.closePath();
+    ctx.lineWidth = 24;
+    ctx.lineJoin = 'miter';
+    ctx.strokeStyle = '#f8fafc';
+    ctx.stroke();
+
+    cachedGiveWayRoadTex = new THREE.CanvasTexture(c);
+    return cachedGiveWayRoadTex;
+  }
+
+  function clearTraffic() {
+    trafficCars = [];
+    if (trafficGroup) {
+      while (trafficGroup.children.length > 0) trafficGroup.remove(trafficGroup.children[0]);
+    }
+  }
+
+  function createTrafficCarMesh(colorHex, isHkTaxi) {
+    const g = new THREE.Group();
+    const bodyMat = new THREE.MeshLambertMaterial({ color: colorHex });
+    const cabinMat = new THREE.MeshLambertMaterial({ color: isHkTaxi ? 0xe2e8f0 : colorHex });
+    const glassMat = new THREE.MeshLambertMaterial({ color: 0x0f172a });
+    const wheelMat = new THREE.MeshLambertMaterial({ color: 0x111827 });
+    const headMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+    const tailMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+
+    // Local car frame: +X forward, -X rear (aligned with travel heading directly via rotation.y = -heading)
+    const lower = new THREE.Mesh(new THREE.BoxGeometry(4.3, 0.72, 1.78), bodyMat);
+    lower.position.set(0, 0.62, 0);
+    g.add(lower);
+
+    const upper = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.56, 1.56), cabinMat);
+    upper.position.set(-0.2, 1.24, 0);
+    g.add(upper);
+
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(2.34, 0.44, 1.59), glassMat);
+    glass.position.set(-0.2, 1.23, 0);
+    g.add(glass);
+
+    if (isHkTaxi) {
+      const sign = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.16, 0.56), new THREE.MeshBasicMaterial({ color: 0xfef9c3 }));
+      sign.position.set(-0.15, 1.60, 0);
+      g.add(sign);
+    }
+
+    [-0.58, 0.58].forEach((zOff) => {
+      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.18, 0.30), headMat);
+      hl.position.set(2.16, 0.66, zOff);
+      g.add(hl);
+      const tl = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.18, 0.30), tailMat);
+      tl.position.set(-2.16, 0.68, zOff);
+      g.add(tl);
+    });
+
+    [[-1.35, -0.88], [-1.35, 0.88], [1.35, -0.88], [1.35, 0.88]].forEach(([wx, wz]) => {
+      const w = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.22, 12), wheelMat);
+      w.rotation.x = Math.PI / 2;
+      w.position.set(wx, 0.32, wz);
+      g.add(w);
+    });
+
+    return g;
+  }
+
+  function spawnTrafficLane(originPt, dirVec, laneOffsetS, startD, endD, count, speedMps) {
+    if (!trafficGroup) return;
+    const nrmVec = { x: -dirVec.z, z: dirVec.x };
+    const heading = Math.atan2(dirVec.z, dirVec.x);
+    const totalLen = endD - startD;
+    const spacing = totalLen / count;
+    const palette = [
+      { color: 0xdc2626, taxi: true },   // Classic HK Urban Red Taxi
+      { color: 0xe2e8f0, taxi: false },  // Silver/White sedan
+      { color: 0x2563eb, taxi: false },  // Blue sedan
+      { color: 0x475569, taxi: false }   // Grey sedan
+    ];
+
+    for (let i = 0; i < count; i++) {
+      const style = palette[(trafficCars.length + i) % palette.length];
+      const mesh = createTrafficCarMesh(style.color, style.taxi);
+      trafficGroup.add(mesh);
+      const d0 = startD + i * spacing + 4;
+      const car = {
+        mesh,
+        originPt,
+        dirVec,
+        nrmVec,
+        laneOffsetS,
+        startD,
+        endD,
+        d: d0,
+        speed: speedMps,
+        heading,
+        x: 0,
+        z: 0
+      };
+      car.x = originPt.x + dirVec.x * car.d + nrmVec.x * laneOffsetS;
+      car.z = originPt.z + dirVec.z * car.d + nrmVec.z * laneOffsetS;
+      mesh.position.set(car.x, 0, car.z);
+      mesh.rotation.y = -heading;
+      trafficCars.push(car);
+    }
+  }
+
+  function updateTraffic(dt) {
+    const showTraffic = !!(toggleTraffic && toggleTraffic.checked);
+    if (trafficGroup) trafficGroup.visible = showTraffic;
+    if (!showTraffic || trafficCars.length === 0) return;
+
+    const spanCheckPts = [
+      localToWorld(0, BUS.zFront + 0.4),
+      localToWorld(0, 0),
+      localToWorld(0, BUS.zRear - 0.4)
+    ];
+
+    for (let i = 0; i < trafficCars.length; i++) {
+      const car = trafficCars[i];
+      car.d += car.speed * dt;
+      if (car.d > car.endD) car.d = car.startD + (car.d - car.endD);
+      car.x = car.originPt.x + car.dirVec.x * car.d + car.nrmVec.x * car.laneOffsetS;
+      car.z = car.originPt.z + car.dirVec.z * car.d + car.nrmVec.z * car.laneOffsetS;
+      car.mesh.position.set(car.x, 0, car.z);
+
+      for (let j = 0; j < spanCheckPts.length; j++) {
+        const bp = spanCheckPts[j];
+        if (Math.hypot(bp.x - car.x, bp.z - car.z) < 2.25) {
+          telemetry.trafficHit = true;
+          if (!telemetry.trafficHitAlerted) {
+            telemetry.trafficHitAlerted = true;
+            playCurbThump();
+            moza.pulseCurbHaptic();
+          }
+        }
+      }
+    }
+  }
+
+  function addGiveWayMarkingsAndSign(stopZ, apprLeftX, whiteMat, signPos, signRotY) {
+    // HK Double Broken White Give Way Lines (-- -- --) across approach left lane
+    const dashW = 0.55;
+    const dashStep = 0.88;
+    [-0.17, 0.17].forEach((zOff) => {
+      for (let x = apprLeftX + 0.35; x < -0.15; x += dashStep) {
+        const dash = new THREE.Mesh(new THREE.PlaneGeometry(dashW, 0.14), whiteMat);
+        dash.rotation.x = -Math.PI / 2;
+        dash.position.set(x, 0.027, stopZ + zOff);
+        roadGroup.add(dash);
+      }
+    });
+
+    // Painted Inverted White Give Way Triangle (▽) on asphalt ahead of Give Way line
+    const triMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.65, 2.35),
+      new THREE.MeshBasicMaterial({ map: createGiveWayRoadTexture(), transparent: true, depthWrite: false })
+    );
+    triMesh.rotation.x = -Math.PI / 2;
+    triMesh.position.set(-LANE_W / 2, 0.028, stopZ + 3.4);
+    roadGroup.add(triMesh);
+
+    // 3D Roadside HK "GIVE WAY / 讓路" Triangular Sign on Metal Pole
+    const poleMat = new THREE.MeshLambertMaterial({ color: 0x64748b });
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 2.55, 8), poleMat);
+    pole.position.set(signPos.x, 1.275, signPos.z);
+    roadGroup.add(pole);
+
+    const signMat = new THREE.MeshBasicMaterial({
+      map: createGiveWaySignTexture(),
+      transparent: true,
+      side: THREE.DoubleSide
+    });
+    const signBoard = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.95), signMat);
+    signBoard.position.set(signPos.x, 2.38, signPos.z + 0.06);
+    signBoard.rotation.y = signRotY || 0;
+    roadGroup.add(signBoard);
+  }
+
+  function buildGiveWayScenario(sc) {
+    const apprLeftX = -LANE_W;
+    const apprRightX = LANE_W;
+    const stopZ = 2.0;
+    const apprStartZ = 48.0;
+
+    const asphaltMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
+    const whiteMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+    const markerMat = new THREE.MeshBasicMaterial({ color: 0xcbd5e1, transparent: true, opacity: 0.65 });
+    const curbTopMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
+    const curbWallA = new THREE.MeshLambertMaterial({ color: 0x64748b });
+    const curbWallB = new THREE.MeshLambertMaterial({ color: 0x475569 });
+    const curbH = 0.24;
+
+    const buildCurbArc = (pStart, corner, pEnd, radius) => {
+      const v1 = { x: pStart.x - corner.x, z: pStart.z - corner.z };
+      const v2 = { x: pEnd.x - corner.x, z: pEnd.z - corner.z };
+      const l1 = Math.hypot(v1.x, v1.z) || 1;
+      const l2 = Math.hypot(v2.x, v2.z) || 1;
+      const u1 = { x: v1.x / l1, z: v1.z / l1 };
+      const u2 = { x: v2.x / l2, z: v2.z / l2 };
+      const dot = Math.max(-0.99, Math.min(0.99, u1.x * u2.x + u1.z * u2.z));
+      const tanLen = Math.min(radius / Math.max(Math.tan(Math.acos(dot) / 2), 0.25), l1 * 0.45, l2 * 0.45);
+      const t1 = { x: corner.x + u1.x * tanLen, z: corner.z + u1.z * tanLen };
+      const t2 = { x: corner.x + u2.x * tanLen, z: corner.z + u2.z * tanLen };
+      const pts = [pStart];
+      for (let i = 0; i <= 16; i++) {
+        const t = i / 16;
+        const mt = 1 - t;
+        pts.push({
+          x: mt * mt * t1.x + 2 * mt * t * corner.x + t * t * t2.x,
+          z: mt * mt * t1.z + 2 * mt * t * corner.z + t * t * t2.z
+        });
+      }
+      pts.push(pEnd);
+      return pts;
+    };
+
+    const addCurbMesh = (pts, sideSign) => {
+      for (let i = 0; i < pts.length - 1; i++) {
+        const a = pts[i];
+        const b = pts[i + 1];
+        const dx = b.x - a.x;
+        const dz = b.z - a.z;
+        const len = Math.hypot(dx, dz);
+        if (len < 0.05) continue;
+        const ang = Math.atan2(dz, dx);
+        const wall = new THREE.Mesh(
+          new THREE.BoxGeometry(len + 0.04, curbH, 0.35),
+          i % 2 === 0 ? curbWallA : curbWallB
+        );
+        wall.position.set((a.x + b.x) / 2, curbH / 2, (a.z + b.z) / 2);
+        wall.rotation.y = -ang;
+        roadGroup.add(wall);
+
+        const walk = new THREE.Mesh(new THREE.BoxGeometry(len + 0.05, curbH, 2.2), curbTopMat);
+        const nx = sideSign * (dz / len);
+        const nz = sideSign * (-dx / len);
+        walk.position.set((a.x + b.x) / 2 + nx * 1.15, curbH / 2, (a.z + b.z) / 2 + nz * 1.15);
+        walk.rotation.y = -ang;
+        roadGroup.add(walk);
+      }
+    };
+
+    // Common Approach Road markings (centerline, distance bars, arrows)
+    for (let z = apprStartZ - 1; z > stopZ + 6.5; z -= 3.2) {
+      const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 1.5), whiteMat);
+      dash.rotation.x = -Math.PI / 2;
+      dash.position.set(0, 0.025, z);
+      roadGroup.add(dash);
+    }
+    [-0.14, 0.14].forEach((ox) => {
+      const dbl = new THREE.Mesh(new THREE.PlaneGeometry(0.1, 6.5), whiteMat);
+      dbl.rotation.x = -Math.PI / 2;
+      dbl.position.set(ox, 0.025, stopZ + 3.25);
+      roadGroup.add(dbl);
+    });
+    [12, 17, 22].forEach((mz) => {
+      const bar = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.15), markerMat);
+      bar.rotation.x = -Math.PI / 2;
+      bar.position.set(apprLeftX + 0.4, 0.026, mz);
+      roadGroup.add(bar);
+    });
+    [12, 22, 32].forEach((az) => {
+      const shaft = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 1.9), markerMat);
+      shaft.rotation.x = -Math.PI / 2;
+      shaft.position.set(-LANE_W / 2, 0.026, az);
+      roadGroup.add(shaft);
+      const hL = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.72), markerMat);
+      hL.rotation.x = -Math.PI / 2;
+      hL.rotation.z = -0.58;
+      hL.position.set(-LANE_W / 2 - 0.18, 0.026, az - 0.88);
+      roadGroup.add(hL);
+      const hR = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.72), markerMat);
+      hR.rotation.x = -Math.PI / 2;
+      hR.rotation.z = 0.58;
+      hR.position.set(-LANE_W / 2 + 0.18, 0.026, az - 0.88);
+      roadGroup.add(hR);
+    });
+
+    const lampMat = new THREE.MeshLambertMaterial({ color: 0x475569 });
+    [
+      { x: apprLeftX - 1.2, z: 14 }, { x: apprRightX + 1.2, z: 14 },
+      { x: apprLeftX - 1.2, z: 28 }, { x: apprRightX + 1.2, z: 28 },
+      { x: apprLeftX - 1.2, z: 42 }, { x: apprRightX + 1.2, z: 42 }
+    ].forEach((lp) => {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 5.2, 6), lampMat);
+      pole.position.set(lp.x, 2.6, lp.z);
+      roadGroup.add(pole);
+    });
+
+    if (sc.giveWayType === 't-left' || sc.giveWayType === 't-right') {
+      // Authentic HK 2-Lane Main Road T-Junction
+      const mainHalfLen = 48;
+      const southCurbZ = stopZ;          // z = 2.0
+      const centerZ = stopZ - LANE_W;    // z = -1.5
+      const northCurbZ = stopZ - 2 * LANE_W; // z = -5.0
+
+      const apprRoad = new THREE.Mesh(new THREE.PlaneGeometry(apprRightX - apprLeftX + 1.2, apprStartZ - centerZ + 4), asphaltMat);
+      apprRoad.rotation.x = -Math.PI / 2;
+      apprRoad.position.set(0, 0.0, (apprStartZ + centerZ) / 2);
+      roadGroup.add(apprRoad);
+
+      const mainRoad = new THREE.Mesh(new THREE.PlaneGeometry(mainHalfLen * 2, LANE_W * 2), asphaltMat);
+      mainRoad.rotation.x = -Math.PI / 2;
+      mainRoad.position.set(0, 0.005, centerZ);
+      roadGroup.add(mainRoad);
+
+      // Main road center broken line
+      for (let x = -mainHalfLen + 2; x <= mainHalfLen - 2; x += 3.6) {
+        const dash = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.15), whiteMat);
+        dash.rotation.x = -Math.PI / 2;
+        dash.position.set(x, 0.025, centerZ);
+        roadGroup.add(dash);
+      }
+
+      // Target exit lane highlight patch
+      const isLeft = sc.giveWayType === 't-left';
+      const targetPatch = new THREE.Mesh(
+        new THREE.PlaneGeometry(16, LANE_W - 0.15),
+        new THREE.MeshBasicMaterial({ color: 0x10b981, transparent: true, opacity: 0.28 })
+      );
+      targetPatch.rotation.x = -Math.PI / 2;
+      targetPatch.position.set(isLeft ? -18 : 18, 0.015, isLeft ? (southCurbZ - LANE_W / 2) : (northCurbZ + LANE_W / 2));
+      roadGroup.add(targetPatch);
+
+      // Curbs with rounded T-junction fillets + continuous far kerb across T-top
+      const leftCurb = buildCurbArc({ x: apprLeftX, z: apprStartZ }, { x: apprLeftX, z: southCurbZ }, { x: -mainHalfLen, z: southCurbZ }, sc.curbRadius);
+      const rightCurb = buildCurbArc({ x: apprRightX, z: apprStartZ }, { x: apprRightX, z: southCurbZ }, { x: mainHalfLen, z: southCurbZ }, 2.8);
+      const farCurb = [{ x: -mainHalfLen, z: northCurbZ }, { x: mainHalfLen, z: northCurbZ }];
+
+      addCurbMesh(leftCurb, 1);
+      addCurbMesh(rightCurb, -1);
+      addCurbMesh(farCurb, 1);
+
+      // Give Way double dashed line, road triangle, and HK sign
+      addGiveWayMarkingsAndSign(stopZ, apprLeftX, whiteMat, { x: apprLeftX - 0.85, z: stopZ + 1.4 }, 0);
+
+      // Opposite T-junction chevron warning posts along far kerb
+      [-6, 0, 6].forEach((cx) => {
+        const post = new THREE.Mesh(
+          new THREE.BoxGeometry(0.45, 0.85, 0.08),
+          new THREE.MeshLambertMaterial({ color: 0xfbbf24 })
+        );
+        post.position.set(cx, 0.55, northCurbZ - 0.45);
+        roadGroup.add(post);
+      });
+
+      // Spawn HK Left-Hand Traffic along Main Road
+      // Near lane (z = +0.25): oncoming from RIGHT -> LEFT (-X)
+      spawnTrafficLane({ x: 0, z: southCurbZ - LANE_W / 2 }, { x: -1, z: 0 }, 0, -44, 44, 2, 24 / 3.6);
+      // Far lane (z = -3.25): oncoming from LEFT -> RIGHT (+X)
+      spawnTrafficLane({ x: 0, z: northCurbZ + LANE_W / 2 }, { x: 1, z: 0 }, 0, -44, 44, isLeft ? 1 : 2, 26 / 3.6);
+
+      return { sc, leftCurb, rightCurb, extraCurbs: [farCurb] };
+    }
+
+    // Scenario 8: HK Give Way Left — Angled Slip Road / Merge (讓路左轉匯入)
+    const exitHeading = -Math.PI / 2 + (sc.turnDeg * Math.PI) / 180; // -142°
+    const dir = { x: Math.cos(exitHeading), z: Math.sin(exitHeading) };
+    const nrm = { x: -dir.z, z: dir.x };
+    const origin = { x: 0, z: -1.5 };
+    const sLeftCurb = -2 * LANE_W;
+    const sRightCurb = LANE_W;
+    const exitPt = (d, s) => ({
+      x: origin.x + dir.x * d + nrm.x * s,
+      z: origin.z + dir.z * d + nrm.z * s
+    });
+    const intersectV = (vx, p, v) => {
+      if (Math.abs(v.x) < 1e-5) return { x: vx, z: p.z };
+      const t = (vx - p.x) / v.x;
+      return { x: vx, z: p.z + v.z * t };
+    };
+
+    const leftCorner = intersectV(apprLeftX, exitPt(0, sLeftCurb), dir);
+    const rightCorner = intersectV(apprRightX, exitPt(0, sRightCurb), dir);
+
+    const apprRoad = new THREE.Mesh(new THREE.PlaneGeometry(apprRightX - apprLeftX + 1.0, apprStartZ - leftCorner.z + 10), asphaltMat);
+    apprRoad.rotation.x = -Math.PI / 2;
+    apprRoad.position.set(0, 0.0, (apprStartZ + leftCorner.z) / 2);
+    roadGroup.add(apprRoad);
+
+    // Main road extends BOTH behind (-38m) and ahead (+42m) so oncoming traffic flows from right-rear
+    const mainLen = 84;
+    const mainRoad = new THREE.Mesh(new THREE.PlaneGeometry(mainLen, sRightCurb - sLeftCurb), asphaltMat);
+    mainRoad.rotation.x = -Math.PI / 2;
+    mainRoad.rotation.z = -exitHeading;
+    const mainMid = exitPt(2, (sLeftCurb + sRightCurb) / 2);
+    mainRoad.position.set(mainMid.x, 0.005, mainMid.z);
+    roadGroup.add(mainRoad);
+
+    // Main road lane dashes
+    for (let d = -36; d <= 38; d += 3.4) {
+      const p = exitPt(d, sLeftCurb + LANE_W);
+      const dash = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.14), whiteMat);
+      dash.rotation.x = -Math.PI / 2;
+      dash.rotation.z = -exitHeading;
+      dash.position.set(p.x, 0.025, p.z);
+      roadGroup.add(dash);
+    }
+
+    // Target merge lane patch
+    const laneMid = exitPt(18, sLeftCurb + LANE_W / 2);
+    const targetPatch = new THREE.Mesh(
+      new THREE.PlaneGeometry(16, LANE_W - 0.15),
+      new THREE.MeshBasicMaterial({ color: 0x10b981, transparent: true, opacity: 0.28 })
+    );
+    targetPatch.rotation.x = -Math.PI / 2;
+    targetPatch.rotation.z = -exitHeading;
+    targetPatch.position.set(laneMid.x, 0.015, laneMid.z);
+    roadGroup.add(targetPatch);
+
+    const leftCurb = buildCurbArc({ x: apprLeftX, z: apprStartZ }, leftCorner, exitPt(40, sLeftCurb), sc.curbRadius);
+    const rightCurb = buildCurbArc({ x: apprRightX, z: apprStartZ }, rightCorner, exitPt(40, sRightCurb), 3.6);
+    const farSlipCurb = [exitPt(-38, sRightCurb), exitPt(40, sRightCurb)];
+
+    addCurbMesh(leftCurb, 1);
+    addCurbMesh(rightCurb, -1);
+
+    // Raised triangular concrete splitter island on the right side of the slip mouth
+    const islandPts = [
+      { x: 1.4, z: stopZ + 0.6 },
+      { x: 3.1, z: stopZ + 5.2 },
+      { x: 3.3, z: stopZ - 2.0 }
+    ];
+    const islandShape = new THREE.Shape();
+    islandShape.moveTo(islandPts[0].x, -islandPts[0].z);
+    islandShape.lineTo(islandPts[1].x, -islandPts[1].z);
+    islandShape.lineTo(islandPts[2].x, -islandPts[2].z);
+    islandShape.closePath();
+    const islandGeo = new THREE.ExtrudeGeometry(islandShape, { depth: 0.18, bevelEnabled: false });
+    const islandMesh = new THREE.Mesh(islandGeo, new THREE.MeshLambertMaterial({ color: 0x94a3b8 }));
+    islandMesh.rotation.x = -Math.PI / 2;
+    islandMesh.position.y = 0.02;
+    roadGroup.add(islandMesh);
+
+    // Yellow keep-left bollard on splitter island nose
+    const islandBollard = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.14, 0.16, 0.9, 10),
+      new THREE.MeshLambertMaterial({ color: 0xfbbf24 })
+    );
+    islandBollard.position.set(1.9, 0.55, stopZ + 0.8);
+    roadGroup.add(islandBollard);
+
+    addGiveWayMarkingsAndSign(stopZ, apprLeftX, whiteMat, { x: apprLeftX - 0.85, z: stopZ + 1.2 }, 0);
+
+    // Oncoming traffic flowing from right-rear along the main road
+    spawnTrafficLane(origin, dir, sLeftCurb + LANE_W / 2, -38, 40, 2, 24 / 3.6);
+    spawnTrafficLane(origin, dir, sLeftCurb + LANE_W * 1.5, -38, 40, 1, 28 / 3.6);
+
+    const islandCurb = [...islandPts, islandPts[0]];
+    return { sc, leftCurb, rightCurb, extraCurbs: [islandCurb, farSlipCurb] };
+  }
+
   function buildScenario(sc) {
     try {
       while (roadGroup.children.length > 0) roadGroup.remove(roadGroup.children[0]);
+      clearTraffic();
+
+      if (sc && sc.isGiveWay) {
+        return buildGiveWayScenario(sc);
+      }
 
       const apprLeftX = -LANE_W;
       const apprRightX = LANE_W;
@@ -1044,10 +1564,12 @@
 
     if (cameraMode === 'driver') {
       const eye = localToWorld(0.58, -1.95);
-      const tgt = localToWorld(0.52, -18.0);
+      const lookHeading = busState.heading + headYawRad;
+      const lx = eye.x + Math.cos(lookHeading) * 16.0;
+      const lz = eye.z + Math.sin(lookHeading) * 16.0;
       mainCam.position.set(eye.x, 1.88, eye.z);
       mainCam.up.set(0, 1, 0);
-      mainCam.lookAt(tgt.x, 1.55, tgt.z);
+      mainCam.lookAt(lx, 1.55, lz);
     } else if (cameraMode === 'top') {
       const c = getBusCenter();
       mainCam.position.set(c.x + fX * 4, 30, c.z + fZ * 4);
@@ -1055,9 +1577,10 @@
       mainCam.lookAt(c.x + fX * 4, 0, c.z + fZ * 4);
     } else {
       const c = getBusCenter();
+      const panHeading = busState.heading + headYawRad * 0.52;
       mainCam.position.set(c.x - fX * 11.5, 6.2, c.z - fZ * 11.5);
       mainCam.up.set(0, 1, 0);
-      mainCam.lookAt(c.x + fX * 5.0, 1.2, c.z + fZ * 5.0);
+      mainCam.lookAt(c.x + Math.cos(panHeading) * 8.0, 1.2, c.z + Math.sin(panHeading) * 8.0);
     }
   }
 
@@ -1253,8 +1776,17 @@
       busState.heading += (busState.speed / BUS.wheelbase) * Math.tan(wa) * dt;
       busState.wheelSpin += (busState.speed * dt) / BUS.wheelRadius;
 
+      // 3.5 Head-Turn Quick Peek (Look Left Z / Look Right X / MOZA Wheel Buttons)
+      const wantLeft = !!(keys.KeyZ || controls.holdLookLeft || hw.lookLeftHeld);
+      const wantRight = !!(keys.KeyX || controls.holdLookRight || hw.lookRightHeld);
+      const targetYaw = wantLeft && !wantRight ? -1.18 : (wantRight && !wantLeft ? 1.18 : 0);
+      headYawRad += (targetYaw - headYawRad) * Math.min(1, dt * 11);
+      if (btnLookLeft) btnLookLeft.classList.toggle('bg-sky-700', wantLeft);
+      if (btnLookRight) btnLookRight.classList.toggle('bg-sky-700', wantRight);
+
       syncBusVisuals();
       updateCamera();
+      updateTraffic(dt);
 
       // 4. Wheel Trails
       if (Math.hypot(busState.rx - lastTrailPos.x, busState.rz - lastTrailPos.z) > 0.4) {
@@ -1272,11 +1804,19 @@
       if (leftTrailLine) leftTrailLine.visible = showTrails;
       if (rightTrailLine) rightTrailLine.visible = showTrails;
 
-      // 5. Curb Clearance Telemetry
+      // 5. Curb Clearance Telemetry (including T-junction far kerb & slip-road splitter island)
       const lr = localToWorld(-BUS.halfWidth + 0.14, BUS.zRearAxle);
       const rr = localToWorld(BUS.halfWidth - 0.14, BUS.zRearAxle);
-      telemetry.clearLeft = Math.max(0, Math.min(distToPoly(lr, roadData.leftCurb), distToPoly(lr, roadData.rightCurb)) - 0.14);
-      telemetry.clearRight = Math.max(0, Math.min(distToPoly(rr, roadData.rightCurb), distToPoly(rr, roadData.leftCurb)) - 0.14);
+      let dL = Math.min(distToPoly(lr, roadData.leftCurb), distToPoly(lr, roadData.rightCurb));
+      let dR = Math.min(distToPoly(rr, roadData.rightCurb), distToPoly(rr, roadData.leftCurb));
+      if (roadData.extraCurbs && roadData.extraCurbs.length) {
+        for (let i = 0; i < roadData.extraCurbs.length; i++) {
+          dL = Math.min(dL, distToPoly(lr, roadData.extraCurbs[i]));
+          dR = Math.min(dR, distToPoly(rr, roadData.extraCurbs[i]));
+        }
+      }
+      telemetry.clearLeft = Math.max(0, dL - 0.14);
+      telemetry.clearRight = Math.max(0, dR - 0.14);
       if (telemetry.clearLeft <= 0.03 || telemetry.clearRight <= 0.03) {
         telemetry.curbHit = true;
         if (!telemetry.curbHitAlerted) {
@@ -1315,9 +1855,10 @@
             : 'font-bold text-emerald-300 tabular-nums';
       }
       if (statusDot && statusText) {
-        statusDot.className = telemetry.curbHit ? 'w-2 h-2 rounded-full bg-rose-500' : 'w-2 h-2 rounded-full bg-emerald-400';
-        statusText.className = telemetry.curbHit ? 'font-bold text-rose-300 uppercase' : 'font-bold text-emerald-300 uppercase';
-        statusText.textContent = telemetry.curbHit ? 'Curb Hit' : 'Clean';
+        const hasHit = telemetry.trafficHit || telemetry.curbHit;
+        statusDot.className = hasHit ? 'w-2 h-2 rounded-full bg-rose-500' : 'w-2 h-2 rounded-full bg-emerald-400';
+        statusText.className = hasHit ? 'font-bold text-rose-300 uppercase' : 'font-bold text-emerald-300 uppercase';
+        statusText.textContent = telemetry.trafficHit ? 'Traffic Hit' : (telemetry.curbHit ? 'Curb Hit' : 'Clean');
       }
       if (speedText) speedText.textContent = `${(busState.speed * 3.6).toFixed(1)} km/h`;
       if (wheelCenterBadge) wheelCenterBadge.textContent = `${busState.steerDeg > 0.4 ? '+' : ''}${Math.round(busState.steerDeg)}°`;
@@ -1569,6 +2110,8 @@
     bindHold(btnGas, 'holdGas');
     bindHold(btnBrake, 'holdBrake');
     bindHold(btnRev, 'holdRev');
+    bindHold(btnLookLeft, 'holdLookLeft');
+    bindHold(btnLookRight, 'holdLookRight');
 
     // MOZA Modal Events
     if (wheelSetupBtn) wheelSetupBtn.addEventListener('click', openWheelModal);
@@ -1796,6 +2339,9 @@
 
       roadGroup = new THREE.Group();
       scene.add(roadGroup);
+
+      trafficGroup = new THREE.Group();
+      scene.add(trafficGroup);
 
       leftTrailLine = new THREE.Line(
         new THREE.BufferGeometry(),
