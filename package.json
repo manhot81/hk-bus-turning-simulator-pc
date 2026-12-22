@@ -10,8 +10,8 @@
     "build:css": "tailwindcss -i ./src/renderer/input.css -o ./src/renderer/styles.css --minify",
     "build:web": "npm run build:vendor && npm run build:css",
     "start": "npm run build:web && electron .",
-    "dist:win": "npm run build:web && electron-builder --win",
-    "dist:win-portable": "npm run build:web && electron-builder --win portable",
+    "dist:win": "npm run build:web && electron-builder --win --publish never",
+    "dist:win-portable": "npm run build:web && electron-builder --win portable --publish never",
     "dist:dir": "npm run build:web && electron-builder --dir"
   },
   "dependencies": {
