@@ -46,14 +46,17 @@
             "x64"
           ]
         }
-      ],
-      "artifactName": "HK-Bus-Turning-Simulator-3D-${version}-${arch}-${target}.${ext}"
+      ]
     },
     "nsis": {
+      "artifactName": "HK-Bus-Turning-Simulator-3D-${version}-Setup.${ext}",
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true
+    },
+    "portable": {
+      "artifactName": "HK-Bus-Turning-Simulator-3D-${version}-Portable.${ext}"
     }
   }
 }
