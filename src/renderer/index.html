@@ -262,6 +262,7 @@
               <span>Enable Wheel</span>
             </label>
             <button id="autoDetectMozaBtn" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold px-3 py-1.5 rounded-lg text-[11px]">Auto-Detect MOZA</button>
+            <button id="swapPedalsBtn" class="bg-slate-700 hover:bg-slate-600 text-amber-200 font-semibold px-2.5 py-1.5 rounded-lg border border-slate-600 text-[11px]" title="Swap Gas and Brake pedal assignments">Swap Gas ↔ Brake</button>
             <button id="resetWheelProfileBtn" class="bg-slate-700 hover:bg-slate-600 text-slate-200 font-semibold px-2.5 py-1.5 rounded-lg border border-slate-600 text-[11px]">Reset</button>
           </div>
         </div>
@@ -292,7 +293,7 @@
                 <input id="throttleInvertCheck" type="checkbox" class="accent-orange-500" /> Invert
               </label>
             </div>
-            <div id="throttleBindSummary" class="text-[10px] font-mono text-slate-400 truncate">Axis 1 · Not bound</div>
+            <div id="throttleBindSummary" class="text-[10px] font-mono text-slate-400 truncate">Axis 2 (Z) · Not bound</div>
             <div class="h-2.5 rounded-full bg-slate-950 border border-slate-700 overflow-hidden">
               <div id="modalGasPreview" class="h-full bg-emerald-500" style="width:0%"></div>
             </div>
@@ -307,7 +308,7 @@
                 <input id="brakeInvertCheck" type="checkbox" class="accent-orange-500" /> Invert
               </label>
             </div>
-            <div id="brakeBindSummary" class="text-[10px] font-mono text-slate-400 truncate">Axis 2 · Not bound</div>
+            <div id="brakeBindSummary" class="text-[10px] font-mono text-slate-400 truncate">Axis 5 (Rz) · Not bound</div>
             <div class="h-2.5 rounded-full bg-slate-950 border border-slate-700 overflow-hidden">
               <div id="modalBrakePreview" class="h-full bg-rose-500" style="width:0%"></div>
             </div>

@@ -125,6 +125,7 @@
   const modalStatusMsg = document.getElementById('modalStatusMsg');
   const hwEnabledCheck = document.getElementById('hwEnabledCheck');
   const autoDetectMozaBtn = document.getElementById('autoDetectMozaBtn');
+  const swapPedalsBtn = document.getElementById('swapPedalsBtn');
   const resetWheelProfileBtn = document.getElementById('resetWheelProfileBtn');
 
   const steerInvertCheck = document.getElementById('steerInvertCheck');
@@ -224,7 +225,8 @@
 
   // MOZA Input Manager
   const moza = new window.MozaInputManager({
-    onAction: handleHardwareAction
+    onAction: handleHardwareAction,
+    onProfileChanged: () => syncModalFromProfile()
   });
 
   // =========================================================================
@@ -1510,6 +1512,13 @@
       autoDetectMozaBtn.addEventListener('click', () => {
         const res = moza.autoDetectMoza();
         if (modalStatusMsg) modalStatusMsg.textContent = res.message;
+        syncModalFromProfile();
+      });
+    }
+    if (swapPedalsBtn) {
+      swapPedalsBtn.addEventListener('click', () => {
+        moza.swapPedals();
+        if (modalStatusMsg) modalStatusMsg.textContent = 'Swapped Gas and Brake pedal bindings.';
         syncModalFromProfile();
       });
     }
