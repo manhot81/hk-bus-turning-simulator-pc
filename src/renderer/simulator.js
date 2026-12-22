@@ -1270,7 +1270,7 @@
       if (speedText) speedText.textContent = `${(busState.speed * 3.6).toFixed(1)} km/h`;
       if (wheelCenterBadge) wheelCenterBadge.textContent = `${busState.steerDeg > 0.4 ? '+' : ''}${Math.round(busState.steerDeg)}°`;
       if (wheelSvg) {
-        const halfLock = (moza.profile.simLockDeg || 1080) / 2;
+        const halfLock = (moza.profile.simLockDeg || 1440) / 2;
         wheelSvg.style.transform = `rotate(${(busState.steerDeg / BUS.maxWheelAngleDeg) * halfLock}deg)`;
       }
       if (steerSlider) steerSlider.value = String(busState.steerDeg);
@@ -1466,7 +1466,8 @@
       if (d > Math.PI) d -= Math.PI * 2;
       if (d < -Math.PI) d += Math.PI * 2;
       controls.lastWheelAngle = a;
-      busState.steerDeg = Math.max(-BUS.maxWheelAngleDeg, Math.min(BUS.maxWheelAngleDeg, busState.steerDeg + (d / (Math.PI * 3)) * BUS.maxWheelAngleDeg));
+      const halfLockRad = (((moza.profile.simLockDeg || 1440) / 2) * Math.PI) / 180;
+      busState.steerDeg = Math.max(-BUS.maxWheelAngleDeg, Math.min(BUS.maxWheelAngleDeg, busState.steerDeg + (d / halfLockRad) * BUS.maxWheelAngleDeg));
       updateSteerBtns();
     };
     if (wheelWrap) {
@@ -1578,14 +1579,14 @@
 
     if (pitHouseLockSelect) {
       pitHouseLockSelect.addEventListener('change', () => {
-        moza.profile.pitHouseLockDeg = parseInt(pitHouseLockSelect.value, 10) || 1080;
+        moza.profile.pitHouseLockDeg = parseInt(pitHouseLockSelect.value, 10) || 1440;
         if (pitHouseLockVal) pitHouseLockVal.textContent = `${moza.profile.pitHouseLockDeg}°`;
         moza.saveProfile();
       });
     }
     if (simLockSelect) {
       simLockSelect.addEventListener('change', () => {
-        moza.profile.simLockDeg = parseInt(simLockSelect.value, 10) || 1080;
+        moza.profile.simLockDeg = parseInt(simLockSelect.value, 10) || 1440;
         if (simLockVal) simLockVal.textContent = `${moza.profile.simLockDeg}°`;
         moza.saveProfile();
       });

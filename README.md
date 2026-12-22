@@ -3,7 +3,7 @@
 Standalone Windows desktop application built with **Electron** + **Three.js r128** (100% offline — no CDN required), featuring full support for **MOZA Racing wheelbases** (R3, R5, R9, R12, R16, R21) and **integrated or separate USB pedals** (SR-P Lite, SR-P, CRP, CRP2).
 
 ## Features
-- **Direct 1:1 MOZA Wheel Steering** with configurable Pit House Max Angle (`360°–1440°`, default `1080°` = 3 turns lock-to-lock for a 7m HK bus), deadzone, invert, and linearity.
+- **Direct 1:1 MOZA Wheel Steering** with configurable Pit House Max Angle (`360°–1800°`, default `1440°` = 4 turns lock-to-lock, 720° left to 720° right), deadzone, invert, and linearity.
 - **Analog Gas & Brake Pedal Support** with two-point auto-calibration (automatically detects resting vs. full-press values, inverted MOZA axes, and separate USB pedal devices).
 - **D / N / R Transmission** controlled by MOZA paddle shifters, keyboard (`Q`/`E`), or on-screen buttons.
 - **Wheel Button Bindings** for Shift Up, Shift Down, Cycle Camera (`Chase / Driver / Top`), Reset Scenario, Log Run, and 9 km/h Cruise.
@@ -31,7 +31,7 @@ npm run dist:win-portable
 
 ## Quick MOZA Setup Guide
 1. Open **MOZA Pit House** and create a profile (e.g. *Bus Practice*):
-   - **Maximum Steering Angle:** `1080°` (matches a real 7m bus; 1.5 turns each way)
+   - **Maximum Steering Angle:** `1440°` (full range left-to-right: 720° left, 720° right / 4 turns lock-to-lock)
    - **Wheel Damper:** `35% – 50%`
    - **Wheel Friction:** `20% – 30%`
    - **Mechanical Spring:** `15% – 25%` (provides smooth low-speed self-centering)

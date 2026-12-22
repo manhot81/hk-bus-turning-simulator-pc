@@ -6,8 +6,8 @@
   const DEFAULT_PROFILE = {
     version: 1,
     enabled: true,
-    pitHouseLockDeg: 1080,
-    simLockDeg: 1080,
+    pitHouseLockDeg: 1440,
+    simLockDeg: 1440,
     steerDeadzone: 0.015,
     steerGamma: 1.0,
     pedalDeadzone: 0.03,
@@ -480,8 +480,8 @@
       }
 
       // Scale by Pit House Lock / Sim Lock ratio
-      const pitLock = Math.max(180, this.profile.pitHouseLockDeg || 1080);
-      const simLock = Math.max(180, this.profile.simLockDeg || 1080);
+      const pitLock = Math.max(180, this.profile.pitHouseLockDeg || 1440);
+      const simLock = Math.max(180, this.profile.simLockDeg || 1440);
       norm = clamp(norm * (pitLock / simLock), -1, 1);
 
       // Apply linearity gamma

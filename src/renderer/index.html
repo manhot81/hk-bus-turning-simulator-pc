@@ -322,28 +322,30 @@
             <div class="space-y-1">
               <div class="flex justify-between text-[11px]">
                 <span class="text-slate-300">MOZA Pit House Max Angle</span>
-                <span id="pitHouseLockVal" class="font-mono text-amber-300 font-bold">1080°</span>
+                <span id="pitHouseLockVal" class="font-mono text-amber-300 font-bold">1440°</span>
               </div>
               <select id="pitHouseLockSelect" class="w-full bg-slate-900 border border-slate-600 rounded-lg px-2 py-1.5 text-slate-100 text-xs">
                 <option value="360">360°</option>
                 <option value="540">540°</option>
                 <option value="720">720°</option>
                 <option value="900">900°</option>
-                <option value="1080" selected>1080° (Recommended for 7m Bus)</option>
-                <option value="1440">1440°</option>
+                <option value="1080">1080°</option>
+                <option value="1440" selected>1440° (720° L ↔ 720° R — 4 turns)</option>
+                <option value="1800">1800°</option>
               </select>
             </div>
 
             <div class="space-y-1">
               <div class="flex justify-between text-[11px]">
                 <span class="text-slate-300">Bus Full-Lock Turn Angle</span>
-                <span id="simLockVal" class="font-mono text-sky-300 font-bold">1080°</span>
+                <span id="simLockVal" class="font-mono text-sky-300 font-bold">1440°</span>
               </div>
               <select id="simLockSelect" class="w-full bg-slate-900 border border-slate-600 rounded-lg px-2 py-1.5 text-slate-100 text-xs">
                 <option value="540">540° (1.5 turns lock-to-lock)</option>
                 <option value="720">720° (2 turns lock-to-lock)</option>
                 <option value="900">900° (2.5 turns lock-to-lock)</option>
-                <option value="1080" selected>1080° (3 turns — realistic bus)</option>
+                <option value="1080">1080° (3 turns lock-to-lock)</option>
+                <option value="1440" selected>1440° (4 turns — 720° L ↔ 720° R)</option>
               </select>
             </div>
 
@@ -416,7 +418,7 @@
         <div class="bg-amber-950/35 border border-amber-500/40 rounded-xl p-3 text-[11px] text-amber-100 space-y-1">
           <div class="font-bold text-amber-300">Recommended MOZA Pit House Settings for Realistic 7m Bus Steering</div>
           <div class="grid grid-cols-2 md:grid-cols-4 gap-2 pt-1 font-mono text-[10px]">
-            <div>Max Angle: <strong class="text-white">1080°</strong></div>
+            <div>Max Angle: <strong class="text-white">1440°</strong></div>
             <div>Wheel Damper: <strong class="text-white">35–50%</strong></div>
             <div>Wheel Friction: <strong class="text-white">20–30%</strong></div>
             <div>Mechanical Spring: <strong class="text-white">15–25%</strong></div>
