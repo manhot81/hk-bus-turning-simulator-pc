@@ -1,0 +1,335 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+* {
+  box-sizing: border-box;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html, body {
+  height: 100vh;
+  height: 100dvh;
+  width: 100vw;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: #0f172a;
+  color: #f1f5f9;
+  font-family: 'Segoe UI', 'Inter', system-ui, -apple-system, sans-serif;
+}
+
+/* Single-row scrollable top bar (44px) */
+#topBar {
+  flex: 0 0 44px;
+  height: 44px;
+  background: #0f172a;
+  border-bottom: 1px solid #334155;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  white-space: nowrap;
+  -webkit-overflow-scrolling: touch;
+  z-index: 30;
+}
+#topBar::-webkit-scrollbar { display: none; }
+#topBar > *, #topBar button, #topBar select, #topBar label {
+  flex-shrink: 0;
+}
+
+/* 100dvh Zero-scroll Flexbox Workspace */
+#mainContainer {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: row;
+  overflow: hidden;
+}
+
+#viewport {
+  flex: 1 1 auto;
+  position: relative;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  background: #87b8e0;
+}
+
+#glCanvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+/* Full-height 340px Desktop Sidebar (>= 768px) */
+#controls {
+  flex: 0 0 340px;
+  width: 340px;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  background: #161c24;
+  border-left: 1px solid #334155;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 10px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  z-index: 20;
+}
+#controls.controls-hidden {
+  display: none !important;
+}
+
+/* Split Dual-View 3D Wing Mirror Bezels */
+.mirror-frame {
+  position: absolute;
+  top: 8px;
+  width: clamp(190px, 24vw, 280px);
+  aspect-ratio: 4 / 5;
+  border: 2px solid #475569;
+  border-radius: 10px;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 10;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48);
+  background: #0f172a;
+  transition: width 0.15s ease;
+}
+.mirror-frame.mirror-m { width: clamp(140px, 16vw, 180px); }
+.mirror-frame.mirror-l { width: clamp(190px, 24vw, 280px); }
+.mirror-frame.mirror-xl { width: clamp(250px, 30vw, 350px); }
+#leftMirrorFrame { left: 8px; }
+#rightMirrorFrame { right: 8px; }
+.mirror-frame.danger {
+  border-color: #f43f5e;
+  box-shadow: 0 0 0 2px rgba(244, 63, 94, 0.85), 0 8px 24px rgba(0, 0, 0, 0.55);
+}
+
+.mirror-header {
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  padding: 2px 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: rgba(15, 23, 42, 0.86);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+}
+
+/* Steering Wheel */
+#wheelWrap {
+  width: 152px;
+  height: 152px;
+  position: relative;
+  border-radius: 9999px;
+  background: radial-gradient(circle at center, #0f172a 0%, #090e1a 100%);
+  border: 2px solid #334155;
+  box-shadow: inset 0 4px 12px rgba(0,0,0,0.6), 0 4px 12px rgba(0,0,0,0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+  cursor: grab;
+  margin: 0 auto;
+  flex-shrink: 0;
+}
+#wheelWrap:active {
+  cursor: grabbing;
+  border-color: #f97316;
+}
+#wheelWrap.hw-active {
+  border-color: #22c55e;
+  box-shadow: inset 0 4px 12px rgba(0,0,0,0.6), 0 0 0 2px rgba(34, 197, 94, 0.35);
+}
+#wheelSvg {
+  width: 140px;
+  height: 140px;
+  pointer-events: none;
+}
+#wheelCenterBadge {
+  position: absolute;
+  pointer-events: none;
+  background: rgba(15, 23, 42, 0.92);
+  border: 1.5px solid #475569;
+  border-radius: 999px;
+  padding: 2px 7px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #fcd34d;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Steering Slider (-45° to +45°, 24px thumb) */
+#steerSlider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 12px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(244,63,94,0.6) 0%, rgba(148,163,184,0.4) 50%, rgba(56,189,248,0.6) 100%);
+  border: 1px solid #475569;
+  outline: none;
+  cursor: pointer;
+}
+#steerSlider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: #f97316;
+  border: 2.5px solid #fff7ed;
+  box-shadow: 0 2px 8px rgba(249,115,22,0.7);
+}
+#steerSlider::-moz-range-thumb {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: #f97316;
+  border: 2.5px solid #fff7ed;
+  box-shadow: 0 2px 8px rgba(249,115,22,0.7);
+}
+
+/* Quick-set Steering Buttons */
+.steer-btn {
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.steer-btn:active { transform: scale(0.96); }
+.active-btn {
+  background: #2563eb !important;
+  color: #ffffff !important;
+  border-color: #93c5fd !important;
+  box-shadow: 0 0 0 1px rgba(147, 197, 253, 0.5);
+}
+
+/* Gear selector */
+.gear-btn {
+  min-height: 34px;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+.gear-btn.gear-active-d {
+  background: #059669 !important;
+  border-color: #34d399 !important;
+  color: #ffffff !important;
+}
+.gear-btn.gear-active-n {
+  background: #475569 !important;
+  border-color: #cbd5e1 !important;
+  color: #ffffff !important;
+}
+.gear-btn.gear-active-r {
+  background: #d97706 !important;
+  border-color: #fcd34d !important;
+  color: #ffffff !important;
+}
+
+/* Chunky Drive Controls */
+.drive-btn {
+  min-height: 44px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.1;
+}
+.drive-btn:active, .drive-btn.pressed {
+  transform: scale(0.96);
+  filter: brightness(1.18);
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.45);
+}
+.cruise-active {
+  background: #d97706 !important;
+  border-color: #fcd34d !important;
+  color: #ffffff !important;
+  box-shadow: 0 0 0 2px rgba(252, 211, 77, 0.45);
+}
+
+.cam-btn-active {
+  background: #0284c7 !important;
+  color: #ffffff !important;
+  border-color: #38bdf8 !important;
+}
+
+.toggle-pill input:checked + span {
+  background: #2563eb;
+  border-color: #60a5fa;
+}
+.toggle-pill input:checked + span::after {
+  transform: translateX(14px);
+}
+.toggle-pill span::after {
+  content: '';
+  position: absolute;
+  top: 2px; left: 2px;
+  width: 12px; height: 12px;
+  border-radius: 999px;
+  background: #fff;
+  transition: transform 0.15s ease;
+}
+
+/* Modal overlay & custom scrollbars */
+#wheelModal {
+  backdrop-filter: blur(4px);
+}
+#wheelModal input[type="range"] {
+  accent-color: #f97316;
+}
+.bind-listening {
+  background: #ea580c !important;
+  border-color: #fdba74 !important;
+  color: #ffffff !important;
+  animation: pulseBind 0.9s infinite;
+}
+@keyframes pulseBind {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(249, 115, 22, 0.7); }
+  50% { box-shadow: 0 0 0 6px rgba(249, 115, 22, 0); }
+}
+
+/* Mobile / Narrow Portrait (< 768px) */
+@media (max-width: 767px) {
+  #mainContainer { flex-direction: column; }
+  #viewport {
+    flex: 1 1 52%;
+    min-height: 220px;
+    min-width: 0;
+  }
+  .mirror-frame { width: clamp(132px, 34vw, 175px); }
+  .mirror-frame.mirror-m { width: clamp(100px, 25vw, 130px); }
+  .mirror-frame.mirror-l { width: clamp(132px, 34vw, 175px); }
+  .mirror-frame.mirror-xl { width: clamp(155px, 41vw, 210px); }
+  #controls {
+    flex: 0 0 48%;
+    width: 100%;
+    height: auto;
+    min-height: 280px;
+    max-height: 52dvh;
+    border-left: none;
+    border-top: 1px solid #334155;
+    padding: 10px 10px calc(10px + env(safe-area-inset-bottom));
+    gap: 10px;
+    overflow-y: auto;
+  }
+  #wheelWrap { width: 128px; height: 128px; }
+  #wheelSvg { width: 118px; height: 118px; }
+  .desktop-only { display: none !important; }
+}

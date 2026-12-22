@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>7m Bus Turning Simulator 3D (HK RHD) — PC Edition</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <script src="./vendor/three.min.js"></script>
+  <script src="./moza-input.js"></script>
+</head>
+<body>
+
+  <!-- High-Contrast Error Banner (hidden unless a runtime/WebGL error occurs) -->
+  <div id="error-banner" class="hidden fixed top-12 left-2 right-2 z-50 bg-rose-950/95 border-2 border-rose-400 text-rose-50 text-xs font-mono px-3 py-2 rounded-lg shadow-2xl break-words"></div>
+
+  <!-- Top Bar (44px single scrollable row) -->
+  <header id="topBar">
+    <div class="flex items-center gap-1.5 shrink-0">
+      <div class="w-6 h-6 rounded bg-amber-400 text-slate-950 font-extrabold text-[10px] flex items-center justify-center shrink-0">7m</div>
+      <select id="scenarioSelect" class="bg-slate-800 text-slate-100 text-[11px] font-semibold rounded-md px-2 py-1 border border-slate-600 outline-none cursor-pointer">
+        <option value="0">1. Left 90° Tight Corner</option>
+        <option value="1">2. Left 90° Wide Junction</option>
+        <option value="2">3. Right 90° Junction</option>
+        <option value="3">4. Left Gentle Curve</option>
+        <option value="4">5. Chicane / S-Bend</option>
+        <option value="5">6. Tight Estate Turn</option>
+      </select>
+
+      <div class="flex items-center gap-1 shrink-0" role="group" aria-label="Camera views">
+        <button id="camChase" data-cam="chase" class="cam-mode-btn cam-btn-active bg-slate-800 text-slate-200 text-[11px] font-bold px-2 py-1 rounded-md border border-slate-600">Chase</button>
+        <button id="camDriver" data-cam="driver" class="cam-mode-btn bg-slate-800 text-slate-200 text-[11px] font-bold px-2 py-1 rounded-md border border-slate-600">Driver</button>
+        <button id="camTop" data-cam="top" class="cam-mode-btn bg-slate-800 text-slate-200 text-[11px] font-bold px-2 py-1 rounded-md border border-slate-600">Top</button>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2 text-[11px] font-medium shrink-0">
+      <button id="wheelSetupBtn" class="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-bold px-2.5 py-1 rounded-md border border-slate-600 shrink-0" title="Configure MOZA Steering Wheel & Pedals">
+        <span id="wheelStatusDot" class="w-2 h-2 rounded-full bg-slate-500"></span>
+        <span id="wheelStatusLabel">Wheel Setup</span>
+      </button>
+
+      <label class="toggle-pill flex items-center gap-1 cursor-pointer">
+        <input type="checkbox" id="toggleTrails" class="hidden" checked />
+        <span class="relative w-7 h-4 rounded-full bg-slate-700 border border-slate-600"></span>
+        <span>Trails</span>
+      </label>
+      <label class="toggle-pill flex items-center gap-1 cursor-pointer">
+        <input type="checkbox" id="toggleRefs" class="hidden" checked />
+        <span class="relative w-7 h-4 rounded-full bg-slate-700 border border-slate-600"></span>
+        <span>Refs</span>
+      </label>
+      <button id="mirrorSizeBtn" class="bg-slate-800 hover:bg-slate-700 text-amber-300 text-[11px] font-bold px-2.5 py-1 rounded-md border border-amber-500/50 shrink-0" title="Cycle mirror size (L → XL → M → Off)">Mirrors: L</button>
+      <button id="toggleControlsBtn" class="bg-slate-800 hover:bg-slate-700 text-sky-300 text-[11px] font-semibold px-2.5 py-1 rounded-md border border-slate-600 shrink-0">Hide Controls</button>
+      <button id="resetBtn" class="bg-slate-800 hover:bg-slate-700 text-slate-100 text-[11px] font-semibold px-2.5 py-1 rounded-md border border-slate-600 shrink-0">Reset</button>
+      <button id="fullscreenBtn" class="bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-semibold px-2 py-1 rounded-md border border-slate-600 shrink-0" title="Toggle Fullscreen (F11)">⛶</button>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <div id="mainContainer">
+
+    <!-- 3D WebGL Viewport -->
+    <div id="viewport">
+      <canvas id="glCanvas"></canvas>
+
+      <!-- Left Split Dual-View 3D Mirror (bus flank on RIGHT/inner edge) -->
+      <div id="leftMirrorFrame" class="mirror-frame mirror-l">
+        <canvas id="leftMirrorCanvas" class="w-full h-full block"></canvas>
+        <div class="mirror-header">
+          <span class="text-amber-300">L MIRROR</span>
+          <span id="leftBadge" class="text-emerald-300 tabular-nums">&gt;5m</span>
+        </div>
+        <div class="absolute bottom-0 left-0 right-0 px-1.5 py-0.5 bg-slate-900/85 text-[8px] font-mono flex items-center justify-between text-slate-200">
+          <span id="leftMirrorMinMax">L -- / --</span>
+        </div>
+      </div>
+
+      <!-- Right Split Dual-View 3D Mirror (bus flank on LEFT/inner edge) -->
+      <div id="rightMirrorFrame" class="mirror-frame mirror-l">
+        <canvas id="rightMirrorCanvas" class="w-full h-full block"></canvas>
+        <div class="mirror-header">
+          <span class="text-cyan-300">R MIRROR</span>
+          <span id="rightBadge" class="text-emerald-300 tabular-nums">&gt;5m</span>
+        </div>
+        <div class="absolute bottom-0 left-0 right-0 px-1.5 py-0.5 bg-slate-900/85 text-[8px] font-mono flex items-center justify-between text-slate-200">
+          <span id="rightMirrorMinMax">R -- / --</span>
+        </div>
+      </div>
+
+      <!-- Bottom Status Pill -->
+      <div class="absolute bottom-2 left-2 pointer-events-none z-10">
+        <div class="inline-flex items-center gap-2 bg-slate-900/88 border border-slate-600 rounded-lg px-2.5 py-1 text-[11px] shadow-lg">
+          <span id="statusDot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          <span id="statusText" class="font-bold text-emerald-300 uppercase">Clean</span>
+          <span class="text-slate-500">|</span>
+          <span id="hudGear" class="font-extrabold px-1.5 py-0.2 rounded bg-emerald-700/80 text-white text-[10px]">D</span>
+          <span id="speedText" class="font-bold text-white tabular-nums">0.0 km/h</span>
+          <span class="text-slate-500">|</span>
+          <span id="clearText" class="font-bold text-emerald-300 tabular-nums">Min: &gt;5m</span>
+          <span class="text-slate-500">|</span>
+          <span id="inputSourceBadge" class="text-[10px] font-semibold text-slate-300">KB / Mouse</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Full-Height Desktop Sidebar / Scrollable Mobile Dock -->
+    <aside id="controls">
+
+      <!-- Steering Wheel & Slider -->
+      <div class="flex flex-col items-center gap-2 w-full">
+        <div id="wheelWrap" title="Drag to steer or turn your MOZA steering wheel">
+          <svg id="wheelSvg" viewBox="0 0 120 120">
+            <circle cx="60" cy="60" r="49" fill="none" stroke="#0f172a" stroke-width="14" />
+            <circle cx="60" cy="60" r="49" fill="none" stroke="#334155" stroke-width="11" />
+            <circle cx="60" cy="60" r="49" fill="none" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="5 5" opacity="0.45" />
+            <rect x="55" y="4" width="10" height="14" rx="2.5" fill="#f97316" stroke="#fff7ed" stroke-width="1.2" />
+            <line x1="14" y1="60" x2="106" y2="60" stroke="#64748b" stroke-width="8" stroke-linecap="round" />
+            <line x1="60" y1="60" x2="60" y2="106" stroke="#64748b" stroke-width="8" stroke-linecap="round" />
+            <circle cx="60" cy="60" r="14" fill="#1e293b" stroke="#64748b" stroke-width="3.5" />
+            <circle cx="60" cy="60" r="4.5" fill="#f97316" />
+          </svg>
+          <div id="wheelCenterBadge">0°</div>
+        </div>
+
+        <div class="flex items-center gap-2.5 w-full px-0.5">
+          <span class="text-[10px] font-bold text-rose-300 shrink-0">-45°</span>
+          <input id="steerSlider" type="range" min="-45" max="45" step="0.5" value="0" aria-label="Steering angle slider" />
+          <span class="text-[10px] font-bold text-sky-300 shrink-0">+45°</span>
+        </div>
+
+        <div class="grid grid-cols-5 gap-1.5 w-full">
+          <button data-deg="-40" class="steer-btn text-xs font-bold rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200">-40°</button>
+          <button data-deg="-25" class="steer-btn text-xs font-bold rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200">-25°</button>
+          <button data-deg="0" class="steer-btn text-xs font-bold rounded-lg bg-slate-700 hover:bg-slate-600 border border-slate-500 text-white">0°</button>
+          <button data-deg="25" class="steer-btn text-xs font-bold rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200">+25°</button>
+          <button data-deg="40" class="steer-btn text-xs font-bold rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200">+40°</button>
+        </div>
+      </div>
+
+      <!-- Gear Selector (D / N / R) & Live Analog Pedal Bars -->
+      <div class="bg-slate-800/85 border border-slate-700 rounded-xl p-2.5 w-full space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[10px] font-bold uppercase tracking-wide text-slate-300">Transmission</span>
+          <div class="grid grid-cols-3 gap-1 w-36" role="group" aria-label="Gear selector">
+            <button id="gearBtnR" data-gear="R" class="gear-btn text-xs font-extrabold rounded-md bg-slate-900 border border-slate-600 text-slate-300">R</button>
+            <button id="gearBtnN" data-gear="N" class="gear-btn text-xs font-extrabold rounded-md bg-slate-900 border border-slate-600 text-slate-300">N</button>
+            <button id="gearBtnD" data-gear="D" class="gear-btn gear-active-d text-xs font-extrabold rounded-md bg-slate-900 border border-slate-600 text-slate-300">D</button>
+          </div>
+        </div>
+
+        <div class="space-y-1.5">
+          <div class="flex items-center gap-2 text-[10px] font-mono">
+            <span class="w-10 text-emerald-300 font-bold">GAS</span>
+            <div class="flex-1 h-2.5 rounded-full bg-slate-900 border border-slate-700 overflow-hidden">
+              <div id="gasBarFill" class="h-full bg-emerald-500 transition-[width] duration-75" style="width: 0%"></div>
+            </div>
+            <span id="gasPct" class="w-8 text-right text-slate-200 tabular-nums">0%</span>
+          </div>
+          <div class="flex items-center gap-2 text-[10px] font-mono">
+            <span class="w-10 text-rose-300 font-bold">BRAKE</span>
+            <div class="flex-1 h-2.5 rounded-full bg-slate-900 border border-slate-700 overflow-hidden">
+              <div id="brakeBarFill" class="h-full bg-rose-500 transition-[width] duration-75" style="width: 0%"></div>
+            </div>
+            <span id="brakePct" class="w-8 text-right text-slate-200 tabular-nums">0%</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2x2 Drive Controls -->
+      <div class="grid grid-cols-2 gap-2 w-full">
+        <button id="btnGas" style="touch-action:none;" class="drive-btn bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold rounded-xl border border-emerald-400/70 shadow-sm">
+          <span>Gas</span>
+          <span class="text-[10px] font-medium text-emerald-100/90">W / ↑ / Pedal</span>
+        </button>
+        <button id="btnBrake" style="touch-action:none;" class="drive-btn bg-rose-600 hover:bg-rose-500 text-white text-sm font-bold rounded-xl border border-rose-400/70 shadow-sm">
+          <span>Brake</span>
+          <span class="text-[10px] font-medium text-rose-100/90">S / ↓ / Space</span>
+        </button>
+        <button id="btnRev" style="touch-action:none;" class="drive-btn bg-amber-600 hover:bg-amber-500 text-white text-sm font-bold rounded-xl border border-amber-400/70 shadow-sm">
+          <span>Reverse</span>
+          <span class="text-[10px] font-medium text-amber-100/90">Hold (Quick)</span>
+        </button>
+        <button id="btnCruise" type="button" style="touch-action:none;" class="drive-btn bg-slate-800 hover:bg-slate-700 text-amber-300 text-sm font-bold rounded-xl border border-slate-600 shadow-sm">
+          <span>Hold 9 km/h</span>
+          <span class="text-[10px] font-medium text-slate-300/90">Cruise · OFF</span>
+        </button>
+      </div>
+
+      <!-- Collapsible Road Edge Telemetry -->
+      <details id="telemetryDetails" class="bg-slate-800/90 border border-slate-700 rounded-xl p-2.5 text-xs w-full shrink-0" open>
+        <summary class="flex items-center justify-between cursor-pointer font-bold text-slate-100 uppercase tracking-wide text-[11px] select-none list-none">
+          <span>Road Edge Telemetry</span>
+          <span class="text-[10px] text-amber-300 font-semibold">Toggle ▾</span>
+        </summary>
+        <div class="mt-2">
+          <div class="flex items-center justify-between gap-1.5 mb-2">
+            <span class="text-[10px] text-slate-400">Live curb distance</span>
+            <div class="flex items-center gap-1.5">
+              <button id="logRunBtn" class="bg-emerald-700 hover:bg-emerald-600 active:scale-95 text-white font-bold px-2 py-1 rounded-md border border-emerald-500/60 text-[10px]">Log Run</button>
+              <button id="clearStatsBtn" class="bg-slate-700 hover:bg-slate-600 active:scale-95 text-slate-200 font-bold px-2 py-1 rounded-md border border-slate-500/60 text-[10px]">Clear</button>
+            </div>
+          </div>
+          <div class="grid grid-cols-4 gap-1 font-mono text-[10px] text-slate-400 border-b border-slate-700/80 pb-1 mb-1">
+            <span>Side</span><span class="text-right">Now</span><span class="text-right">Min</span><span class="text-right">Max</span>
+          </div>
+          <div class="grid grid-cols-4 gap-1 font-mono text-[11px] items-center">
+            <span class="text-amber-300 font-bold">Left</span>
+            <span id="leftNowStat" class="text-right text-slate-100 tabular-nums">--</span>
+            <span id="leftMinStat" class="text-right text-emerald-300 font-bold tabular-nums">--</span>
+            <span id="leftMaxStat" class="text-right text-slate-200 tabular-nums">--</span>
+          </div>
+          <div class="grid grid-cols-4 gap-1 font-mono text-[11px] items-center mt-1">
+            <span class="text-cyan-300 font-bold">Right</span>
+            <span id="rightNowStat" class="text-right text-slate-100 tabular-nums">--</span>
+            <span id="rightMinStat" class="text-right text-emerald-300 font-bold tabular-nums">--</span>
+            <span id="rightMaxStat" class="text-right text-slate-200 tabular-nums">--</span>
+          </div>
+          <div id="runHistoryList" class="mt-2 pt-1.5 border-t border-slate-700/80 max-h-28 overflow-y-auto space-y-1 text-[10px] font-mono text-slate-300">
+            <div class="text-slate-500 italic">No runs logged yet.</div>
+          </div>
+        </div>
+      </details>
+
+      <!-- Desktop Practice Tip -->
+      <div class="desktop-only bg-slate-800/70 border border-slate-700/80 rounded-xl p-2.5 text-[11px] leading-relaxed text-slate-300">
+        <div class="font-bold text-amber-300 mb-0.5">HK RHD 7m Practice Tip</div>
+        <div id="tipText">Keep speed steady at ~9 km/h. Start steering when the kerb corner nears your left passenger door, then look ahead to guide the front bumper.</div>
+      </div>
+
+      <div class="desktop-only text-[10px] text-slate-400 text-center pb-1">
+        A/D steer · W/S gas/brake · Q/E gear (R/N/D) · C cam · R reset · F11 fullscreen
+      </div>
+    </aside>
+  </div>
+
+  <!-- MOZA Wheel & Pedal Calibration Modal -->
+  <div id="wheelModal" class="hidden fixed inset-0 z-50 bg-slate-950/80 flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-600 rounded-2xl shadow-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden text-slate-100">
+
+      <!-- Modal Header -->
+      <div class="flex items-center justify-between px-5 py-3.5 bg-slate-800/90 border-b border-slate-700">
+        <div>
+          <h2 class="text-sm font-extrabold tracking-wide text-amber-300 uppercase">MOZA Wheel &amp; Pedal Setup</h2>
+          <p class="text-[11px] text-slate-400">Supports MOZA R3/R5/R9/R12/R16/R21 wheelbases + integrated or separate USB SR-P / CRP pedals</p>
+        </div>
+        <button id="closeWheelModalBtn" class="bg-slate-700 hover:bg-slate-600 text-slate-100 text-xs font-bold px-3 py-1.5 rounded-lg border border-slate-500">Done</button>
+      </div>
+
+      <!-- Modal Body -->
+      <div class="p-5 overflow-y-auto space-y-4 text-xs">
+
+        <!-- Status & Auto-Detect Bar -->
+        <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-800/70 border border-slate-700 rounded-xl p-3">
+          <div class="space-y-0.5">
+            <div class="font-bold text-slate-200">Connected USB Controllers: <span id="modalDeviceCount" class="text-amber-300">0</span></div>
+            <div id="modalStatusMsg" class="text-[11px] text-slate-400">Plug in your MOZA wheel &amp; pedals, then turn the wheel or press a pedal to wake Windows input.</div>
+          </div>
+          <div class="flex items-center gap-2">
+            <label class="toggle-pill flex items-center gap-1.5 cursor-pointer text-[11px] font-semibold">
+              <input type="checkbox" id="hwEnabledCheck" class="hidden" checked />
+              <span class="relative w-7 h-4 rounded-full bg-slate-700 border border-slate-600"></span>
+              <span>Enable Wheel</span>
+            </label>
+            <button id="autoDetectMozaBtn" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold px-3 py-1.5 rounded-lg text-[11px]">Auto-Detect MOZA</button>
+            <button id="resetWheelProfileBtn" class="bg-slate-700 hover:bg-slate-600 text-slate-200 font-semibold px-2.5 py-1.5 rounded-lg border border-slate-600 text-[11px]">Reset</button>
+          </div>
+        </div>
+
+        <!-- Axis Bindings Grid -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <!-- Steering Card -->
+          <div class="bg-slate-800/80 border border-slate-700 rounded-xl p-3 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-sky-300">Steering Axis</span>
+              <label class="flex items-center gap-1 text-[10px] text-slate-300 cursor-pointer">
+                <input id="steerInvertCheck" type="checkbox" class="accent-orange-500" /> Invert
+              </label>
+            </div>
+            <div id="steerBindSummary" class="text-[10px] font-mono text-slate-400 truncate">Axis 0 · Not bound</div>
+            <div class="h-2.5 rounded-full bg-slate-950 border border-slate-700 relative overflow-hidden">
+              <div class="absolute left-1/2 top-0 bottom-0 w-px bg-slate-500"></div>
+              <div id="modalSteerPreview" class="absolute top-0 bottom-0 bg-sky-400" style="left:50%; width:0%"></div>
+            </div>
+            <button id="bindSteerBtn" class="w-full bg-slate-700 hover:bg-slate-600 text-white font-bold py-1.5 rounded-lg border border-slate-500 text-[11px]">Bind Steering</button>
+          </div>
+
+          <!-- Gas Card -->
+          <div class="bg-slate-800/80 border border-slate-700 rounded-xl p-3 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-emerald-300">Gas / Throttle</span>
+              <label class="flex items-center gap-1 text-[10px] text-slate-300 cursor-pointer">
+                <input id="throttleInvertCheck" type="checkbox" class="accent-orange-500" /> Invert
+              </label>
+            </div>
+            <div id="throttleBindSummary" class="text-[10px] font-mono text-slate-400 truncate">Axis 1 · Not bound</div>
+            <div class="h-2.5 rounded-full bg-slate-950 border border-slate-700 overflow-hidden">
+              <div id="modalGasPreview" class="h-full bg-emerald-500" style="width:0%"></div>
+            </div>
+            <button id="bindThrottleBtn" class="w-full bg-slate-700 hover:bg-slate-600 text-white font-bold py-1.5 rounded-lg border border-slate-500 text-[11px]">Bind Gas Pedal</button>
+          </div>
+
+          <!-- Brake Card -->
+          <div class="bg-slate-800/80 border border-slate-700 rounded-xl p-3 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-rose-300">Brake Pedal</span>
+              <label class="flex items-center gap-1 text-[10px] text-slate-300 cursor-pointer">
+                <input id="brakeInvertCheck" type="checkbox" class="accent-orange-500" /> Invert
+              </label>
+            </div>
+            <div id="brakeBindSummary" class="text-[10px] font-mono text-slate-400 truncate">Axis 2 · Not bound</div>
+            <div class="h-2.5 rounded-full bg-slate-950 border border-slate-700 overflow-hidden">
+              <div id="modalBrakePreview" class="h-full bg-rose-500" style="width:0%"></div>
+            </div>
+            <button id="bindBrakeBtn" class="w-full bg-slate-700 hover:bg-slate-600 text-white font-bold py-1.5 rounded-lg border border-slate-500 text-[11px]">Bind Brake Pedal</button>
+          </div>
+        </div>
+
+        <!-- Steering Lock & Tuning -->
+        <div class="bg-slate-800/70 border border-slate-700 rounded-xl p-3.5 space-y-3">
+          <div class="font-bold text-slate-200 uppercase tracking-wide text-[11px]">Steering Lock &amp; Pedal Feel</div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div class="space-y-1">
+              <div class="flex justify-between text-[11px]">
+                <span class="text-slate-300">MOZA Pit House Max Angle</span>
+                <span id="pitHouseLockVal" class="font-mono text-amber-300 font-bold">1080°</span>
+              </div>
+              <select id="pitHouseLockSelect" class="w-full bg-slate-900 border border-slate-600 rounded-lg px-2 py-1.5 text-slate-100 text-xs">
+                <option value="360">360°</option>
+                <option value="540">540°</option>
+                <option value="720">720°</option>
+                <option value="900">900°</option>
+                <option value="1080" selected>1080° (Recommended for 7m Bus)</option>
+                <option value="1440">1440°</option>
+              </select>
+            </div>
+
+            <div class="space-y-1">
+              <div class="flex justify-between text-[11px]">
+                <span class="text-slate-300">Bus Full-Lock Turn Angle</span>
+                <span id="simLockVal" class="font-mono text-sky-300 font-bold">1080°</span>
+              </div>
+              <select id="simLockSelect" class="w-full bg-slate-900 border border-slate-600 rounded-lg px-2 py-1.5 text-slate-100 text-xs">
+                <option value="540">540° (1.5 turns lock-to-lock)</option>
+                <option value="720">720° (2 turns lock-to-lock)</option>
+                <option value="900">900° (2.5 turns lock-to-lock)</option>
+                <option value="1080" selected>1080° (3 turns — realistic bus)</option>
+              </select>
+            </div>
+
+            <div class="space-y-1">
+              <div class="flex justify-between text-[11px]">
+                <span class="text-slate-300">Steering Deadzone</span>
+                <span id="steerDzVal" class="font-mono text-slate-200">1.5%</span>
+              </div>
+              <input id="steerDzSlider" type="range" min="0" max="10" step="0.5" value="1.5" class="w-full" />
+            </div>
+
+            <div class="space-y-1">
+              <div class="flex justify-between text-[11px]">
+                <span class="text-slate-300">Pedal Deadzone</span>
+                <span id="pedalDzVal" class="font-mono text-slate-200">3.0%</span>
+              </div>
+              <input id="pedalDzSlider" type="range" min="0" max="15" step="0.5" value="3" class="w-full" />
+            </div>
+
+            <div class="space-y-1">
+              <div class="flex justify-between text-[11px]">
+                <span class="text-slate-300">Steering Linearity (Gamma)</span>
+                <span id="steerGammaVal" class="font-mono text-slate-200">1.00</span>
+              </div>
+              <input id="steerGammaSlider" type="range" min="0.7" max="1.8" step="0.05" value="1.0" class="w-full" />
+            </div>
+
+            <div class="space-y-1">
+              <div class="flex justify-between text-[11px]">
+                <span class="text-slate-300">Throttle Smoothness</span>
+                <span id="throttleGammaVal" class="font-mono text-slate-200">1.25</span>
+              </div>
+              <input id="throttleGammaSlider" type="range" min="0.8" max="2.0" step="0.05" value="1.25" class="w-full" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Wheel Buttons / Paddle Shifters -->
+        <div class="bg-slate-800/70 border border-slate-700 rounded-xl p-3.5 space-y-2.5">
+          <div class="font-bold text-slate-200 uppercase tracking-wide text-[11px]">Wheel Buttons &amp; Paddle Shifters</div>
+          <div class="grid grid-cols-2 md:grid-cols-3 gap-2">
+            <button data-btn-action="shiftUp" class="btn-bind-action bg-slate-900 hover:bg-slate-700 border border-slate-600 rounded-lg p-2 text-left">
+              <div class="text-[10px] text-slate-400">Shift Up (R→N→D)</div>
+              <div id="btnLabel_shiftUp" class="font-mono font-bold text-emerald-300 text-[11px] truncate">Unbound</div>
+            </button>
+            <button data-btn-action="shiftDown" class="btn-bind-action bg-slate-900 hover:bg-slate-700 border border-slate-600 rounded-lg p-2 text-left">
+              <div class="text-[10px] text-slate-400">Shift Down (D→N→R)</div>
+              <div id="btnLabel_shiftDown" class="font-mono font-bold text-amber-300 text-[11px] truncate">Unbound</div>
+            </button>
+            <button data-btn-action="cycleCam" class="btn-bind-action bg-slate-900 hover:bg-slate-700 border border-slate-600 rounded-lg p-2 text-left">
+              <div class="text-[10px] text-slate-400">Cycle Camera</div>
+              <div id="btnLabel_cycleCam" class="font-mono font-bold text-sky-300 text-[11px] truncate">Unbound</div>
+            </button>
+            <button data-btn-action="reset" class="btn-bind-action bg-slate-900 hover:bg-slate-700 border border-slate-600 rounded-lg p-2 text-left">
+              <div class="text-[10px] text-slate-400">Reset Scenario</div>
+              <div id="btnLabel_reset" class="font-mono font-bold text-slate-200 text-[11px] truncate">Unbound</div>
+            </button>
+            <button data-btn-action="logRun" class="btn-bind-action bg-slate-900 hover:bg-slate-700 border border-slate-600 rounded-lg p-2 text-left">
+              <div class="text-[10px] text-slate-400">Log Run</div>
+              <div id="btnLabel_logRun" class="font-mono font-bold text-slate-200 text-[11px] truncate">Unbound</div>
+            </button>
+            <button data-btn-action="toggleCruise" class="btn-bind-action bg-slate-900 hover:bg-slate-700 border border-slate-600 rounded-lg p-2 text-left">
+              <div class="text-[10px] text-slate-400">Toggle 9 km/h Cruise</div>
+              <div id="btnLabel_toggleCruise" class="font-mono font-bold text-slate-200 text-[11px] truncate">Unbound</div>
+            </button>
+          </div>
+        </div>
+
+        <!-- MOZA Pit House Recommended Profile -->
+        <div class="bg-amber-950/35 border border-amber-500/40 rounded-xl p-3 text-[11px] text-amber-100 space-y-1">
+          <div class="font-bold text-amber-300">Recommended MOZA Pit House Settings for Realistic 7m Bus Steering</div>
+          <div class="grid grid-cols-2 md:grid-cols-4 gap-2 pt-1 font-mono text-[10px]">
+            <div>Max Angle: <strong class="text-white">1080°</strong></div>
+            <div>Wheel Damper: <strong class="text-white">35–50%</strong></div>
+            <div>Wheel Friction: <strong class="text-white">20–30%</strong></div>
+            <div>Mechanical Spring: <strong class="text-white">15–25%</strong></div>
+          </div>
+          <p class="text-[10px] text-amber-200/80 pt-0.5">
+            Setting Mechanical Spring + Damper in MOZA Pit House gives realistic hydraulic power-steering weight and smooth self-centering while practicing low-speed HK corners.
+          </p>
+        </div>
+
+        <!-- Live Raw USB Device Inspector -->
+        <details class="bg-slate-800/60 border border-slate-700 rounded-xl p-3">
+          <summary class="cursor-pointer font-bold text-slate-200 text-[11px] uppercase tracking-wide select-none">Live USB Axis &amp; Button Inspector (Troubleshooting)</summary>
+          <div id="rawDeviceInspector" class="mt-2.5 space-y-2.5 font-mono text-[10px] text-slate-300">
+            <div class="text-slate-500 italic">No USB devices detected yet.</div>
+          </div>
+        </details>
+
+      </div>
+    </div>
+  </div>
+
+  <script src="./simulator.js"></script>
+</body>
+</html>

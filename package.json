@@ -1,0 +1,59 @@
+{
+  "name": "hk-bus-turning-simulator-pc",
+  "version": "1.0.0",
+  "description": "7m Bus Turning Practice Simulator 3D (HK RHD) — PC Desktop App with MOZA Wheel & Pedal Support",
+  "main": "src/main.js",
+  "author": "HK Bus Turning Simulator",
+  "license": "MIT",
+  "scripts": {
+    "build:vendor": "node scripts/copy-vendor.js",
+    "build:css": "tailwindcss -i ./src/renderer/input.css -o ./src/renderer/styles.css --minify",
+    "build:web": "npm run build:vendor && npm run build:css",
+    "start": "npm run build:web && electron .",
+    "dist:win": "npm run build:web && electron-builder --win",
+    "dist:win-portable": "npm run build:web && electron-builder --win portable",
+    "dist:dir": "npm run build:web && electron-builder --dir"
+  },
+  "dependencies": {
+    "three": "0.128.0"
+  },
+  "devDependencies": {
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8",
+    "tailwindcss": "^3.4.17"
+  },
+  "build": {
+    "appId": "com.hkbus.turningsimulator",
+    "productName": "7m Bus Turning Simulator 3D",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "src/**/*",
+      "!src/renderer/input.css"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "HK-Bus-Turning-Simulator-3D-${version}-${arch}-${target}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    }
+  }
+}

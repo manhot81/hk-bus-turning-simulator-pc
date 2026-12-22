@@ -1,0 +1,1757 @@
+(function () {
+  'use strict';
+
+  // =========================================================================
+  // 1. GLOBAL ERROR BANNER & DIAGNOSTICS
+  // =========================================================================
+  const errorBanner = document.getElementById('error-banner');
+  function showError(ctx, err) {
+    if (!errorBanner) return;
+    const msg = err && err.message ? err.message : String(err);
+    errorBanner.textContent = '[' + ctx + '] ' + msg;
+    errorBanner.classList.remove('hidden');
+  }
+
+  window.onerror = function (msg, _src, line) {
+    showError('Runtime L' + line, msg);
+    return false;
+  };
+  window.onunhandledrejection = function (e) {
+    showError('Promise', e.reason || e);
+  };
+
+  // =========================================================================
+  // 2. CONSTANTS, DOM REFS & SHARED STATE
+  // =========================================================================
+  const LANE_W = 3.5;
+  const BUS = {
+    length: 7.0,
+    width: 2.25,
+    halfWidth: 1.125,
+    height: 2.85,
+    wheelbase: 3.8,
+    zFront: -3.5,
+    zRear: 3.5,
+    zFrontAxle: -2.0,
+    zRearAxle: 1.8,
+    wheelRadius: 0.44,
+    maxWheelAngleDeg: 45,
+    steerRateDegPerSec: 65,
+    centerRateDegPerSec: 110,
+    maxSpeed: 25 / 3.6,
+    maxRev: -8 / 3.6,
+    cruiseSpeed: 9 / 3.6
+  };
+
+  const SCENARIOS = [
+    { name: 'Left 90° Tight Corner', turnDir: -1, turnDeg: -90, curbRadius: 2.4, exitLanes: 2, targetLaneIdx: 0, isSCurve: false, tip: 'Tight left corner: approach at ~9 km/h, start turning left when the kerb passes the left folding door.' },
+    { name: 'Left 90° Wide Junction', turnDir: -1, turnDeg: -90, curbRadius: 4.5, exitLanes: 2, targetLaneIdx: 0, isSCurve: false, tip: 'Wide left junction: keep a smooth, gentle arc and watch the L MIRROR lower pane for rear wheel clearance.' },
+    { name: 'Right 90° Junction', turnDir: 1, turnDeg: 90, curbRadius: 3.2, exitLanes: 2, targetLaneIdx: 1, isSCurve: false, tip: 'Right turn: move forward until your shoulder passes the center line before turning right into the exit lane.' },
+    { name: 'Left Gentle Curve', turnDir: -1, turnDeg: -50, curbRadius: 6.0, exitLanes: 2, targetLaneIdx: 0, isSCurve: false, tip: 'Gentle curve: small steady steering angle (-15° to -25°) keeps both wheels cleanly centered.' },
+    { name: 'Chicane / S-Bend', turnDir: -1, turnDeg: -65, curbRadius: 3.6, exitLanes: 2, targetLaneIdx: 0, isSCurve: true, tip: 'S-Bend: commit early on the first left, then unwind smoothly through 0° before the counter-steer.' },
+    { name: 'Tight Estate Turn', turnDir: -1, turnDeg: -105, curbRadius: 2.2, exitLanes: 2, targetLaneIdx: 0, isSCurve: false, tip: 'Estate turn: use full -40° lock cleanly and monitor the L MIRROR Min/Max curb distance.' }
+  ];
+
+  const MIRROR_SIZES = ['L', 'XL', 'M', 'Off'];
+  const GEARS = ['R', 'N', 'D'];
+
+  // DOM References
+  const viewportEl = document.getElementById('viewport');
+  const glCanvas = document.getElementById('glCanvas');
+  const controlsEl = document.getElementById('controls');
+  const scenarioSelect = document.getElementById('scenarioSelect');
+  const camModeBtns = document.querySelectorAll('.cam-mode-btn');
+  const toggleTrails = document.getElementById('toggleTrails');
+  const toggleRefs = document.getElementById('toggleRefs');
+  const mirrorSizeBtn = document.getElementById('mirrorSizeBtn');
+  const toggleControlsBtn = document.getElementById('toggleControlsBtn');
+  const resetBtn = document.getElementById('resetBtn');
+  const fullscreenBtn = document.getElementById('fullscreenBtn');
+
+  const wheelSetupBtn = document.getElementById('wheelSetupBtn');
+  const wheelStatusDot = document.getElementById('wheelStatusDot');
+  const wheelStatusLabel = document.getElementById('wheelStatusLabel');
+  const inputSourceBadge = document.getElementById('inputSourceBadge');
+  const hudGear = document.getElementById('hudGear');
+
+  const leftMirrorFrame = document.getElementById('leftMirrorFrame');
+  const rightMirrorFrame = document.getElementById('rightMirrorFrame');
+  const leftMirrorCanvas = document.getElementById('leftMirrorCanvas');
+  const rightMirrorCanvas = document.getElementById('rightMirrorCanvas');
+  const leftMirrorCtx = leftMirrorCanvas ? leftMirrorCanvas.getContext('2d') : null;
+  const rightMirrorCtx = rightMirrorCanvas ? rightMirrorCanvas.getContext('2d') : null;
+  const leftBadge = document.getElementById('leftBadge');
+  const rightBadge = document.getElementById('rightBadge');
+  const leftMirrorMinMax = document.getElementById('leftMirrorMinMax');
+  const rightMirrorMinMax = document.getElementById('rightMirrorMinMax');
+
+  const statusDot = document.getElementById('statusDot');
+  const statusText = document.getElementById('statusText');
+  const speedText = document.getElementById('speedText');
+  const clearText = document.getElementById('clearText');
+  const tipText = document.getElementById('tipText');
+
+  const wheelWrap = document.getElementById('wheelWrap');
+  const wheelSvg = document.getElementById('wheelSvg');
+  const wheelCenterBadge = document.getElementById('wheelCenterBadge');
+  const steerSlider = document.getElementById('steerSlider');
+  const steerBtns = document.querySelectorAll('.steer-btn');
+  const gearBtns = document.querySelectorAll('.gear-btn');
+  const gasBarFill = document.getElementById('gasBarFill');
+  const brakeBarFill = document.getElementById('brakeBarFill');
+  const gasPct = document.getElementById('gasPct');
+  const brakePct = document.getElementById('brakePct');
+
+  const btnGas = document.getElementById('btnGas');
+  const btnBrake = document.getElementById('btnBrake');
+  const btnRev = document.getElementById('btnRev');
+  const btnCruise = document.getElementById('btnCruise');
+
+  const telemetryDetails = document.getElementById('telemetryDetails');
+  const logRunBtn = document.getElementById('logRunBtn');
+  const clearStatsBtn = document.getElementById('clearStatsBtn');
+  const leftNowStat = document.getElementById('leftNowStat');
+  const leftMinStat = document.getElementById('leftMinStat');
+  const leftMaxStat = document.getElementById('leftMaxStat');
+  const rightNowStat = document.getElementById('rightNowStat');
+  const rightMinStat = document.getElementById('rightMinStat');
+  const rightMaxStat = document.getElementById('rightMaxStat');
+  const runHistoryList = document.getElementById('runHistoryList');
+
+  // Wheel Modal Elements
+  const wheelModal = document.getElementById('wheelModal');
+  const closeWheelModalBtn = document.getElementById('closeWheelModalBtn');
+  const modalDeviceCount = document.getElementById('modalDeviceCount');
+  const modalStatusMsg = document.getElementById('modalStatusMsg');
+  const hwEnabledCheck = document.getElementById('hwEnabledCheck');
+  const autoDetectMozaBtn = document.getElementById('autoDetectMozaBtn');
+  const resetWheelProfileBtn = document.getElementById('resetWheelProfileBtn');
+
+  const steerInvertCheck = document.getElementById('steerInvertCheck');
+  const throttleInvertCheck = document.getElementById('throttleInvertCheck');
+  const brakeInvertCheck = document.getElementById('brakeInvertCheck');
+  const steerBindSummary = document.getElementById('steerBindSummary');
+  const throttleBindSummary = document.getElementById('throttleBindSummary');
+  const brakeBindSummary = document.getElementById('brakeBindSummary');
+  const modalSteerPreview = document.getElementById('modalSteerPreview');
+  const modalGasPreview = document.getElementById('modalGasPreview');
+  const modalBrakePreview = document.getElementById('modalBrakePreview');
+  const bindSteerBtn = document.getElementById('bindSteerBtn');
+  const bindThrottleBtn = document.getElementById('bindThrottleBtn');
+  const bindBrakeBtn = document.getElementById('bindBrakeBtn');
+
+  const pitHouseLockSelect = document.getElementById('pitHouseLockSelect');
+  const pitHouseLockVal = document.getElementById('pitHouseLockVal');
+  const simLockSelect = document.getElementById('simLockSelect');
+  const simLockVal = document.getElementById('simLockVal');
+  const steerDzSlider = document.getElementById('steerDzSlider');
+  const steerDzVal = document.getElementById('steerDzVal');
+  const pedalDzSlider = document.getElementById('pedalDzSlider');
+  const pedalDzVal = document.getElementById('pedalDzVal');
+  const steerGammaSlider = document.getElementById('steerGammaSlider');
+  const steerGammaVal = document.getElementById('steerGammaVal');
+  const throttleGammaSlider = document.getElementById('throttleGammaSlider');
+  const throttleGammaVal = document.getElementById('throttleGammaVal');
+  const btnBindActions = document.querySelectorAll('.btn-bind-action');
+  const rawDeviceInspector = document.getElementById('rawDeviceInspector');
+
+  // Shared Three.js & App Variables
+  let renderer = null;
+  let scene = null;
+  let mainCam = null;
+  let busGroup = null;
+  let cabShellGroup = null;
+  let driverDashGroup = null;
+  let roadGroup = null;
+  let refsGroup = null;
+  let brakeLightMat = null;
+  let frontWheelPivots = [];
+  let wheelMeshes = [];
+  let mirrorCams = { lUpper: null, lLower: null, rUpper: null, rLower: null };
+  let leftTrailLine = null;
+  let rightTrailLine = null;
+
+  let cssW = 800;
+  let cssH = 500;
+  let lastTime = 0;
+  let roadData = null;
+  let currentScenarioId = 0;
+  let cameraMode = 'chase';
+  let mirrorSizeMode = 'L';
+  let isInitialized = false;
+  let contextLost = false;
+  let wheelModalOpen = false;
+  let lastInspectorUpdate = 0;
+
+  let audioCtx = null;
+
+  const keys = {};
+  const controls = {
+    holdGas: false,
+    holdBrake: false,
+    holdRev: false,
+    cruiseOn: false,
+    draggingWheel: false,
+    lastWheelAngle: 0,
+    gear: 'D'
+  };
+
+  const busState = {
+    rx: -LANE_W / 2,
+    rz: 31.0 + BUS.zRearAxle,
+    heading: -Math.PI / 2,
+    speed: 0,
+    wheelSpin: 0,
+    steerDeg: 0,
+    targetSteerDeg: null
+  };
+
+  const trails = { front: [], rear: [] };
+  let lastTrailPos = { x: 0, z: 0 };
+
+  const telemetry = {
+    clearLeft: 9.99,
+    clearRight: 9.99,
+    curbHit: false,
+    curbHitAlerted: false,
+    seeded: false,
+    leftMin: Infinity,
+    leftMax: -Infinity,
+    rightMin: Infinity,
+    rightMax: -Infinity
+  };
+  const runLogs = [];
+
+  // MOZA Input Manager
+  const moza = new window.MozaInputManager({
+    onAction: handleHardwareAction
+  });
+
+  // =========================================================================
+  // 3. SUBTLE AUDIO CUE FOR CURB HIT
+  // =========================================================================
+  function playCurbThump() {
+    try {
+      const AudioCtor = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtor) return;
+      if (!audioCtx) audioCtx = new AudioCtor();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(115, audioCtx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(42, audioCtx.currentTime + 0.14);
+      gain.gain.setValueAtTime(0.18, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.16);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.17);
+    } catch (_e) {
+      // Ignore audio autoplay blocks
+    }
+  }
+
+  // =========================================================================
+  // 4. COORDINATE & MATH HELPERS
+  // =========================================================================
+  function getBusCenter() {
+    const fX = Math.cos(busState.heading);
+    const fZ = Math.sin(busState.heading);
+    return {
+      x: busState.rx + fX * BUS.zRearAxle,
+      z: busState.rz + fZ * BUS.zRearAxle
+    };
+  }
+
+  function localToWorld(lx, lz) {
+    const c = getBusCenter();
+    const fX = Math.cos(busState.heading);
+    const fZ = Math.sin(busState.heading);
+    const rX = -fZ;
+    const rZ = fX;
+    return {
+      x: c.x + rX * lx + fX * (-lz),
+      z: c.z + rZ * lx + fZ * (-lz)
+    };
+  }
+
+  function distToSeg(p, a, b) {
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    const l2 = dx * dx + dz * dz;
+    if (l2 === 0) return Math.hypot(p.x - a.x, p.z - a.z);
+    const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / l2));
+    return Math.hypot(p.x - (a.x + t * dx), p.z - (a.z + t * dz));
+  }
+
+  function distToPoly(p, pts) {
+    let best = Infinity;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const d = distToSeg(p, pts[i], pts[i + 1]);
+      if (d < best) best = d;
+    }
+    return best;
+  }
+
+  // =========================================================================
+  // 5. UI HELPERS (Gear, Cruise, Mirror Size, Telemetry, MOZA Modal)
+  // =========================================================================
+  function setGear(g) {
+    if (!GEARS.includes(g)) return;
+    controls.gear = g;
+    if (g !== 'D' && controls.cruiseOn) setCruise(false);
+
+    gearBtns.forEach((btn) => {
+      btn.classList.remove('gear-active-d', 'gear-active-n', 'gear-active-r');
+      if (btn.dataset.gear === g) {
+        btn.classList.add(`gear-active-${g.toLowerCase()}`);
+      }
+    });
+
+    if (hudGear) {
+      hudGear.textContent = g;
+      hudGear.className =
+        g === 'D'
+          ? 'font-extrabold px-1.5 py-0.2 rounded bg-emerald-700/90 text-white text-[10px]'
+          : g === 'R'
+            ? 'font-extrabold px-1.5 py-0.2 rounded bg-amber-600/90 text-white text-[10px]'
+            : 'font-extrabold px-1.5 py-0.2 rounded bg-slate-600 text-white text-[10px]';
+    }
+  }
+
+  function shiftGear(delta) {
+    const idx = GEARS.indexOf(controls.gear);
+    const next = Math.max(0, Math.min(GEARS.length - 1, idx + delta));
+    setGear(GEARS[next]);
+  }
+
+  function handleHardwareAction(action) {
+    if (wheelModalOpen) return;
+    if (action === 'shiftUp') shiftGear(1);
+    else if (action === 'shiftDown') shiftGear(-1);
+    else if (action === 'cycleCam') {
+      const order = ['chase', 'driver', 'top'];
+      setCameraMode(order[(order.indexOf(cameraMode) + 1) % order.length]);
+    } else if (action === 'reset') resetScenario();
+    else if (action === 'logRun') logCurrentRun();
+    else if (action === 'toggleCruise') setCruise(!controls.cruiseOn);
+  }
+
+  function setCruise(on) {
+    controls.cruiseOn = !!on;
+    if (controls.cruiseOn && controls.gear !== 'D') setGear('D');
+    if (!btnCruise) return;
+    btnCruise.classList.toggle('cruise-active', controls.cruiseOn);
+    const sub = btnCruise.querySelector('span:last-child');
+    if (sub) sub.textContent = controls.cruiseOn ? 'Cruise · ON' : 'Cruise · OFF';
+  }
+
+  function updateSteerBtns() {
+    steerBtns.forEach((btn) => {
+      const val = parseFloat(btn.dataset.deg);
+      btn.classList.toggle('active-btn', Math.abs(busState.steerDeg - val) < 2.5);
+    });
+  }
+
+  function setBadge(el, dist) {
+    if (!el) return;
+    el.textContent = dist < 5 ? `${Math.round(dist * 100)}cm` : '>5m';
+    el.className = dist < 0.2
+      ? 'text-rose-400 font-extrabold tabular-nums'
+      : dist < 0.45
+        ? 'text-amber-300 font-extrabold tabular-nums'
+        : 'text-emerald-300 font-bold tabular-nums';
+  }
+
+  function fmtMeters(d) {
+    return Number.isFinite(d) ? `${d.toFixed(2)}m` : '--';
+  }
+
+  function minColorClass(d) {
+    if (!Number.isFinite(d)) return 'text-right text-slate-400 font-bold tabular-nums';
+    if (d <= 0.05) return 'text-right text-rose-400 font-extrabold tabular-nums';
+    if (d < 0.5) return 'text-right text-amber-300 font-extrabold tabular-nums';
+    return 'text-right text-emerald-300 font-bold tabular-nums';
+  }
+
+  function resetTelemetry() {
+    telemetry.seeded = false;
+    telemetry.curbHit = false;
+    telemetry.curbHitAlerted = false;
+    telemetry.leftMin = Infinity;
+    telemetry.leftMax = -Infinity;
+    telemetry.rightMin = Infinity;
+    telemetry.rightMax = -Infinity;
+    if (leftNowStat) leftNowStat.textContent = '--';
+    if (leftMinStat) leftMinStat.textContent = '--';
+    if (leftMaxStat) leftMaxStat.textContent = '--';
+    if (rightNowStat) rightNowStat.textContent = '--';
+    if (rightMinStat) rightMinStat.textContent = '--';
+    if (rightMaxStat) rightMaxStat.textContent = '--';
+    if (leftMirrorMinMax) leftMirrorMinMax.textContent = 'L -- / --';
+    if (rightMirrorMinMax) rightMirrorMinMax.textContent = 'R -- / --';
+  }
+
+  function updateTelemetryUI() {
+    if (leftNowStat) leftNowStat.textContent = fmtMeters(telemetry.clearLeft);
+    if (leftMinStat) {
+      leftMinStat.textContent = fmtMeters(telemetry.leftMin);
+      leftMinStat.className = minColorClass(telemetry.leftMin);
+    }
+    if (leftMaxStat) leftMaxStat.textContent = fmtMeters(telemetry.leftMax);
+
+    if (rightNowStat) rightNowStat.textContent = fmtMeters(telemetry.clearRight);
+    if (rightMinStat) {
+      rightMinStat.textContent = fmtMeters(telemetry.rightMin);
+      rightMinStat.className = minColorClass(telemetry.rightMin);
+    }
+    if (rightMaxStat) rightMaxStat.textContent = fmtMeters(telemetry.rightMax);
+
+    if (leftMirrorMinMax) {
+      leftMirrorMinMax.textContent = `L ${fmtMeters(telemetry.leftMin)} / ${fmtMeters(telemetry.leftMax)}`;
+    }
+    if (rightMirrorMinMax) {
+      rightMirrorMinMax.textContent = `R ${fmtMeters(telemetry.rightMin)} / ${fmtMeters(telemetry.rightMax)}`;
+    }
+  }
+
+  function renderRunLogs() {
+    if (!runHistoryList) return;
+    if (runLogs.length === 0) {
+      runHistoryList.innerHTML = '<div class="text-slate-500 italic">No runs logged yet.</div>';
+      return;
+    }
+    runHistoryList.innerHTML = runLogs.map((r, idx) => {
+      const tag = r.curbHit
+        ? '<span class="text-rose-400 font-bold">HIT</span>'
+        : '<span class="text-emerald-300 font-bold">OK</span>';
+      return `<div class="flex items-center justify-between gap-1 px-1.5 py-1 rounded bg-slate-900/75">
+        <span class="truncate max-w-[96px] text-slate-200">${runLogs.length - idx}. ${r.scenario}</span>
+        <span class="text-amber-300">L:${r.leftMin.toFixed(2)}-${r.leftMax.toFixed(2)}</span>
+        <span class="text-cyan-300">R:${r.rightMin.toFixed(2)}-${r.rightMax.toFixed(2)}</span>
+        ${tag}
+      </div>`;
+    }).join('');
+  }
+
+  function logCurrentRun() {
+    if (!telemetry.seeded || !roadData) return;
+    runLogs.unshift({
+      scenario: roadData.sc.name,
+      leftMin: telemetry.leftMin,
+      leftMax: telemetry.leftMax,
+      rightMin: telemetry.rightMin,
+      rightMax: telemetry.rightMax,
+      curbHit: telemetry.curbHit
+    });
+    if (runLogs.length > 10) runLogs.pop();
+    renderRunLogs();
+  }
+
+  function resizeMirrors() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    [leftMirrorCanvas, rightMirrorCanvas].forEach((mc) => {
+      if (!mc) return;
+      const mr = mc.getBoundingClientRect();
+      if (mr.width >= 4 && mr.height >= 4) {
+        const w = Math.max(1, Math.round(mr.width * dpr));
+        const h = Math.max(1, Math.round(mr.height * dpr));
+        if (mc.width !== w) mc.width = w;
+        if (mc.height !== h) mc.height = h;
+      }
+    });
+  }
+
+  function applyMirrorSize(mode) {
+    mirrorSizeMode = MIRROR_SIZES.includes(mode) ? mode : 'L';
+    if (mirrorSizeBtn) mirrorSizeBtn.textContent = `Mirrors: ${mirrorSizeMode}`;
+    const clsList = ['mirror-m', 'mirror-l', 'mirror-xl'];
+    [leftMirrorFrame, rightMirrorFrame].forEach((frame) => {
+      if (!frame) return;
+      clsList.forEach((c) => frame.classList.remove(c));
+      if (mirrorSizeMode !== 'Off') frame.classList.add(`mirror-${mirrorSizeMode.toLowerCase()}`);
+      frame.style.display = mirrorSizeMode === 'Off' ? 'none' : 'block';
+    });
+    requestAnimationFrame(resizeMirrors);
+  }
+
+  function resizeViewport() {
+    if (!viewportEl || !renderer || !mainCam) return;
+    const r = viewportEl.getBoundingClientRect();
+    cssW = r.width >= 60 ? Math.round(r.width) : window.innerWidth;
+    cssH = r.height >= 60 ? Math.round(r.height) : Math.round(window.innerHeight * 0.52);
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    renderer.setPixelRatio(dpr);
+    renderer.setSize(cssW, cssH, false);
+    mainCam.aspect = cssW / cssH;
+    mainCam.updateProjectionMatrix();
+    resizeMirrors();
+  }
+
+  // MOZA Modal UI Sync
+  function syncModalFromProfile() {
+    const p = moza.profile;
+    const shortName = window.MOZA_SHORT_NAME;
+
+    if (hwEnabledCheck) hwEnabledCheck.checked = !!p.enabled;
+    if (steerInvertCheck) steerInvertCheck.checked = !!p.axes.steer.invert;
+    if (throttleInvertCheck) throttleInvertCheck.checked = !!p.axes.throttle.invert;
+    if (brakeInvertCheck) brakeInvertCheck.checked = !!p.axes.brake.invert;
+
+    if (steerBindSummary) {
+      steerBindSummary.textContent = `Axis ${p.axes.steer.axis} · ${shortName(p.axes.steer.deviceId)}`;
+    }
+    if (throttleBindSummary) {
+      throttleBindSummary.textContent = `Axis ${p.axes.throttle.axis} (${p.axes.throttle.restVal}→${p.axes.throttle.fullVal}) · ${shortName(p.axes.throttle.deviceId)}`;
+    }
+    if (brakeBindSummary) {
+      brakeBindSummary.textContent = `Axis ${p.axes.brake.axis} (${p.axes.brake.restVal}→${p.axes.brake.fullVal}) · ${shortName(p.axes.brake.deviceId)}`;
+    }
+
+    if (pitHouseLockSelect) pitHouseLockSelect.value = String(p.pitHouseLockDeg);
+    if (pitHouseLockVal) pitHouseLockVal.textContent = `${p.pitHouseLockDeg}°`;
+    if (simLockSelect) simLockSelect.value = String(p.simLockDeg);
+    if (simLockVal) simLockVal.textContent = `${p.simLockDeg}°`;
+
+    if (steerDzSlider) steerDzSlider.value = String((p.steerDeadzone * 100).toFixed(1));
+    if (steerDzVal) steerDzVal.textContent = `${(p.steerDeadzone * 100).toFixed(1)}%`;
+
+    if (pedalDzSlider) pedalDzSlider.value = String((p.pedalDeadzone * 100).toFixed(1));
+    if (pedalDzVal) pedalDzVal.textContent = `${(p.pedalDeadzone * 100).toFixed(1)}%`;
+
+    if (steerGammaSlider) steerGammaSlider.value = String(p.steerGamma);
+    if (steerGammaVal) steerGammaVal.textContent = Number(p.steerGamma).toFixed(2);
+
+    if (throttleGammaSlider) throttleGammaSlider.value = String(p.throttleGamma);
+    if (throttleGammaVal) throttleGammaVal.textContent = Number(p.throttleGamma).toFixed(2);
+
+    Object.keys(p.buttons).forEach((action) => {
+      const el = document.getElementById(`btnLabel_${action}`);
+      if (!el) return;
+      const b = p.buttons[action];
+      el.textContent = b ? `Btn ${b.button} · ${shortName(b.deviceId)}` : 'Unbound';
+    });
+  }
+
+  function clearListeningButtons() {
+    [bindSteerBtn, bindThrottleBtn, bindBrakeBtn].forEach((b) => {
+      if (b) b.classList.remove('bind-listening');
+    });
+    btnBindActions.forEach((b) => b.classList.remove('bind-listening'));
+  }
+
+  function openWheelModal() {
+    wheelModalOpen = true;
+    syncModalFromProfile();
+    if (wheelModal) wheelModal.classList.remove('hidden');
+  }
+
+  function closeWheelModal() {
+    wheelModalOpen = false;
+    moza.cancelCapture();
+    clearListeningButtons();
+    moza.saveProfile();
+    if (wheelModal) wheelModal.classList.add('hidden');
+  }
+
+  function updateModalLiveReadout(hw, now) {
+    if (!wheelModalOpen) return;
+    if (modalDeviceCount) modalDeviceCount.textContent = String(hw.connectedCount);
+
+    if (modalSteerPreview) {
+      const pct = Math.abs(hw.steerNorm) * 50;
+      modalSteerPreview.style.left = hw.steerNorm >= 0 ? '50%' : `${50 - pct}%`;
+      modalSteerPreview.style.width = `${pct}%`;
+    }
+    if (modalGasPreview) modalGasPreview.style.width = `${Math.round(hw.throttle * 100)}%`;
+    if (modalBrakePreview) modalBrakePreview.style.width = `${Math.round(hw.brake * 100)}%`;
+
+    // Throttle raw inspector DOM refresh to ~12 Hz for smooth rendering
+    if (rawDeviceInspector && now - lastInspectorUpdate > 85) {
+      lastInspectorUpdate = now;
+      const gps = moza.gamepads;
+      if (!gps || gps.length === 0) {
+        rawDeviceInspector.innerHTML = '<div class="text-slate-500 italic">No USB devices detected yet. Move wheel or press a pedal to wake Windows Gamepad API.</div>';
+      } else {
+        rawDeviceInspector.innerHTML = gps.map((gp) => {
+          const axesHtml = gp.axes.map((v, idx) => {
+            const pct = Math.round(((v + 1) / 2) * 100);
+            return `<div class="flex items-center gap-2">
+              <span class="w-12 text-slate-400">Axis ${idx}</span>
+              <div class="flex-1 h-2 rounded bg-slate-900 overflow-hidden">
+                <div class="h-full bg-amber-400" style="width:${Math.max(0, Math.min(100, pct))}%"></div>
+              </div>
+              <span class="w-12 text-right tabular-nums">${v.toFixed(2)}</span>
+            </div>`;
+          }).join('');
+          const pressedBtns = [];
+          gp.buttons.forEach((b, bi) => {
+            if (b && b.pressed) pressedBtns.push(`B${bi}`);
+          });
+          return `<div class="p-2 rounded-lg bg-slate-900/80 border border-slate-700 space-y-1">
+            <div class="text-sky-300 font-bold truncate">[#${gp.index}] ${gp.id}</div>
+            <div class="space-y-0.5">${axesHtml}</div>
+            <div class="text-[10px] text-slate-400 pt-0.5">Pressed buttons: <span class="text-emerald-300">${pressedBtns.length ? pressedBtns.join(', ') : 'none'}</span></div>
+          </div>`;
+        }).join('');
+      }
+    }
+  }
+
+  // =========================================================================
+  // 6. 3D BUS & SCENE BUILDER (100% Preserved Original Geometry & Mirrors)
+  // =========================================================================
+  function buildBus() {
+    busGroup = new THREE.Group();
+    scene.add(busGroup);
+
+    cabShellGroup = new THREE.Group();
+    busGroup.add(cabShellGroup);
+
+    const bodyMat = new THREE.MeshLambertMaterial({ color: 0xfef9c3 });
+    const roofMat = new THREE.MeshLambertMaterial({ color: 0xf1f5f9 });
+    const stripeMat = new THREE.MeshLambertMaterial({ color: 0xf59e0b });
+    const glassMat = new THREE.MeshLambertMaterial({
+      color: 0x1e293b,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false
+    });
+    const windMat = new THREE.MeshLambertMaterial({
+      color: 0x0ea5e9,
+      transparent: true,
+      opacity: 0.18,
+      depthWrite: false
+    });
+    const darkMat = new THREE.MeshLambertMaterial({ color: 0x0f172a });
+    const headMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+    brakeLightMat = new THREE.MeshBasicMaterial({ color: 0x991b1b });
+    const tireMat = new THREE.MeshLambertMaterial({ color: 0x111827 });
+    const rimMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
+
+    const lower = new THREE.Mesh(new THREE.BoxGeometry(BUS.width, 1.04, BUS.length), bodyMat);
+    lower.position.set(0, 0.86, 0);
+    cabShellGroup.add(lower);
+
+    const upper = new THREE.Mesh(new THREE.BoxGeometry(BUS.width - 0.04, 1.46, BUS.length - 0.08), roofMat);
+    upper.position.set(0, 2.11, 0);
+    cabShellGroup.add(upper);
+
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(BUS.width + 0.025, 0.22, BUS.length - 0.04), stripeMat);
+    stripe.position.set(0, 1.24, 0);
+    cabShellGroup.add(stripe);
+
+    for (let z = 2.65; z >= -2.35; z -= 1.24) {
+      const win = new THREE.Mesh(new THREE.BoxGeometry(BUS.width + 0.03, 0.82, 1.02), glassMat);
+      win.position.set(0, 2.02, z);
+      cabShellGroup.add(win);
+    }
+
+    const windshield = new THREE.Mesh(new THREE.BoxGeometry(BUS.width - 0.22, 1.04, 0.06), windMat);
+    windshield.position.set(0, 2.0, BUS.zFront - 0.02);
+    cabShellGroup.add(windshield);
+
+    const ac = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.24, 2.0), roofMat);
+    ac.position.set(0, BUS.height + 0.12, -0.2);
+    cabShellGroup.add(ac);
+
+    // Left passenger folding door reference frame
+    const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(0.05, 2.1, 0.92), darkMat);
+    doorFrame.position.set(-BUS.halfWidth - 0.015, 1.4, BUS.zFrontAxle + 0.72);
+    cabShellGroup.add(doorFrame);
+    const doorSeam = new THREE.Mesh(new THREE.BoxGeometry(0.07, 2.06, 0.05), stripeMat);
+    doorSeam.position.set(-BUS.halfWidth - 0.02, 1.4, BUS.zFrontAxle + 0.72);
+    cabShellGroup.add(doorSeam);
+
+    // RHD Driver seat & column
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.7, 0.5), new THREE.MeshLambertMaterial({ color: 0x10b981 }));
+    seat.position.set(0.58, 1.38, -2.0);
+    cabShellGroup.add(seat);
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.75, 8), darkMat);
+    col.rotation.x = 0.45;
+    col.position.set(0.58, 1.55, -2.55);
+    cabShellGroup.add(col);
+
+    // Headlights & brake lights
+    [-0.78, 0.78].forEach((lx) => {
+      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.18, 0.08), headMat);
+      hl.position.set(lx, 0.72, BUS.zFront - 0.02);
+      busGroup.add(hl);
+      const bl = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.22, 0.08), brakeLightMat);
+      bl.position.set(lx, 0.85, BUS.zRear + 0.02);
+      busGroup.add(bl);
+    });
+
+    // Low flat dashboard lip & amber left-corner reference pin (Driver View only)
+    driverDashGroup = new THREE.Group();
+    const dashLip = new THREE.Mesh(
+      new THREE.BoxGeometry(BUS.width - 0.1, 0.1, 0.42),
+      new THREE.MeshLambertMaterial({ color: 0x1e293b })
+    );
+    dashLip.position.set(0, 1.05, BUS.zFront + 0.22);
+    driverDashGroup.add(dashLip);
+    const leftCornerPin = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.22, 10), stripeMat);
+    leftCornerPin.position.set(-BUS.halfWidth + 0.12, 1.16, BUS.zFront + 0.08);
+    driverDashGroup.add(leftCornerPin);
+    driverDashGroup.visible = false;
+    busGroup.add(driverDashGroup);
+
+    // Wheels
+    const makeWheel = () => {
+      const g = new THREE.Group();
+      const tire = new THREE.Mesh(new THREE.CylinderGeometry(BUS.wheelRadius, BUS.wheelRadius, 0.28, 18), tireMat);
+      tire.rotation.z = Math.PI / 2;
+      g.add(tire);
+      const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.3, 12), rimMat);
+      rim.rotation.z = Math.PI / 2;
+      g.add(rim);
+      const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.06, 0.42), darkMat);
+      g.add(spoke);
+      return g;
+    };
+
+    const rlWheel = makeWheel();
+    rlWheel.position.set(-BUS.halfWidth - 0.01, BUS.wheelRadius, BUS.zRearAxle);
+    busGroup.add(rlWheel);
+
+    const rrWheel = makeWheel();
+    rrWheel.position.set(BUS.halfWidth + 0.01, BUS.wheelRadius, BUS.zRearAxle);
+    busGroup.add(rrWheel);
+
+    const flPivot = new THREE.Group();
+    flPivot.position.set(-BUS.halfWidth - 0.04, BUS.wheelRadius, BUS.zFrontAxle);
+    const flWheel = makeWheel();
+    flPivot.add(flWheel);
+    busGroup.add(flPivot);
+
+    const frPivot = new THREE.Group();
+    frPivot.position.set(BUS.halfWidth + 0.04, BUS.wheelRadius, BUS.zFrontAxle);
+    const frWheel = makeWheel();
+    frPivot.add(frWheel);
+    busGroup.add(frPivot);
+
+    frontWheelPivots = [flPivot, frPivot];
+    wheelMeshes = [rlWheel, rrWheel, flWheel, frWheel];
+
+    // Reference Lines
+    refsGroup = new THREE.Group();
+    const shoulderLine = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.04, 0.06), new THREE.MeshBasicMaterial({ color: 0x34d399 }));
+    shoulderLine.position.set(0, 0.05, -1.95);
+    refsGroup.add(shoulderLine);
+
+    const doorLine = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.04, 0.07), new THREE.MeshBasicMaterial({ color: 0xfbbf24 }));
+    doorLine.position.set(-BUS.halfWidth - 2.4, 0.05, BUS.zFrontAxle + 0.72);
+    refsGroup.add(doorLine);
+    busGroup.add(refsGroup);
+
+    // Split Dual-View 3D Mirror Cameras
+    mirrorCams.lUpper = new THREE.PerspectiveCamera(46, 1.5, 0.1, 160);
+    mirrorCams.lUpper.position.set(-(BUS.halfWidth + 0.36), 1.65, -2.45);
+    mirrorCams.lUpper.up.set(0, 1, 0);
+    mirrorCams.lUpper.lookAt(-(BUS.halfWidth + 0.08), 1.05, 3.5);
+    busGroup.add(mirrorCams.lUpper);
+
+    mirrorCams.lLower = new THREE.PerspectiveCamera(74, 1.5, 0.1, 120);
+    mirrorCams.lLower.position.set(-(BUS.halfWidth + 0.44), 1.38, -2.95);
+    mirrorCams.lLower.up.set(0, 1, 0);
+    mirrorCams.lLower.lookAt(-(BUS.halfWidth - 0.02), 0.15, 0.4);
+    busGroup.add(mirrorCams.lLower);
+
+    mirrorCams.rUpper = new THREE.PerspectiveCamera(46, 1.5, 0.1, 160);
+    mirrorCams.rUpper.position.set(BUS.halfWidth + 0.36, 1.65, -2.45);
+    mirrorCams.rUpper.up.set(0, 1, 0);
+    mirrorCams.rUpper.lookAt(BUS.halfWidth + 0.08, 1.05, 3.5);
+    busGroup.add(mirrorCams.rUpper);
+
+    mirrorCams.rLower = new THREE.PerspectiveCamera(74, 1.5, 0.1, 120);
+    mirrorCams.rLower.position.set(BUS.halfWidth + 0.44, 1.38, -2.95);
+    mirrorCams.rLower.up.set(0, 1, 0);
+    mirrorCams.rLower.lookAt(BUS.halfWidth - 0.02, 0.15, 0.4);
+    busGroup.add(mirrorCams.rLower);
+  }
+
+  // =========================================================================
+  // 7. ROAD SCENARIO BUILDER
+  // =========================================================================
+  function buildScenario(sc) {
+    try {
+      while (roadGroup.children.length > 0) roadGroup.remove(roadGroup.children[0]);
+
+      const apprLeftX = -LANE_W;
+      const apprRightX = LANE_W;
+      const stopZ = 2.0;
+      const apprStartZ = 48.0;
+      const exitHeading = -Math.PI / 2 + (sc.turnDeg * Math.PI) / 180;
+      const dir = { x: Math.cos(exitHeading), z: Math.sin(exitHeading) };
+      const nrm = { x: -dir.z, z: dir.x };
+      const exitWidth = sc.exitLanes * LANE_W;
+      const origin = { x: 0, z: -1.5 };
+      const sLeftCurb = -exitWidth;
+      const sRightCurb = LANE_W;
+      const exitLen = 30;
+
+      const exitPt = (d, s) => ({
+        x: origin.x + dir.x * d + nrm.x * s,
+        z: origin.z + dir.z * d + nrm.z * s
+      });
+
+      const intersectV = (vx, p, v) => {
+        if (Math.abs(v.x) < 1e-5) return { x: vx, z: p.z };
+        const t = (vx - p.x) / v.x;
+        return { x: vx, z: p.z + v.z * t };
+      };
+
+      const leftCorner = intersectV(apprLeftX, exitPt(0, sLeftCurb), dir);
+      const rightCorner = intersectV(apprRightX, exitPt(0, sRightCurb), dir);
+
+      const buildCurbArc = (pStart, corner, pEnd, radius) => {
+        const v1 = { x: pStart.x - corner.x, z: pStart.z - corner.z };
+        const v2 = { x: pEnd.x - corner.x, z: pEnd.z - corner.z };
+        const l1 = Math.hypot(v1.x, v1.z) || 1;
+        const l2 = Math.hypot(v2.x, v2.z) || 1;
+        const u1 = { x: v1.x / l1, z: v1.z / l1 };
+        const u2 = { x: v2.x / l2, z: v2.z / l2 };
+        const dot = Math.max(-0.99, Math.min(0.99, u1.x * u2.x + u1.z * u2.z));
+        const tanLen = Math.min(radius / Math.max(Math.tan(Math.acos(dot) / 2), 0.25), l1 * 0.45, l2 * 0.45);
+        const t1 = { x: corner.x + u1.x * tanLen, z: corner.z + u1.z * tanLen };
+        const t2 = { x: corner.x + u2.x * tanLen, z: corner.z + u2.z * tanLen };
+        const pts = [pStart];
+        for (let i = 0; i <= 16; i++) {
+          const t = i / 16;
+          const mt = 1 - t;
+          pts.push({
+            x: mt * mt * t1.x + 2 * mt * t * corner.x + t * t * t2.x,
+            z: mt * mt * t1.z + 2 * mt * t * corner.z + t * t * t2.z
+          });
+        }
+        pts.push(pEnd);
+        return pts;
+      };
+
+      const leftCurb = buildCurbArc({ x: apprLeftX, z: apprStartZ }, leftCorner, exitPt(exitLen, sLeftCurb), sc.curbRadius);
+      const rightCurb = buildCurbArc({ x: apprRightX, z: apprStartZ }, rightCorner, exitPt(exitLen, sRightCurb), sc.curbRadius);
+
+      const asphaltMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
+      const whiteMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+      const markerMat = new THREE.MeshBasicMaterial({ color: 0xcbd5e1, transparent: true, opacity: 0.65 });
+      const curbTopMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
+      const curbWallA = new THREE.MeshLambertMaterial({ color: 0x64748b });
+      const curbWallB = new THREE.MeshLambertMaterial({ color: 0x475569 });
+
+      const topZ = Math.min(leftCorner.z, rightCorner.z) - 10;
+      const apprLen = apprStartZ - topZ + 12;
+      const apprRoad = new THREE.Mesh(new THREE.PlaneGeometry(apprRightX - apprLeftX, apprLen), asphaltMat);
+      apprRoad.rotation.x = -Math.PI / 2;
+      apprRoad.position.set(0, 0.0, topZ + apprLen / 2 - 4);
+      roadGroup.add(apprRoad);
+
+      const exitRoad = new THREE.Mesh(new THREE.PlaneGeometry(exitLen + 18, sRightCurb - sLeftCurb), asphaltMat);
+      exitRoad.rotation.x = -Math.PI / 2;
+      exitRoad.rotation.z = -exitHeading;
+      const exitMid = exitPt((exitLen - 8) / 2, (sLeftCurb + sRightCurb) / 2);
+      exitRoad.position.set(exitMid.x, 0.005, exitMid.z);
+      roadGroup.add(exitRoad);
+
+      if (sc.isSCurve) {
+        const sAnchor = exitPt(14, 0);
+        const sExt = new THREE.Mesh(new THREE.PlaneGeometry(24, LANE_W * 2), asphaltMat);
+        sExt.rotation.x = -Math.PI / 2;
+        sExt.rotation.z = -(exitHeading + 0.65);
+        sExt.position.set(sAnchor.x + 8, 0.006, sAnchor.z - 8);
+        roadGroup.add(sExt);
+      }
+
+      const laneSMin = sLeftCurb + sc.targetLaneIdx * LANE_W;
+      const laneMid = exitPt(15, laneSMin + LANE_W / 2);
+      const targetPatch = new THREE.Mesh(
+        new THREE.PlaneGeometry(14, LANE_W - 0.15),
+        new THREE.MeshBasicMaterial({ color: 0x10b981, transparent: true, opacity: 0.28 })
+      );
+      targetPatch.rotation.x = -Math.PI / 2;
+      targetPatch.rotation.z = -exitHeading;
+      targetPatch.position.set(laneMid.x, 0.015, laneMid.z);
+      roadGroup.add(targetPatch);
+
+      for (let z = apprStartZ - 1; z > stopZ + 6.5; z -= 3.2) {
+        const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 1.5), whiteMat);
+        dash.rotation.x = -Math.PI / 2;
+        dash.position.set(0, 0.025, z);
+        roadGroup.add(dash);
+      }
+      [-0.14, 0.14].forEach((ox) => {
+        const dbl = new THREE.Mesh(new THREE.PlaneGeometry(0.1, 6.5), whiteMat);
+        dbl.rotation.x = -Math.PI / 2;
+        dbl.position.set(ox, 0.025, stopZ + 3.25);
+        roadGroup.add(dbl);
+      });
+      const stopLine = new THREE.Mesh(new THREE.PlaneGeometry(LANE_W, 0.35), whiteMat);
+      stopLine.rotation.x = -Math.PI / 2;
+      stopLine.position.set(-LANE_W / 2, 0.025, stopZ);
+      roadGroup.add(stopLine);
+
+      [12, 17, 22].forEach((mz) => {
+        const bar = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.15), markerMat);
+        bar.rotation.x = -Math.PI / 2;
+        bar.position.set(apprLeftX + 0.4, 0.026, mz);
+        roadGroup.add(bar);
+      });
+
+      [10, 20, 30].forEach((az) => {
+        const shaft = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 1.9), markerMat);
+        shaft.rotation.x = -Math.PI / 2;
+        shaft.position.set(-LANE_W / 2, 0.026, az);
+        roadGroup.add(shaft);
+        const hL = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.72), markerMat);
+        hL.rotation.x = -Math.PI / 2;
+        hL.rotation.z = -0.58;
+        hL.position.set(-LANE_W / 2 - 0.18, 0.026, az - 0.88);
+        roadGroup.add(hL);
+        const hR = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.72), markerMat);
+        hR.rotation.x = -Math.PI / 2;
+        hR.rotation.z = 0.58;
+        hR.position.set(-LANE_W / 2 + 0.18, 0.026, az - 0.88);
+        roadGroup.add(hR);
+      });
+
+      for (let d = 3; d < exitLen; d += 3.2) {
+        for (let i = 1; i < sc.exitLanes; i++) {
+          const p = exitPt(d, sLeftCurb + i * LANE_W);
+          const dash = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.14), whiteMat);
+          dash.rotation.x = -Math.PI / 2;
+          dash.rotation.z = -exitHeading;
+          dash.position.set(p.x, 0.025, p.z);
+          roadGroup.add(dash);
+        }
+      }
+
+      const curbH = 0.24;
+      const addCurbMesh = (pts, sideSign) => {
+        for (let i = 0; i < pts.length - 1; i++) {
+          const a = pts[i];
+          const b = pts[i + 1];
+          const dx = b.x - a.x;
+          const dz = b.z - a.z;
+          const len = Math.hypot(dx, dz);
+          if (len < 0.05) continue;
+          const ang = Math.atan2(dz, dx);
+          const wall = new THREE.Mesh(
+            new THREE.BoxGeometry(len + 0.04, curbH, 0.35),
+            i % 2 === 0 ? curbWallA : curbWallB
+          );
+          wall.position.set((a.x + b.x) / 2, curbH / 2, (a.z + b.z) / 2);
+          wall.rotation.y = -ang;
+          roadGroup.add(wall);
+
+          const walk = new THREE.Mesh(new THREE.BoxGeometry(len + 0.05, curbH, 2.2), curbTopMat);
+          const nx = sideSign * (dz / len);
+          const nz = sideSign * (-dx / len);
+          walk.position.set((a.x + b.x) / 2 + nx * 1.15, curbH / 2, (a.z + b.z) / 2 + nz * 1.15);
+          walk.rotation.y = -ang;
+          roadGroup.add(walk);
+        }
+      };
+      addCurbMesh(leftCurb, 1);
+      addCurbMesh(rightCurb, -1);
+
+      const corner = sc.turnDir === -1 ? leftCorner : rightCorner;
+      const bollard = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.16, 0.18, 0.9, 10),
+        new THREE.MeshLambertMaterial({ color: 0xfbbf24 })
+      );
+      bollard.position.set(corner.x + (sc.turnDir === -1 ? -0.45 : 0.45), 0.45, corner.z + 0.45);
+      roadGroup.add(bollard);
+
+      const lampMat = new THREE.MeshLambertMaterial({ color: 0x475569 });
+      [
+        { x: apprLeftX - 1.2, z: 14 }, { x: apprRightX + 1.2, z: 14 },
+        { x: apprLeftX - 1.2, z: 28 }, { x: apprRightX + 1.2, z: 28 },
+        { x: apprLeftX - 1.2, z: 42 }, { x: apprRightX + 1.2, z: 42 },
+        { x: corner.x + (sc.turnDir === -1 ? -1.4 : 1.4), z: corner.z - 1.2 }
+      ].forEach((lp) => {
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 5.2, 6), lampMat);
+        pole.position.set(lp.x, 2.6, lp.z);
+        roadGroup.add(pole);
+      });
+
+      return { sc, leftCurb, rightCurb };
+    } catch (err) {
+      showError('buildScenario', err);
+      return null;
+    }
+  }
+
+  // =========================================================================
+  // 8. CAMERA MODES, SYNC & RESET
+  // =========================================================================
+  function updateCamera() {
+    if (!mainCam) return;
+    const fX = Math.cos(busState.heading);
+    const fZ = Math.sin(busState.heading);
+
+    if (cameraMode === 'driver') {
+      const eye = localToWorld(0.58, -1.95);
+      const tgt = localToWorld(0.52, -18.0);
+      mainCam.position.set(eye.x, 1.88, eye.z);
+      mainCam.up.set(0, 1, 0);
+      mainCam.lookAt(tgt.x, 1.55, tgt.z);
+    } else if (cameraMode === 'top') {
+      const c = getBusCenter();
+      mainCam.position.set(c.x + fX * 4, 30, c.z + fZ * 4);
+      mainCam.up.set(0, 0, -1);
+      mainCam.lookAt(c.x + fX * 4, 0, c.z + fZ * 4);
+    } else {
+      const c = getBusCenter();
+      mainCam.position.set(c.x - fX * 11.5, 6.2, c.z - fZ * 11.5);
+      mainCam.up.set(0, 1, 0);
+      mainCam.lookAt(c.x + fX * 5.0, 1.2, c.z + fZ * 5.0);
+    }
+  }
+
+  function setCameraMode(mode) {
+    if (!['chase', 'driver', 'top'].includes(mode)) return;
+    cameraMode = mode;
+    if (cabShellGroup) cabShellGroup.visible = (cameraMode !== 'driver');
+    if (driverDashGroup) driverDashGroup.visible = (cameraMode === 'driver');
+    if (mainCam) {
+      mainCam.near = cameraMode === 'driver' ? 0.25 : 0.4;
+      mainCam.far = 400;
+      mainCam.updateProjectionMatrix();
+    }
+    camModeBtns.forEach((btn) => {
+      btn.classList.toggle('cam-btn-active', btn.dataset.cam === cameraMode);
+    });
+    updateCamera();
+  }
+
+  function syncBusVisuals() {
+    if (!busGroup) return;
+    const c = getBusCenter();
+    busGroup.position.set(c.x, 0, c.z);
+    busGroup.rotation.y = -(busState.heading + Math.PI / 2);
+
+    const wa = (busState.steerDeg * Math.PI) / 180;
+    frontWheelPivots.forEach((p) => { p.rotation.y = -wa; });
+    wheelMeshes.forEach((w) => { w.rotation.x = -busState.wheelSpin; });
+    if (refsGroup) refsGroup.visible = !!(toggleRefs && toggleRefs.checked);
+  }
+
+  function resetScenario() {
+    const sc = SCENARIOS[currentScenarioId];
+    roadData = buildScenario(sc);
+    if (tipText) tipText.textContent = sc.tip;
+
+    busState.rx = -LANE_W / 2;
+    busState.rz = 31.0 + BUS.zRearAxle;
+    busState.heading = -Math.PI / 2;
+    busState.speed = controls.cruiseOn ? BUS.cruiseSpeed : 0;
+    busState.steerDeg = 0;
+    busState.targetSteerDeg = null;
+    busState.wheelSpin = 0;
+    setGear('D');
+
+    trails.front = [];
+    trails.rear = [];
+    if (leftTrailLine) leftTrailLine.geometry.setFromPoints([]);
+    if (rightTrailLine) rightTrailLine.geometry.setFromPoints([]);
+    lastTrailPos = { x: busState.rx, z: busState.rz };
+
+    resetTelemetry();
+    syncBusVisuals();
+    updateCamera();
+    updateSteerBtns();
+  }
+
+  // =========================================================================
+  // 9. PHYSICS UPDATE (UPGRADED WITH ANALOG MOZA WHEEL & PEDALS)
+  // =========================================================================
+  function updateHardwareStatusUI(hw) {
+    if (wheelStatusDot && wheelStatusLabel) {
+      if (!moza.profile.enabled) {
+        wheelStatusDot.className = 'w-2 h-2 rounded-full bg-slate-500';
+        wheelStatusLabel.textContent = 'Wheel Off';
+      } else if (hw.connectedCount > 0) {
+        wheelStatusDot.className = hw.mozaDetected
+          ? 'w-2 h-2 rounded-full bg-emerald-400'
+          : 'w-2 h-2 rounded-full bg-sky-400';
+        wheelStatusLabel.textContent = hw.mozaDetected ? 'MOZA Ready' : 'Wheel Ready';
+      } else {
+        wheelStatusDot.className = 'w-2 h-2 rounded-full bg-slate-500';
+        wheelStatusLabel.textContent = 'Wheel Setup';
+      }
+    }
+
+    if (wheelWrap) {
+      wheelWrap.classList.toggle('hw-active', hw.hardwareSteeringActive && hw.connectedCount > 0);
+    }
+
+    if (inputSourceBadge) {
+      if (hw.hardwareSteeringActive && hw.connectedCount > 0) {
+        inputSourceBadge.textContent = hw.mozaDetected ? 'MOZA Wheel' : 'USB Wheel';
+        inputSourceBadge.className = 'text-[10px] font-bold text-emerald-300';
+      } else {
+        inputSourceBadge.textContent = 'KB / Mouse';
+        inputSourceBadge.className = 'text-[10px] font-semibold text-slate-300';
+      }
+    }
+  }
+
+  function updatePhysics(dt, now) {
+    try {
+      const hw = moza.poll();
+      updateHardwareStatusUI(hw);
+      updateModalLiveReadout(hw, now);
+
+      if (!roadData || wheelModalOpen) return;
+
+      // 1. Steering: Direct 1:1 MOZA Wheel OR Keyboard / On-screen controls
+      let steerIn = 0;
+      if (keys.ArrowLeft || keys.KeyA) steerIn -= 1;
+      if (keys.ArrowRight || keys.KeyD) steerIn += 1;
+
+      if (steerIn !== 0) {
+        moza.setKeyboardOverride();
+        busState.targetSteerDeg = null;
+        busState.steerDeg += steerIn * BUS.steerRateDegPerSec * dt;
+      } else if (controls.draggingWheel) {
+        moza.setKeyboardOverride();
+      } else if (hw.hardwareSteeringActive && hw.connectedCount > 0 && moza.profile.enabled) {
+        busState.targetSteerDeg = null;
+        const targetDeg = hw.steerNorm * BUS.maxWheelAngleDeg;
+        // Very light micro-jitter smoothing while preserving immediate 1:1 feel
+        busState.steerDeg += (targetDeg - busState.steerDeg) * Math.min(1, dt * 45);
+      } else if (busState.targetSteerDeg !== null) {
+        const diff = busState.targetSteerDeg - busState.steerDeg;
+        const step = BUS.centerRateDegPerSec * dt;
+        if (Math.abs(diff) <= step) {
+          busState.steerDeg = busState.targetSteerDeg;
+          busState.targetSteerDeg = null;
+        } else {
+          busState.steerDeg += Math.sign(diff) * step;
+        }
+      }
+      busState.steerDeg = Math.max(-BUS.maxWheelAngleDeg, Math.min(BUS.maxWheelAngleDeg, busState.steerDeg));
+
+      // 2. Analog + Digital Throttle, Brake & Reverse
+      const digitalGas = (keys.ArrowUp || keys.KeyW || controls.holdGas) ? 1 : 0;
+      const digitalBrake = (keys.ArrowDown || keys.KeyS || keys.Space || controls.holdBrake) ? 1 : 0;
+      const quickRev = controls.holdRev;
+
+      const gasAmount = Math.max(digitalGas, hw.throttle);
+      const brakeAmount = Math.max(digitalBrake, hw.brake);
+
+      if (btnGas) btnGas.classList.toggle('pressed', gasAmount > 0.05);
+      if (btnBrake) btnBrake.classList.toggle('pressed', brakeAmount > 0.05);
+      if (btnRev) btnRev.classList.toggle('pressed', quickRev);
+      if (brakeLightMat) brakeLightMat.color.setHex(brakeAmount > 0.05 ? 0xff2222 : 0x991b1b);
+
+      if (gasBarFill) gasBarFill.style.width = `${Math.round(gasAmount * 100)}%`;
+      if (brakeBarFill) brakeBarFill.style.width = `${Math.round(brakeAmount * 100)}%`;
+      if (gasPct) gasPct.textContent = `${Math.round(gasAmount * 100)}%`;
+      if (brakePct) brakePct.textContent = `${Math.round(brakeAmount * 100)}%`;
+
+      // Braking always takes priority and smoothly halts without auto-reversing
+      if (brakeAmount > 0.02) {
+        if (controls.cruiseOn) setCruise(false);
+        const decel = (1.2 + brakeAmount * 5.8) * dt;
+        if (Math.abs(busState.speed) <= decel) busState.speed = 0;
+        else busState.speed -= Math.sign(busState.speed) * decel;
+      } else if (quickRev) {
+        if (controls.cruiseOn) setCruise(false);
+        busState.speed -= 2.4 * dt;
+      } else if (gasAmount > 0.015) {
+        if (controls.cruiseOn && hw.throttle > 0.05) setCruise(false);
+        if (controls.gear === 'D') {
+          // Analog throttle controls both acceleration and comfortable steady cruise speed
+          const targetMax = BUS.maxSpeed * (0.28 + 0.72 * gasAmount);
+          if (busState.speed < targetMax) {
+            busState.speed = Math.min(targetMax, busState.speed + (0.45 + 2.55 * gasAmount) * dt);
+          } else {
+            // Gentle engine braking when lifting partially
+            busState.speed = Math.max(targetMax, busState.speed - 0.85 * dt);
+          }
+        } else if (controls.gear === 'R') {
+          const targetRev = BUS.maxRev * (0.25 + 0.75 * gasAmount);
+          if (busState.speed > targetRev) {
+            busState.speed = Math.max(targetRev, busState.speed - (0.45 + 2.1 * gasAmount) * dt);
+          } else {
+            busState.speed = Math.min(targetRev, busState.speed + 0.85 * dt);
+          }
+        } else {
+          // Neutral: coast with rolling drag
+          const drag = 0.65;
+          if (Math.abs(busState.speed) <= drag * dt) busState.speed = 0;
+          else busState.speed -= Math.sign(busState.speed) * drag * dt;
+        }
+      } else if (controls.cruiseOn && controls.gear === 'D') {
+        busState.speed += Math.max(-2.5, Math.min(2.2, (BUS.cruiseSpeed - busState.speed) * 3)) * dt;
+      } else {
+        const drag = 0.7 + (Math.abs(busState.steerDeg) / 45) * 0.25;
+        if (Math.abs(busState.speed) <= drag * dt) busState.speed = 0;
+        else busState.speed -= Math.sign(busState.speed) * drag * dt;
+      }
+
+      busState.speed = Math.max(BUS.maxRev, Math.min(BUS.maxSpeed, busState.speed));
+
+      // 3. Bicycle Kinematics
+      const wa = (busState.steerDeg * Math.PI) / 180;
+      busState.rx += Math.cos(busState.heading) * busState.speed * dt;
+      busState.rz += Math.sin(busState.heading) * busState.speed * dt;
+      busState.heading += (busState.speed / BUS.wheelbase) * Math.tan(wa) * dt;
+      busState.wheelSpin += (busState.speed * dt) / BUS.wheelRadius;
+
+      syncBusVisuals();
+      updateCamera();
+
+      // 4. Wheel Trails
+      if (Math.hypot(busState.rx - lastTrailPos.x, busState.rz - lastTrailPos.z) > 0.4) {
+        lastTrailPos = { x: busState.rx, z: busState.rz };
+        const isLeft = roadData.sc.turnDir === -1;
+        const fo = localToWorld(isLeft ? BUS.halfWidth : -BUS.halfWidth, BUS.zFront);
+        const ir = localToWorld(isLeft ? -BUS.halfWidth + 0.14 : BUS.halfWidth - 0.14, BUS.zRearAxle);
+        trails.front.push(new THREE.Vector3(fo.x, 0.04, fo.z));
+        trails.rear.push(new THREE.Vector3(ir.x, 0.04, ir.z));
+        if (trails.front.length > 280) { trails.front.shift(); trails.rear.shift(); }
+        if (leftTrailLine) leftTrailLine.geometry.setFromPoints(trails.front);
+        if (rightTrailLine) rightTrailLine.geometry.setFromPoints(trails.rear);
+      }
+      const showTrails = !!(toggleTrails && toggleTrails.checked);
+      if (leftTrailLine) leftTrailLine.visible = showTrails;
+      if (rightTrailLine) rightTrailLine.visible = showTrails;
+
+      // 5. Curb Clearance Telemetry
+      const lr = localToWorld(-BUS.halfWidth + 0.14, BUS.zRearAxle);
+      const rr = localToWorld(BUS.halfWidth - 0.14, BUS.zRearAxle);
+      telemetry.clearLeft = Math.max(0, Math.min(distToPoly(lr, roadData.leftCurb), distToPoly(lr, roadData.rightCurb)) - 0.14);
+      telemetry.clearRight = Math.max(0, Math.min(distToPoly(rr, roadData.rightCurb), distToPoly(rr, roadData.leftCurb)) - 0.14);
+      if (telemetry.clearLeft <= 0.03 || telemetry.clearRight <= 0.03) {
+        telemetry.curbHit = true;
+        if (!telemetry.curbHitAlerted) {
+          telemetry.curbHitAlerted = true;
+          playCurbThump();
+          moza.pulseCurbHaptic();
+        }
+      }
+
+      if (!telemetry.seeded) {
+        telemetry.leftMin = telemetry.clearLeft;
+        telemetry.leftMax = telemetry.clearLeft;
+        telemetry.rightMin = telemetry.clearRight;
+        telemetry.rightMax = telemetry.clearRight;
+        telemetry.seeded = true;
+      } else if (Math.abs(busState.speed) > 0.01 || telemetry.clearLeft <= 0.03 || telemetry.clearRight <= 0.03) {
+        if (telemetry.clearLeft < telemetry.leftMin) telemetry.leftMin = telemetry.clearLeft;
+        if (telemetry.clearLeft > telemetry.leftMax) telemetry.leftMax = telemetry.clearLeft;
+        if (telemetry.clearRight < telemetry.rightMin) telemetry.rightMin = telemetry.clearRight;
+        if (telemetry.clearRight > telemetry.rightMax) telemetry.rightMax = telemetry.clearRight;
+      }
+      updateTelemetryUI();
+
+      if (leftMirrorFrame) leftMirrorFrame.classList.toggle('danger', telemetry.clearLeft < 0.2);
+      if (rightMirrorFrame) rightMirrorFrame.classList.toggle('danger', telemetry.clearRight < 0.2);
+      setBadge(leftBadge, telemetry.clearLeft);
+      setBadge(rightBadge, telemetry.clearRight);
+
+      const minRear = Math.min(telemetry.clearLeft, telemetry.clearRight);
+      if (clearText) {
+        clearText.textContent = minRear < 5 ? `Min: ${Math.round(minRear * 100)}cm` : 'Min: >5m';
+        clearText.className = minRear < 0.2
+          ? 'font-bold text-rose-400 tabular-nums'
+          : minRear < 0.45
+            ? 'font-bold text-amber-300 tabular-nums'
+            : 'font-bold text-emerald-300 tabular-nums';
+      }
+      if (statusDot && statusText) {
+        statusDot.className = telemetry.curbHit ? 'w-2 h-2 rounded-full bg-rose-500' : 'w-2 h-2 rounded-full bg-emerald-400';
+        statusText.className = telemetry.curbHit ? 'font-bold text-rose-300 uppercase' : 'font-bold text-emerald-300 uppercase';
+        statusText.textContent = telemetry.curbHit ? 'Curb Hit' : 'Clean';
+      }
+      if (speedText) speedText.textContent = `${(busState.speed * 3.6).toFixed(1)} km/h`;
+      if (wheelCenterBadge) wheelCenterBadge.textContent = `${busState.steerDeg > 0.4 ? '+' : ''}${Math.round(busState.steerDeg)}°`;
+      if (wheelSvg) {
+        const halfLock = (moza.profile.simLockDeg || 1080) / 2;
+        wheelSvg.style.transform = `rotate(${(busState.steerDeg / BUS.maxWheelAngleDeg) * halfLock}deg)`;
+      }
+      if (steerSlider) steerSlider.value = String(busState.steerDeg);
+      updateSteerBtns();
+    } catch (err) {
+      showError('updatePhysics', err);
+    }
+  }
+
+  // =========================================================================
+  // 10. RENDER PASSES
+  // =========================================================================
+  function renderMirrors() {
+    if (mirrorSizeMode === 'Off' || !renderer || !scene) return;
+    const prevCab = cabShellGroup ? cabShellGroup.visible : true;
+    const prevDash = driverDashGroup ? driverDashGroup.visible : false;
+    const prevRefs = refsGroup ? refsGroup.visible : false;
+
+    try {
+      if (cabShellGroup) cabShellGroup.visible = true;
+      if (driverDashGroup) driverDashGroup.visible = false;
+      if (refsGroup) refsGroup.visible = false;
+
+      const dpr = renderer.getPixelRatio();
+      const glW = renderer.domElement.width;
+      const glH = renderer.domElement.height;
+
+      const blitPane = (dstCtx, cam, destY, destW, destH) => {
+        if (!cam || !dstCtx) return;
+        const vpCssW = Math.min(cssW, Math.max(16, Math.round(destW / dpr)));
+        const vpCssH = Math.min(cssH, Math.max(10, Math.round(destH / dpr)));
+        const vpX = 0;
+        const vpY = 0;
+
+        renderer.setScissorTest(true);
+        renderer.setScissor(vpX, vpY, vpCssW, vpCssH);
+        renderer.setViewport(vpX, vpY, vpCssW, vpCssH);
+        renderer.setClearColor(0x87b8e0, 1);
+        renderer.clear();
+        cam.aspect = vpCssW / vpCssH;
+        cam.updateProjectionMatrix();
+        renderer.render(scene, cam);
+
+        const srcW = Math.min(glW, Math.round(vpCssW * dpr));
+        const srcH = Math.min(glH, Math.round(vpCssH * dpr));
+        const srcX = Math.round(vpX * dpr);
+        const srcY = Math.max(0, glH - Math.round((vpY + vpCssH) * dpr));
+
+        dstCtx.save();
+        dstCtx.setTransform(1, 0, 0, 1, 0, 0);
+        dstCtx.translate(destW, 0);
+        dstCtx.scale(-1, 1);
+        dstCtx.drawImage(renderer.domElement, srcX, srcY, srcW, srcH, 0, destY, destW, destH);
+        dstCtx.restore();
+      };
+
+      const drawDual = (dstCanvas, dstCtx, camUpper, camLower) => {
+        if (!dstCanvas || !dstCtx) return;
+        const w = dstCanvas.width;
+        const h = dstCanvas.height;
+        if (w < 8 || h < 8) return;
+        const upperH = Math.floor(h * 0.55);
+        const lowerH = h - upperH;
+        blitPane(dstCtx, camUpper, 0, w, upperH);
+        blitPane(dstCtx, camLower, upperH, w, lowerH);
+        dstCtx.save();
+        dstCtx.setTransform(1, 0, 0, 1, 0, 0);
+        dstCtx.fillStyle = 'rgba(15, 23, 42, 0.96)';
+        dstCtx.fillRect(0, upperH - 1, w, Math.max(2, Math.round(2 * dpr)));
+        dstCtx.restore();
+      };
+
+      drawDual(leftMirrorCanvas, leftMirrorCtx, mirrorCams.lUpper, mirrorCams.lLower);
+      drawDual(rightMirrorCanvas, rightMirrorCtx, mirrorCams.rUpper, mirrorCams.rLower);
+    } catch (err) {
+      showError('renderMirrors', err);
+    } finally {
+      renderer.setRenderTarget(null);
+      renderer.setScissorTest(false);
+      renderer.setViewport(0, 0, cssW, cssH);
+      if (cabShellGroup) cabShellGroup.visible = prevCab;
+      if (driverDashGroup) driverDashGroup.visible = prevDash;
+      if (refsGroup) refsGroup.visible = prevRefs;
+    }
+  }
+
+  function renderMain() {
+    try {
+      if (!renderer || !scene || !mainCam || contextLost) return;
+      renderMirrors();
+
+      renderer.setRenderTarget(null);
+      renderer.setScissorTest(false);
+      renderer.setViewport(0, 0, cssW, cssH);
+      renderer.setClearColor(0x87b8e0, 1);
+      renderer.clear();
+
+      if (cabShellGroup) cabShellGroup.visible = (cameraMode !== 'driver');
+      if (driverDashGroup) driverDashGroup.visible = (cameraMode === 'driver');
+      renderer.render(scene, mainCam);
+    } catch (err) {
+      showError('renderMain', err);
+    }
+  }
+
+  function loop(now) {
+    if (!isInitialized) return;
+    const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+    lastTime = now;
+    updatePhysics(dt, now);
+    renderMain();
+    requestAnimationFrame(loop);
+  }
+
+  // =========================================================================
+  // 11. EVENT BINDINGS
+  // =========================================================================
+  function bindEvents() {
+    if (scenarioSelect) {
+      scenarioSelect.addEventListener('change', (e) => {
+        currentScenarioId = parseInt(e.target.value, 10) || 0;
+        resetScenario();
+      });
+    }
+    camModeBtns.forEach((btn) => {
+      btn.addEventListener('click', () => setCameraMode(btn.dataset.cam));
+    });
+    if (mirrorSizeBtn) {
+      mirrorSizeBtn.addEventListener('click', () => {
+        const idx = (MIRROR_SIZES.indexOf(mirrorSizeMode) + 1) % MIRROR_SIZES.length;
+        applyMirrorSize(MIRROR_SIZES[idx]);
+      });
+    }
+    if (toggleControlsBtn && controlsEl) {
+      toggleControlsBtn.addEventListener('click', () => {
+        const hidden = controlsEl.classList.toggle('controls-hidden');
+        toggleControlsBtn.textContent = hidden ? 'Show Controls' : 'Hide Controls';
+        resizeViewport();
+      });
+    }
+    if (resetBtn) resetBtn.addEventListener('click', resetScenario);
+    if (fullscreenBtn) {
+      fullscreenBtn.addEventListener('click', () => {
+        if (window.busSimDesktop && window.busSimDesktop.toggleFullscreen) {
+          window.busSimDesktop.toggleFullscreen();
+        } else if (!document.fullscreenElement) {
+          document.documentElement.requestFullscreen && document.documentElement.requestFullscreen();
+        } else {
+          document.exitFullscreen && document.exitFullscreen();
+        }
+      });
+    }
+
+    if (logRunBtn) logRunBtn.addEventListener('click', logCurrentRun);
+    if (clearStatsBtn) clearStatsBtn.addEventListener('click', resetTelemetry);
+    if (btnCruise) btnCruise.addEventListener('click', () => setCruise(!controls.cruiseOn));
+
+    gearBtns.forEach((b) => {
+      b.addEventListener('click', () => setGear(b.dataset.gear));
+    });
+
+    steerBtns.forEach((b) => {
+      b.addEventListener('click', () => {
+        moza.setKeyboardOverride();
+        busState.targetSteerDeg = parseFloat(b.dataset.deg);
+        updateSteerBtns();
+      });
+    });
+    if (steerSlider) {
+      steerSlider.addEventListener('input', (e) => {
+        moza.setKeyboardOverride();
+        busState.targetSteerDeg = null;
+        busState.steerDeg = parseFloat(e.target.value);
+        updateSteerBtns();
+      });
+    }
+
+    // On-screen steering wheel drag
+    const angleFromPt = (x, y) => {
+      const r = wheelWrap.getBoundingClientRect();
+      return Math.atan2(y - (r.top + r.height / 2), x - (r.left + r.width / 2));
+    };
+    const startDrag = (x, y) => {
+      controls.draggingWheel = true;
+      controls.lastWheelAngle = angleFromPt(x, y);
+      busState.targetSteerDeg = null;
+      moza.setKeyboardOverride();
+    };
+    const moveDrag = (x, y) => {
+      if (!controls.draggingWheel) return;
+      const a = angleFromPt(x, y);
+      let d = a - controls.lastWheelAngle;
+      if (d > Math.PI) d -= Math.PI * 2;
+      if (d < -Math.PI) d += Math.PI * 2;
+      controls.lastWheelAngle = a;
+      busState.steerDeg = Math.max(-BUS.maxWheelAngleDeg, Math.min(BUS.maxWheelAngleDeg, busState.steerDeg + (d / (Math.PI * 3)) * BUS.maxWheelAngleDeg));
+      updateSteerBtns();
+    };
+    if (wheelWrap) {
+      wheelWrap.addEventListener('mousedown', (e) => startDrag(e.clientX, e.clientY));
+      wheelWrap.addEventListener('touchstart', (e) => { startDrag(e.touches[0].clientX, e.touches[0].clientY); e.preventDefault(); }, { passive: false });
+    }
+    window.addEventListener('mousemove', (e) => moveDrag(e.clientX, e.clientY));
+    window.addEventListener('mouseup', () => { controls.draggingWheel = false; });
+    window.addEventListener('touchmove', (e) => { if (controls.draggingWheel) moveDrag(e.touches[0].clientX, e.touches[0].clientY); }, { passive: true });
+    window.addEventListener('touchend', () => { controls.draggingWheel = false; });
+
+    const bindHold = (el, prop) => {
+      if (!el) return;
+      el.addEventListener('mousedown', () => { controls[prop] = true; });
+      el.addEventListener('mouseup', () => { controls[prop] = false; });
+      el.addEventListener('mouseleave', () => { controls[prop] = false; });
+      el.addEventListener('touchstart', (e) => { controls[prop] = true; e.preventDefault(); }, { passive: false });
+      el.addEventListener('touchend', () => { controls[prop] = false; });
+    };
+    bindHold(btnGas, 'holdGas');
+    bindHold(btnBrake, 'holdBrake');
+    bindHold(btnRev, 'holdRev');
+
+    // MOZA Modal Events
+    if (wheelSetupBtn) wheelSetupBtn.addEventListener('click', openWheelModal);
+    if (closeWheelModalBtn) closeWheelModalBtn.addEventListener('click', closeWheelModal);
+    if (wheelModal) {
+      wheelModal.addEventListener('click', (e) => {
+        if (e.target === wheelModal) closeWheelModal();
+      });
+    }
+
+    if (hwEnabledCheck) {
+      hwEnabledCheck.addEventListener('change', () => {
+        moza.profile.enabled = hwEnabledCheck.checked;
+        moza.saveProfile();
+      });
+    }
+    if (autoDetectMozaBtn) {
+      autoDetectMozaBtn.addEventListener('click', () => {
+        const res = moza.autoDetectMoza();
+        if (modalStatusMsg) modalStatusMsg.textContent = res.message;
+        syncModalFromProfile();
+      });
+    }
+    if (resetWheelProfileBtn) {
+      resetWheelProfileBtn.addEventListener('click', () => {
+        moza.resetProfile();
+        if (modalStatusMsg) modalStatusMsg.textContent = 'Reset to default MOZA profile.';
+        syncModalFromProfile();
+      });
+    }
+
+    const bindAxisButton = (btnEl, axisKey) => {
+      if (!btnEl) return;
+      btnEl.addEventListener('click', () => {
+        clearListeningButtons();
+        const started = moza.startCapture(
+          'axis',
+          axisKey,
+          (msg) => { if (modalStatusMsg) modalStatusMsg.textContent = msg; },
+          () => {
+            clearListeningButtons();
+            syncModalFromProfile();
+          }
+        );
+        if (started) btnEl.classList.add('bind-listening');
+      });
+    };
+    bindAxisButton(bindSteerBtn, 'steer');
+    bindAxisButton(bindThrottleBtn, 'throttle');
+    bindAxisButton(bindBrakeBtn, 'brake');
+
+    btnBindActions.forEach((btnEl) => {
+      btnEl.addEventListener('click', () => {
+        const actionKey = btnEl.dataset.btnAction;
+        clearListeningButtons();
+        const started = moza.startCapture(
+          'button',
+          actionKey,
+          (msg) => { if (modalStatusMsg) modalStatusMsg.textContent = msg; },
+          () => {
+            clearListeningButtons();
+            syncModalFromProfile();
+          }
+        );
+        if (started) btnEl.classList.add('bind-listening');
+      });
+    });
+
+    if (steerInvertCheck) {
+      steerInvertCheck.addEventListener('change', () => {
+        moza.profile.axes.steer.invert = steerInvertCheck.checked;
+        moza.saveProfile();
+      });
+    }
+    if (throttleInvertCheck) {
+      throttleInvertCheck.addEventListener('change', () => {
+        moza.profile.axes.throttle.invert = throttleInvertCheck.checked;
+        moza.saveProfile();
+      });
+    }
+    if (brakeInvertCheck) {
+      brakeInvertCheck.addEventListener('change', () => {
+        moza.profile.axes.brake.invert = brakeInvertCheck.checked;
+        moza.saveProfile();
+      });
+    }
+
+    if (pitHouseLockSelect) {
+      pitHouseLockSelect.addEventListener('change', () => {
+        moza.profile.pitHouseLockDeg = parseInt(pitHouseLockSelect.value, 10) || 1080;
+        if (pitHouseLockVal) pitHouseLockVal.textContent = `${moza.profile.pitHouseLockDeg}°`;
+        moza.saveProfile();
+      });
+    }
+    if (simLockSelect) {
+      simLockSelect.addEventListener('change', () => {
+        moza.profile.simLockDeg = parseInt(simLockSelect.value, 10) || 1080;
+        if (simLockVal) simLockVal.textContent = `${moza.profile.simLockDeg}°`;
+        moza.saveProfile();
+      });
+    }
+    if (steerDzSlider) {
+      steerDzSlider.addEventListener('input', () => {
+        moza.profile.steerDeadzone = parseFloat(steerDzSlider.value) / 100;
+        if (steerDzVal) steerDzVal.textContent = `${parseFloat(steerDzSlider.value).toFixed(1)}%`;
+        moza.saveProfile();
+      });
+    }
+    if (pedalDzSlider) {
+      pedalDzSlider.addEventListener('input', () => {
+        moza.profile.pedalDeadzone = parseFloat(pedalDzSlider.value) / 100;
+        if (pedalDzVal) pedalDzVal.textContent = `${parseFloat(pedalDzSlider.value).toFixed(1)}%`;
+        moza.saveProfile();
+      });
+    }
+    if (steerGammaSlider) {
+      steerGammaSlider.addEventListener('input', () => {
+        moza.profile.steerGamma = parseFloat(steerGammaSlider.value);
+        if (steerGammaVal) steerGammaVal.textContent = moza.profile.steerGamma.toFixed(2);
+        moza.saveProfile();
+      });
+    }
+    if (throttleGammaSlider) {
+      throttleGammaSlider.addEventListener('input', () => {
+        moza.profile.throttleGamma = parseFloat(throttleGammaSlider.value);
+        if (throttleGammaVal) throttleGammaVal.textContent = moza.profile.throttleGamma.toFixed(2);
+        moza.saveProfile();
+      });
+    }
+
+    // Gamepad hot-plug notifications
+    window.addEventListener('gamepadconnected', (e) => {
+      if (modalStatusMsg && e.gamepad) {
+        modalStatusMsg.textContent = `Connected: ${e.gamepad.id}`;
+      }
+      // If steering wasn't bound yet and a MOZA wheel was plugged in, auto-detect gently
+      if (!moza.profile.axes.steer.deviceId && e.gamepad) {
+        moza.autoDetectMoza();
+        syncModalFromProfile();
+      }
+    });
+
+    // Keyboard shortcuts
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Escape' && wheelModalOpen) {
+        closeWheelModal();
+        return;
+      }
+      if (wheelModalOpen) return;
+
+      keys[e.code] = true;
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
+      if (e.code === 'KeyR' && !e.repeat) resetScenario();
+      if (e.code === 'KeyE' && !e.repeat) shiftGear(1);
+      if (e.code === 'KeyQ' && !e.repeat) shiftGear(-1);
+      if (e.code === 'KeyC' && !e.repeat) {
+        const order = ['chase', 'driver', 'top'];
+        setCameraMode(order[(order.indexOf(cameraMode) + 1) % order.length]);
+      }
+    });
+    window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+    window.addEventListener('resize', resizeViewport);
+  }
+
+  // =========================================================================
+  // 12. INITIALIZATION
+  // =========================================================================
+  async function init() {
+    try {
+      if (typeof THREE === 'undefined') {
+        showError('Vendor', 'Local Three.js r128 failed to load.');
+        return;
+      }
+      if (!glCanvas) {
+        showError('DOM', 'WebGL canvas element not found.');
+        return;
+      }
+
+      await moza.loadProfile();
+
+      renderer = new THREE.WebGLRenderer({
+        canvas: glCanvas,
+        antialias: true,
+        powerPreference: 'high-performance'
+      });
+      renderer.autoClear = false;
+      renderer.setClearColor(0x87b8e0, 1);
+
+      glCanvas.addEventListener('webglcontextlost', (e) => {
+        e.preventDefault();
+        contextLost = true;
+        showError('WebGL', 'WebGL context lost.');
+      }, false);
+      glCanvas.addEventListener('webglcontextrestored', () => {
+        contextLost = false;
+        if (errorBanner) errorBanner.classList.add('hidden');
+        resizeViewport();
+      }, false);
+
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x87b8e0);
+      scene.fog = new THREE.Fog(0x87b8e0, 75, 190);
+
+      mainCam = new THREE.PerspectiveCamera(56, 16 / 9, 0.4, 400);
+
+      scene.add(new THREE.HemisphereLight(0xffffff, 0x334155, 0.95));
+      const sun = new THREE.DirectionalLight(0xfff8e7, 0.85);
+      sun.position.set(22, 46, 26);
+      scene.add(sun);
+
+      const grass = new THREE.Mesh(
+        new THREE.PlaneGeometry(260, 260),
+        new THREE.MeshLambertMaterial({ color: 0x3a6b48 })
+      );
+      grass.rotation.x = -Math.PI / 2;
+      grass.position.y = -0.02;
+      scene.add(grass);
+
+      roadGroup = new THREE.Group();
+      scene.add(roadGroup);
+
+      leftTrailLine = new THREE.Line(
+        new THREE.BufferGeometry(),
+        new THREE.LineBasicMaterial({ color: 0x22d3ee })
+      );
+      rightTrailLine = new THREE.Line(
+        new THREE.BufferGeometry(),
+        new THREE.LineBasicMaterial({ color: 0xfb7185 })
+      );
+      scene.add(leftTrailLine);
+      scene.add(rightTrailLine);
+
+      buildBus();
+
+      if (telemetryDetails && window.innerWidth < 768) {
+        telemetryDetails.removeAttribute('open');
+      }
+
+      bindEvents();
+      syncModalFromProfile();
+      resetScenario();
+      setCameraMode('chase');
+      applyMirrorSize('L');
+      resizeViewport();
+
+      if (typeof ResizeObserver !== 'undefined') {
+        new ResizeObserver(resizeViewport).observe(viewportEl);
+        const mirrorRO = new ResizeObserver(resizeMirrors);
+        if (leftMirrorFrame) mirrorRO.observe(leftMirrorFrame);
+        if (rightMirrorFrame) mirrorRO.observe(rightMirrorFrame);
+      }
+
+      isInitialized = true;
+      lastTime = performance.now();
+      requestAnimationFrame(loop);
+    } catch (err) {
+      showError('init', err);
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
