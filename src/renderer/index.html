@@ -221,6 +221,31 @@
         </div>
       </details>
 
+      <!-- Collapsible Power Mirror Aim (HK 7m Bus Class II + Class IV) -->
+      <details id="mirrorAimDetails" class="bg-slate-800/85 border border-slate-700 rounded-xl p-2.5 text-xs w-full shrink-0">
+        <summary class="flex items-center justify-between cursor-pointer font-bold text-slate-100 uppercase tracking-wide text-[11px] select-none list-none">
+          <span>Mirror Aim (HK Bus)</span>
+          <span class="text-[10px] text-sky-300 font-semibold">Adjust ▾</span>
+        </summary>
+        <div class="mt-2 space-y-2 text-[11px]">
+          <div class="space-y-0.5">
+            <div class="flex justify-between text-[10px] text-slate-300">
+              <span>Angle: Out ↔ In</span>
+              <span id="mirrorOutInVal" class="font-mono text-amber-300">HK Std</span>
+            </div>
+            <input id="mirrorOutInSlider" type="range" min="-0.55" max="0.55" step="0.05" value="0" class="w-full accent-orange-500" />
+          </div>
+          <div class="space-y-0.5">
+            <div class="flex justify-between text-[10px] text-slate-300">
+              <span>Tilt: Down ↔ Up</span>
+              <span id="mirrorUpDownVal" class="font-mono text-sky-300">HK Std</span>
+            </div>
+            <input id="mirrorUpDownSlider" type="range" min="-0.40" max="0.40" step="0.05" value="0" class="w-full accent-orange-500" />
+          </div>
+          <button id="resetMirrorAimBtn" class="w-full bg-slate-700 hover:bg-slate-600 text-slate-200 font-bold py-1 rounded-md border border-slate-600 text-[10px]">Reset to HK 7m Bus Standard</button>
+        </div>
+      </details>
+
       <!-- Desktop Practice Tip -->
       <div class="desktop-only bg-slate-800/70 border border-slate-700/80 rounded-xl p-2.5 text-[11px] leading-relaxed text-slate-300">
         <div class="font-bold text-amber-300 mb-0.5">HK RHD 7m Practice Tip</div>

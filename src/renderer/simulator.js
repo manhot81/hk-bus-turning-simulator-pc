@@ -117,6 +117,11 @@
   const rightMinStat = document.getElementById('rightMinStat');
   const rightMaxStat = document.getElementById('rightMaxStat');
   const runHistoryList = document.getElementById('runHistoryList');
+  const mirrorOutInSlider = document.getElementById('mirrorOutInSlider');
+  const mirrorOutInVal = document.getElementById('mirrorOutInVal');
+  const mirrorUpDownSlider = document.getElementById('mirrorUpDownSlider');
+  const mirrorUpDownVal = document.getElementById('mirrorUpDownVal');
+  const resetMirrorAimBtn = document.getElementById('resetMirrorAimBtn');
 
   // Wheel Modal Elements
   const wheelModal = document.getElementById('wheelModal');
@@ -748,30 +753,62 @@
     refsGroup.add(doorLine);
     busGroup.add(refsGroup);
 
-    // Split Dual-View 3D Mirror Cameras
-    mirrorCams.lUpper = new THREE.PerspectiveCamera(46, 1.5, 0.1, 160);
-    mirrorCams.lUpper.position.set(-(BUS.halfWidth + 0.36), 1.65, -2.45);
+    // Exterior 3D HK Bus Wing Mirror Stalks (positioned ahead of mirror camera lenses)
+    const addMirrorStalk = (sideSign, zPos, armOut) => {
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(armOut, 0.045, 0.045), darkMat);
+      arm.position.set(sideSign * (BUS.halfWidth + armOut / 2), 1.78, zPos);
+      cabShellGroup.add(arm);
+      const housing = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.52, 0.06), darkMat);
+      housing.position.set(sideSign * (BUS.halfWidth + armOut), 1.56, zPos);
+      cabShellGroup.add(housing);
+    };
+    addMirrorStalk(-1, -3.48, 0.36); // Left forward rabbit-ear stalk (HK RHD bus)
+    addMirrorStalk(1, -3.28, 0.32);  // Right driver A-pillar stalk
+
+    // Split Dual-View 3D Mirror Cameras (Calibrated HK 7m Bus Class II + Class IV)
+    mirrorCams.lUpper = new THREE.PerspectiveCamera(32, 0.9, 0.1, 180);
+    mirrorCams.lUpper.position.set(-(BUS.halfWidth + 0.36), 1.72, -3.40);
     mirrorCams.lUpper.up.set(0, 1, 0);
-    mirrorCams.lUpper.lookAt(-(BUS.halfWidth + 0.08), 1.05, 3.5);
     busGroup.add(mirrorCams.lUpper);
 
-    mirrorCams.lLower = new THREE.PerspectiveCamera(74, 1.5, 0.1, 120);
-    mirrorCams.lLower.position.set(-(BUS.halfWidth + 0.44), 1.38, -2.95);
+    mirrorCams.lLower = new THREE.PerspectiveCamera(56, 1.6, 0.1, 140);
+    mirrorCams.lLower.position.set(-(BUS.halfWidth + 0.38), 1.38, -3.42);
     mirrorCams.lLower.up.set(0, 1, 0);
-    mirrorCams.lLower.lookAt(-(BUS.halfWidth - 0.02), 0.15, 0.4);
     busGroup.add(mirrorCams.lLower);
 
-    mirrorCams.rUpper = new THREE.PerspectiveCamera(46, 1.5, 0.1, 160);
-    mirrorCams.rUpper.position.set(BUS.halfWidth + 0.36, 1.65, -2.45);
+    mirrorCams.rUpper = new THREE.PerspectiveCamera(32, 0.9, 0.1, 180);
+    mirrorCams.rUpper.position.set(BUS.halfWidth + 0.34, 1.72, -3.20);
     mirrorCams.rUpper.up.set(0, 1, 0);
-    mirrorCams.rUpper.lookAt(BUS.halfWidth + 0.08, 1.05, 3.5);
     busGroup.add(mirrorCams.rUpper);
 
-    mirrorCams.rLower = new THREE.PerspectiveCamera(74, 1.5, 0.1, 120);
-    mirrorCams.rLower.position.set(BUS.halfWidth + 0.44, 1.38, -2.95);
+    mirrorCams.rLower = new THREE.PerspectiveCamera(56, 1.6, 0.1, 140);
+    mirrorCams.rLower.position.set(BUS.halfWidth + 0.36, 1.38, -3.22);
     mirrorCams.rLower.up.set(0, 1, 0);
-    mirrorCams.rLower.lookAt(BUS.halfWidth - 0.02, 0.15, 0.4);
     busGroup.add(mirrorCams.rLower);
+
+    applyMirrorAim();
+  }
+
+  function applyMirrorAim() {
+    if (!mirrorCams.lUpper) return;
+    const aim = (moza.profile && moza.profile.mirrorAim) || { outIn: 0, upDown: 0 };
+    const outIn = Number(aim.outIn) || 0;
+    const upDown = Number(aim.upDown) || 0;
+
+    // HK 7m Bus Standard: bus flank occupies inner ~17-20%, leaving ~80% for kerb & road
+    mirrorCams.lUpper.lookAt(-(BUS.halfWidth + 1.05 - outIn), 0.72 + upDown, 3.5);
+    mirrorCams.lLower.lookAt(-(BUS.halfWidth + 1.80 - outIn * 0.8), -0.35 + upDown * 0.6, 0.8);
+    mirrorCams.rUpper.lookAt(BUS.halfWidth + 1.05 - outIn, 0.72 + upDown, 3.5);
+    mirrorCams.rLower.lookAt(BUS.halfWidth + 1.80 - outIn * 0.8, -0.35 + upDown * 0.6, 0.8);
+
+    if (mirrorOutInSlider) mirrorOutInSlider.value = String(outIn);
+    if (mirrorUpDownSlider) mirrorUpDownSlider.value = String(upDown);
+    if (mirrorOutInVal) {
+      mirrorOutInVal.textContent = Math.abs(outIn) < 0.02 ? 'HK Std' : (outIn > 0 ? `In +${Math.round(outIn * 100)}cm` : `Out ${Math.round(outIn * 100)}cm`);
+    }
+    if (mirrorUpDownVal) {
+      mirrorUpDownVal.textContent = Math.abs(upDown) < 0.02 ? 'HK Std' : (upDown > 0 ? `Up +${Math.round(upDown * 100)}cm` : `Down ${Math.round(upDown * 100)}cm`);
+    }
   }
 
   // =========================================================================
@@ -1334,7 +1371,7 @@
         const w = dstCanvas.width;
         const h = dstCanvas.height;
         if (w < 8 || h < 8) return;
-        const upperH = Math.floor(h * 0.55);
+        const upperH = Math.floor(h * 0.64);
         const lowerH = h - upperH;
         blitPane(dstCtx, camUpper, 0, w, upperH);
         blitPane(dstCtx, camLower, upperH, w, lowerH);
@@ -1429,6 +1466,30 @@
     if (logRunBtn) logRunBtn.addEventListener('click', logCurrentRun);
     if (clearStatsBtn) clearStatsBtn.addEventListener('click', resetTelemetry);
     if (btnCruise) btnCruise.addEventListener('click', () => setCruise(!controls.cruiseOn));
+
+    if (mirrorOutInSlider) {
+      mirrorOutInSlider.addEventListener('input', () => {
+        if (!moza.profile.mirrorAim) moza.profile.mirrorAim = { outIn: 0, upDown: 0 };
+        moza.profile.mirrorAim.outIn = parseFloat(mirrorOutInSlider.value) || 0;
+        applyMirrorAim();
+        moza.saveProfile();
+      });
+    }
+    if (mirrorUpDownSlider) {
+      mirrorUpDownSlider.addEventListener('input', () => {
+        if (!moza.profile.mirrorAim) moza.profile.mirrorAim = { outIn: 0, upDown: 0 };
+        moza.profile.mirrorAim.upDown = parseFloat(mirrorUpDownSlider.value) || 0;
+        applyMirrorAim();
+        moza.saveProfile();
+      });
+    }
+    if (resetMirrorAimBtn) {
+      resetMirrorAimBtn.addEventListener('click', () => {
+        moza.profile.mirrorAim = { outIn: 0, upDown: 0 };
+        applyMirrorAim();
+        moza.saveProfile();
+      });
+    }
 
     gearBtns.forEach((b) => {
       b.addEventListener('click', () => setGear(b.dataset.gear));

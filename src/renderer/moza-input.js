@@ -50,6 +50,10 @@
       reset: null,
       logRun: null,
       toggleCruise: null
+    },
+    mirrorAim: {
+      outIn: 0,
+      upDown: 0
     }
   };
 
@@ -74,9 +78,12 @@
     }
 
     Object.keys(base).forEach((k) => {
-      if (k === 'axes' || k === 'buttons') return;
+      if (k === 'axes' || k === 'buttons' || k === 'mirrorAim') return;
       if (loaded[k] !== undefined) base[k] = loaded[k];
     });
+    if (loaded.mirrorAim && typeof loaded.mirrorAim === 'object') {
+      base.mirrorAim = Object.assign({}, base.mirrorAim, loaded.mirrorAim);
+    }
     if (loaded.axes && typeof loaded.axes === 'object') {
       ['steer', 'throttle', 'brake'].forEach((a) => {
         if (loaded.axes[a] && typeof loaded.axes[a] === 'object') {

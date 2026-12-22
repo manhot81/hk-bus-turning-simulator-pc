@@ -95,24 +95,24 @@ html, body {
   display: none !important;
 }
 
-/* Split Dual-View 3D Wing Mirror Bezels */
+/* Split Dual-View 3D Wing Mirror Bezels (Tall Realistic HK Bus Class II + Class IV) */
 .mirror-frame {
   position: absolute;
   top: 8px;
-  width: clamp(190px, 24vw, 280px);
-  aspect-ratio: 4 / 5;
+  width: clamp(148px, 16vw, 210px);
+  aspect-ratio: 3 / 5.2;
   border: 2px solid #475569;
-  border-radius: 10px;
+  border-radius: 12px;
   overflow: hidden;
   pointer-events: none;
   z-index: 10;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.52);
   background: #0f172a;
   transition: width 0.15s ease;
 }
-.mirror-frame.mirror-m { width: clamp(140px, 16vw, 180px); }
-.mirror-frame.mirror-l { width: clamp(190px, 24vw, 280px); }
-.mirror-frame.mirror-xl { width: clamp(250px, 30vw, 350px); }
+.mirror-frame.mirror-m { width: clamp(118px, 12.5vw, 156px); }
+.mirror-frame.mirror-l { width: clamp(148px, 16vw, 210px); }
+.mirror-frame.mirror-xl { width: clamp(185px, 21vw, 260px); }
 #leftMirrorFrame { left: 8px; }
 #rightMirrorFrame { right: 8px; }
 .mirror-frame.danger {
@@ -313,10 +313,10 @@ html, body {
     min-height: 220px;
     min-width: 0;
   }
-  .mirror-frame { width: clamp(132px, 34vw, 175px); }
-  .mirror-frame.mirror-m { width: clamp(100px, 25vw, 130px); }
-  .mirror-frame.mirror-l { width: clamp(132px, 34vw, 175px); }
-  .mirror-frame.mirror-xl { width: clamp(155px, 41vw, 210px); }
+  .mirror-frame { width: clamp(106px, 26vw, 138px); }
+  .mirror-frame.mirror-m { width: clamp(84px, 20vw, 110px); }
+  .mirror-frame.mirror-l { width: clamp(106px, 26vw, 138px); }
+  .mirror-frame.mirror-xl { width: clamp(124px, 31vw, 162px); }
   #controls {
     flex: 0 0 48%;
     width: 100%;
