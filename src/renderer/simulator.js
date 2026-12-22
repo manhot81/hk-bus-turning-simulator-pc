@@ -170,6 +170,7 @@
   let driverDashGroup = null;
   let roadGroup = null;
   let refsGroup = null;
+  let mirrorStalkGroup = null;
   let brakeLightMat = null;
   let frontWheelPivots = [];
   let wheelMeshes = [];
@@ -753,36 +754,48 @@
     refsGroup.add(doorLine);
     busGroup.add(refsGroup);
 
-    // Exterior 3D HK Bus Wing Mirror Stalks (positioned ahead of mirror camera lenses)
-    const addMirrorStalk = (sideSign, zPos, armOut) => {
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(armOut, 0.045, 0.045), darkMat);
-      arm.position.set(sideSign * (BUS.halfWidth + armOut / 2), 1.78, zPos);
-      cabShellGroup.add(arm);
-      const housing = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.52, 0.06), darkMat);
-      housing.position.set(sideSign * (BUS.halfWidth + armOut), 1.56, zPos);
-      cabShellGroup.add(housing);
+    // Exterior 3D HK Bus Forward Rabbit-Ear Wing Mirror Stalks (hidden during mirror passes)
+    mirrorStalkGroup = new THREE.Group();
+    const addMirrorStalk = (sideSign, zCam, armOut) => {
+      const zHousing = zCam - 0.08;
+      const zMount = -3.45;
+      const reach = Math.max(0.1, zMount - zHousing);
+      // Outward strut from front A-pillar
+      const sideArm = new THREE.Mesh(new THREE.BoxGeometry(armOut, 0.04, 0.04), darkMat);
+      sideArm.position.set(sideSign * (BUS.halfWidth + armOut / 2), 1.80, zMount);
+      mirrorStalkGroup.add(sideArm);
+      // Forward rabbit-ear reach arm
+      const fwdArm = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, reach), darkMat);
+      fwdArm.position.set(sideSign * (BUS.halfWidth + armOut), 1.80, zHousing + reach / 2);
+      mirrorStalkGroup.add(fwdArm);
+      // Vertical mirror housing
+      const housing = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.54, 0.06), darkMat);
+      housing.position.set(sideSign * (BUS.halfWidth + armOut), 1.56, zHousing);
+      mirrorStalkGroup.add(housing);
     };
-    addMirrorStalk(-1, -3.48, 0.36); // Left forward rabbit-ear stalk (HK RHD bus)
-    addMirrorStalk(1, -3.28, 0.32);  // Right driver A-pillar stalk
+    addMirrorStalk(-1, -3.95, 0.44); // Left forward rabbit-ear stalk (HK RHD bus)
+    addMirrorStalk(1, -3.80, 0.42);  // Right forward A-pillar stalk
+    cabShellGroup.add(mirrorStalkGroup);
 
     // Split Dual-View 3D Mirror Cameras (Calibrated HK 7m Bus Class II + Class IV)
-    mirrorCams.lUpper = new THREE.PerspectiveCamera(32, 0.9, 0.1, 180);
-    mirrorCams.lUpper.position.set(-(BUS.halfWidth + 0.36), 1.72, -3.40);
+    // Mounted forward so upper mirror clearly shows front side of bus body, door, rear tire & kerb
+    mirrorCams.lUpper = new THREE.PerspectiveCamera(40, 0.9, 0.1, 180);
+    mirrorCams.lUpper.position.set(-(BUS.halfWidth + 0.44), 1.72, -3.95);
     mirrorCams.lUpper.up.set(0, 1, 0);
     busGroup.add(mirrorCams.lUpper);
 
     mirrorCams.lLower = new THREE.PerspectiveCamera(56, 1.6, 0.1, 140);
-    mirrorCams.lLower.position.set(-(BUS.halfWidth + 0.38), 1.38, -3.42);
+    mirrorCams.lLower.position.set(-(BUS.halfWidth + 0.44), 1.38, -3.95);
     mirrorCams.lLower.up.set(0, 1, 0);
     busGroup.add(mirrorCams.lLower);
 
-    mirrorCams.rUpper = new THREE.PerspectiveCamera(32, 0.9, 0.1, 180);
-    mirrorCams.rUpper.position.set(BUS.halfWidth + 0.34, 1.72, -3.20);
+    mirrorCams.rUpper = new THREE.PerspectiveCamera(40, 0.9, 0.1, 180);
+    mirrorCams.rUpper.position.set(BUS.halfWidth + 0.42, 1.72, -3.80);
     mirrorCams.rUpper.up.set(0, 1, 0);
     busGroup.add(mirrorCams.rUpper);
 
     mirrorCams.rLower = new THREE.PerspectiveCamera(56, 1.6, 0.1, 140);
-    mirrorCams.rLower.position.set(BUS.halfWidth + 0.36, 1.38, -3.22);
+    mirrorCams.rLower.position.set(BUS.halfWidth + 0.42, 1.38, -3.80);
     mirrorCams.rLower.up.set(0, 1, 0);
     busGroup.add(mirrorCams.rLower);
 
@@ -795,11 +808,11 @@
     const outIn = Number(aim.outIn) || 0;
     const upDown = Number(aim.upDown) || 0;
 
-    // HK 7m Bus Standard: bus flank occupies inner ~17-20%, leaving ~80% for kerb & road
-    mirrorCams.lUpper.lookAt(-(BUS.halfWidth + 1.05 - outIn), 0.72 + upDown, 3.5);
-    mirrorCams.lLower.lookAt(-(BUS.halfWidth + 1.80 - outIn * 0.8), -0.35 + upDown * 0.6, 0.8);
-    mirrorCams.rUpper.lookAt(BUS.halfWidth + 1.05 - outIn, 0.72 + upDown, 3.5);
-    mirrorCams.rLower.lookAt(BUS.halfWidth + 1.80 - outIn * 0.8, -0.35 + upDown * 0.6, 0.8);
+    // HK 7m Bus Standard: shows front bus flank & folding door all the way back to rear tire + kerb
+    mirrorCams.lUpper.lookAt(-(BUS.halfWidth + 0.92 - outIn), 0.65 + upDown, 3.5);
+    mirrorCams.lLower.lookAt(-(BUS.halfWidth + 1.80 - outIn * 0.8), -0.35 + upDown * 0.6, 0.6);
+    mirrorCams.rUpper.lookAt(BUS.halfWidth + 0.92 - outIn, 0.65 + upDown, 3.5);
+    mirrorCams.rLower.lookAt(BUS.halfWidth + 1.80 - outIn * 0.8, -0.35 + upDown * 0.6, 0.6);
 
     if (mirrorOutInSlider) mirrorOutInSlider.value = String(outIn);
     if (mirrorUpDownSlider) mirrorUpDownSlider.value = String(upDown);
@@ -1327,11 +1340,13 @@
     const prevCab = cabShellGroup ? cabShellGroup.visible : true;
     const prevDash = driverDashGroup ? driverDashGroup.visible : false;
     const prevRefs = refsGroup ? refsGroup.visible : false;
+    const prevStalks = mirrorStalkGroup ? mirrorStalkGroup.visible : true;
 
     try {
       if (cabShellGroup) cabShellGroup.visible = true;
       if (driverDashGroup) driverDashGroup.visible = false;
       if (refsGroup) refsGroup.visible = false;
+      if (mirrorStalkGroup) mirrorStalkGroup.visible = false;
 
       const dpr = renderer.getPixelRatio();
       const glW = renderer.domElement.width;
@@ -1393,6 +1408,7 @@
       if (cabShellGroup) cabShellGroup.visible = prevCab;
       if (driverDashGroup) driverDashGroup.visible = prevDash;
       if (refsGroup) refsGroup.visible = prevRefs;
+      if (mirrorStalkGroup) mirrorStalkGroup.visible = prevStalks;
     }
   }
 
