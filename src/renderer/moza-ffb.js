@@ -571,8 +571,13 @@
       writeFieldBits(buf, fType, typeVal !== null ? typeVal : 1);
     }
 
+    // USB HID PID 1.01 & Linux hid-pidff: 0xFFFF (NULL) = infinite duration
+    // (MOZA declares logicalMax=32767 which is only 32.7s if clamped!)
     const fDur = findField(report, USAGE.DURATION);
-    if (fDur) writeFieldBits(buf, fDur, fDur.logicalMax);
+    if (fDur) {
+      const infDur = fDur.bitSize >= 16 ? 0xffff : ((1 << fDur.bitSize) - 1);
+      writeFieldBitsRaw(buf, fDur, infDur);
+    }
 
     const fTrigRep = findField(report, USAGE.TRIGGER_REPEAT_INTERVAL);
     if (fTrigRep) writeFieldBits(buf, fTrigRep, 0);
@@ -1018,16 +1023,18 @@
         await delay(10);
       }
 
-      // 7. Effect Operation = Start (loopCount = 1)
+      // 7. Effect Operation = Start (loopCount = 0xFF / max = infinite loop per USB HID PID)
+      const fLoop = findField(L.effectOperation, USAGE.LOOP_COUNT);
+      const infLoop = fLoop ? fLoop.logicalMax : 0xff;
       const pStart = buildEffectOperationPayload(
         L.effectOperation,
         this.effectBlockIndex,
         USAGE.OP_EFFECT_START,
-        1,
+        infLoop,
         canon
       );
       if (pStart) {
-        await this._sendOutput(L.effectOperation.reportId, pStart, 'Effect Op Start');
+        await this._sendOutput(L.effectOperation.reportId, pStart, `Effect Op Start (loop=${infLoop})`);
       }
 
       this._lastSentMotorForce = 0;
@@ -1041,7 +1048,7 @@
       this._watchdogTimer = setInterval(() => {
         if (!this.ready || this.testing) return;
         if (Date.now() - this._lastUpdateMs > IDLE_ZERO_MS && Math.abs(this.lastMotorForce) > 0.001) {
-          this.setZero();
+          this.setZero('idle-watchdog');
         }
       }, 200);
     }
@@ -1061,11 +1068,14 @@
       this.lastMotorForce = clamped;
 
       const now = Date.now();
-      if (!forceImmediate) {
+      const sinceLastSend = now - this._lastSendMs;
+      const needsKeepAlive = Math.abs(clamped) > 0.002 && sinceLastSend >= 150;
+
+      if (!forceImmediate && !needsKeepAlive) {
         if (this._lastSentMotorForce !== null && Math.abs(clamped - this._lastSentMotorForce) < 0.003) {
           return;
         }
-        if (now - this._lastSendMs < STREAM_INTERVAL_MS) {
+        if (sinceLastSend < STREAM_INTERVAL_MS) {
           this._pendingForce = clamped;
           return;
         }
@@ -1159,10 +1169,14 @@
       const alpha = clamp(safeDt * 18, 0, 1);
       this._filteredSteerVel += (rawVel - this._filteredSteerVel) * alpha;
 
-      // 1. Speed-sensitive self-aligning caster torque (pulls toward center 0)
+      // 1. Speed-sensitive self-aligning caster torque (pulls smoothly toward center 0 across full 1440 deg)
       const speedKmh = Math.abs(speedMps) * 3.6;
+      this._diag.lastSteerNorm = steerNorm;
+      this._diag.lastSpeedKmh = speedKmh;
+
+      // Smooth sqrt ramp so low-speed HK corners (4-10 km/h) keep steady, predictable return feel
       const forwardFactor = speedMps >= -0.05
-        ? clamp(speedKmh / 14.0, 0, 1)
+        ? Math.sqrt(clamp(speedKmh / 10.0, 0, 1))
         : 0; // Minimal self-aligning in reverse
 
       const vehMul = vehicleId === 'dd12' ? 1.05
@@ -1174,12 +1188,21 @@
         ? this.config.staticReturn * 0.6
         : this.config.staticReturn + (1 - this.config.staticReturn) * forwardFactor;
 
-      // Smooth center fade prevents cogging/buzzing at 0 deg
-      const centerShape = Math.abs(steerNorm) < 0.006 ? 0 : Math.tanh(steerNorm * 2.4);
+      // Normalized tanh(1.8) curve: smooth deadband at 0 deg and steady build all the way to +/-100% lock
+      const centerShape = Math.abs(steerNorm) < 0.006
+        ? 0
+        : (Math.tanh(steerNorm * 1.8) / Math.tanh(1.8));
       const springTorque = -centerShape * baseCenter * this.config.strength * vehMul;
 
-      // 2. Hydraulic damping (opposes rapid wheel spin-back to prevent DD oscillation)
-      const dampTorque = clamp(-this._filteredSteerVel * this.config.damping * 0.45, -0.35, 0.35);
+      // 2. Hydraulic damping scaled to strength so damping prevents oscillation without stalling return force
+      const dampScale = clamp(this.config.strength, 0.2, 1.0);
+      let dampTorque = clamp(-this._filteredSteerVel * this.config.damping * 0.45 * dampScale, -0.30, 0.30);
+      if (Math.abs(steerNorm) > 0.05 && springTorque * dampTorque < 0) {
+        const maxOppose = Math.abs(springTorque) * 0.55;
+        if (Math.abs(dampTorque) > maxOppose) {
+          dampTorque = Math.sign(dampTorque) * maxOppose;
+        }
+      }
 
       // 3. Optional short kerb-hit jolt
       let joltTorque = 0;
@@ -1203,7 +1226,8 @@
       return this.lastOutputForce;
     }
 
-    setZero() {
+    setZero(reason) {
+      if (reason) this._diag.lastZeroReason = `${reason} @ ${new Date().toLocaleTimeString()}`;
       this._smoothedForce = 0;
       this.lastOutputForce = 0;
       this._joltTimer = 0;
@@ -1357,7 +1381,9 @@
         `Device: ${this._diag.deviceName || 'None'} (VID=0x${this._diag.vendorId.toString(16).padStart(4, '0')} PID=0x${this._diag.productId.toString(16).padStart(4, '0')})`,
         `Selector Order: ${this._diag.selectorMode || 'n/a'} | EffectBlockIndex: ${this.effectBlockIndex}`,
         `Config: strength=${Math.round(this.config.strength * 100)}% static=${Math.round(this.config.staticReturn * 100)}% damp=${Math.round(this.config.damping * 100)}% jolt=${Math.round(this.config.curbJolt * 100)}% invert=${this.config.invert}`,
-        `Stream: writes=${this._diag.writeCount}, errors=${this._diag.errorCount}, lastForce=${this.lastMotorForce.toFixed(3)}`,
+        `Stream: writes=${this._diag.writeCount}, errors=${this._diag.errorCount}, lastForce=${this.lastMotorForce.toFixed(3)}, lastSteer=${(this._diag.lastSteerNorm || 0).toFixed(3)}, lastSpeed=${(this._diag.lastSpeedKmh || 0).toFixed(1)}km/h`,
+        `Last Zero Reason: ${this._diag.lastZeroReason || 'none'}`,
+        this._diag.lastForces.length > 0 ? `Recent Forces: [${this._diag.lastForces.slice(-12).join(', ')}]` : 'Recent Forces: []',
         this._diag.lastError ? `Last Error: ${this._diag.lastError}` : 'Last Error: none'
       ];
       if (this._diag.hidSelection && Array.isArray(this._diag.hidSelection.devices) && this._diag.hidSelection.devices.length > 0) {

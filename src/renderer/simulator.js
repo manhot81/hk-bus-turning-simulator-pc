@@ -804,7 +804,7 @@
 
   function openWheelModal() {
     wheelModalOpen = true;
-    if (ffb && !ffb.testing) ffb.setZero();
+    if (ffb && !ffb.testing) ffb.setZero('modal-open');
     syncModalFromProfile();
     if (wheelModal) wheelModal.classList.remove('hidden');
   }
@@ -2179,7 +2179,7 @@
     lastTrailPos = { x: busState.rx, z: busState.rz };
 
     resetTelemetry();
-    if (ffb && !ffb.testing) ffb.setZero();
+    if (ffb && !ffb.testing) ffb.setZero('reset');
     syncBusVisuals();
     updateCamera();
     updateSteerBtns();
@@ -2939,7 +2939,7 @@
 
     // FFB Safety Hooks: zero torque on focus loss, emergency stop on exit/reload
     window.addEventListener('blur', () => {
-      if (ffb && !ffb.testing) ffb.setZero();
+      if (ffb && !ffb.testing) ffb.setZero('window-blur');
     });
     window.addEventListener('beforeunload', () => {
       if (ffb) ffb.emergencyStop();
