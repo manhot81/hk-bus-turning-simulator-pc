@@ -792,7 +792,7 @@
     }
     if (ffbTestBtn) ffbTestBtn.disabled = !ready || ffb.testing;
     if (ffbStopBtn) ffbStopBtn.disabled = !ready;
-    if (ffbDiagOutput) ffbDiagOutput.textContent = ffb.getDiagnostics();
+    if (ffbDiagOutput) ffbDiagOutput.value = ffb.getDiagnostics();
   }
 
   function clearListeningButtons() {
@@ -840,7 +840,6 @@
     // Throttle raw inspector DOM refresh to ~12 Hz for smooth rendering
     if (rawDeviceInspector && now - lastInspectorUpdate > 85) {
       lastInspectorUpdate = now;
-      if (ffb && ffbDiagOutput) ffbDiagOutput.textContent = ffb.getDiagnostics();
       const gps = moza.gamepads;
       if (!gps || gps.length === 0) {
         rawDeviceInspector.innerHTML = '<div class="text-slate-500 italic">No USB devices detected yet. Move wheel or press a pedal to wake Windows Gamepad API.</div>';
@@ -2902,17 +2901,39 @@
         e.preventDefault();
         e.stopPropagation();
         const text = ffb.getDiagnostics();
-        if (ffbDiagOutput) ffbDiagOutput.textContent = text;
+        if (ffbDiagOutput) ffbDiagOutput.value = text;
+        let copied = false;
         try {
-          if (navigator.clipboard && navigator.clipboard.writeText) {
-            await navigator.clipboard.writeText(text);
-            const prev = ffbCopyDiagBtn.textContent;
-            ffbCopyDiagBtn.textContent = 'Copied!';
-            setTimeout(() => { ffbCopyDiagBtn.textContent = prev; }, 1400);
+          if (window.busSimDesktop && typeof window.busSimDesktop.copyText === 'function') {
+            const res = await window.busSimDesktop.copyText(text);
+            copied = !!(res && res.ok);
           }
         } catch (_err) {
-          // Ignore clipboard permissions error
+          // Fall through to web clipboard
         }
+        if (!copied) {
+          try {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              await navigator.clipboard.writeText(text);
+              copied = true;
+            }
+          } catch (_err) {
+            // Fall through to textarea select
+          }
+        }
+        if (!copied && ffbDiagOutput) {
+          try {
+            ffbDiagOutput.focus();
+            ffbDiagOutput.select();
+            ffbDiagOutput.setSelectionRange(0, text.length);
+            copied = document.execCommand('copy');
+          } catch (_err) {
+            // Ignore
+          }
+        }
+        const prev = 'Copy All Diagnostics';
+        ffbCopyDiagBtn.textContent = copied ? `Copied (${text.length} chars)!` : 'Press Ctrl+A then Ctrl+C';
+        setTimeout(() => { ffbCopyDiagBtn.textContent = prev; }, 2000);
       });
     }
 

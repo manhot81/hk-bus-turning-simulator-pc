@@ -5,5 +5,7 @@ contextBridge.exposeInMainWorld('busSimDesktop', {
   loadProfile: () => ipcRenderer.invoke('profile:load'),
   saveProfile: (profile) => ipcRenderer.invoke('profile:save', profile),
   getAppInfo: () => ipcRenderer.invoke('app:info'),
-  toggleFullscreen: () => ipcRenderer.invoke('app:toggleFullscreen')
+  toggleFullscreen: () => ipcRenderer.invoke('app:toggleFullscreen'),
+  copyText: (text) => ipcRenderer.invoke('clipboard:write', text),
+  getLastHidSelection: () => ipcRenderer.invoke('hid:lastSelection')
 });

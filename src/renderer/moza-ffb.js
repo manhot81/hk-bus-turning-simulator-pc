@@ -795,12 +795,47 @@
       this._diag.errorCount = 0;
       this._diag.lastError = '';
       this._diag.lastForces = [];
+      this._diag.rawDescriptor = [];
+      this._diag.hidSelection = null;
       this._consecutiveErrors = 0;
 
       let dev = null;
       try {
         this._notifyStatus('Connecting to MOZA wheelbase…');
         dev = await this._pickHidDevice(explicitDevice);
+
+        if (global.busSimDesktop && typeof global.busSimDesktop.getLastHidSelection === 'function') {
+          try {
+            this._diag.hidSelection = await global.busSimDesktop.getLastHidSelection();
+          } catch (_e) {
+            // Ignore IPC error
+          }
+        }
+
+        // Capture raw WebHID collections & report items for exact hardware debugging
+        const rawLines = [];
+        const dumpCol = (col, depth) => {
+          const pad = '  '.repeat(depth);
+          const up = typeof col.usagePage === 'number' ? col.usagePage.toString(16).padStart(4, '0') : '????';
+          const us = typeof col.usage === 'number' ? col.usage.toString(16).padStart(4, '0') : '????';
+          rawLines.push(`${pad}Col up=0x${up} u=0x${us} out=${(col.outputReports || []).length} feat=${(col.featureReports || []).length} in=${(col.inputReports || []).length}`);
+          const dumpReps = (label, reps) => {
+            (reps || []).forEach((r) => {
+              const itemsStr = (r.items || []).map((it) => {
+                const usgs = it.isRange
+                  ? `${hexUsage(it.usageMinimum)}..${hexUsage(it.usageMaximum)}`
+                  : (it.usages || []).map((x) => hexUsage(x)).join('|');
+                return `[sz=${it.reportSize} cnt=${it.reportCount}${it.isArray ? ' ARR' : ''}${it.isConstant ? ' CONST' : ''} ${it.logicalMinimum}..${it.logicalMaximum} u=${usgs || 'none'}]`;
+              }).join(' ');
+              rawLines.push(`${pad}  ${label} id=0x${(r.reportId || 0).toString(16).padStart(2, '0')}: ${itemsStr}`);
+            });
+          };
+          dumpReps('OUT', col.outputReports);
+          dumpReps('FEAT', col.featureReports);
+          (col.children || []).forEach((ch) => dumpCol(ch, depth + 1));
+        };
+        (dev.collections || []).forEach((c) => dumpCol(c, 1));
+        this._diag.rawDescriptor = rawLines;
 
         const layout = parsePidLayout(dev, this.options);
         this._diag.deviceName = dev.productName || `USB HID ${dev.vendorId.toString(16)}:${dev.productId.toString(16)}`;
@@ -1141,32 +1176,47 @@
       this.testing = true;
       const pulseStrength = clamp(Math.max(0.18, Math.min(0.32, this.config.strength || 0.25)), 0.15, 0.35);
       const sign = this.config.invert ? -1 : 1;
+      const cf = this.layout && this.layout.setConstantForce;
+
+      const sendTestForce = async (val, label) => {
+        if (!cf) return;
+        const payload = buildConstantForcePayload(cf, this.effectBlockIndex, val);
+        if (payload) {
+          this.lastMotorForce = val;
+          await this._sendOutput(cf.reportId, payload, label);
+          this._diag.writeCount++;
+        }
+      };
 
       try {
         this._notifyStatus('Testing force: Pulling LEFT…');
         this.lastOutputForce = -pulseStrength;
-        this._queueForce(-pulseStrength * sign, true);
+        await sendTestForce(-pulseStrength * sign, `Test LEFT (${(-pulseStrength * sign).toFixed(2)})`);
         await delay(350);
 
         this._notifyStatus('Testing force: Pause…');
         this.lastOutputForce = 0;
-        this._queueForce(0, true);
+        await sendTestForce(0, 'Test Pause (0)');
         await delay(160);
 
         this._notifyStatus('Testing force: Pulling RIGHT…');
         this.lastOutputForce = pulseStrength;
-        this._queueForce(pulseStrength * sign, true);
+        await sendTestForce(pulseStrength * sign, `Test RIGHT (${(pulseStrength * sign).toFixed(2)})`);
         await delay(350);
 
         this.lastOutputForce = 0;
-        this._queueForce(0, true);
+        await sendTestForce(0, 'Test End (0)');
         this.testing = false;
         this._notifyStatus(`Connected: ${this._diag.deviceName}`);
         return { ok: true };
       } catch (err) {
+        const msg = err && err.message ? err.message : String(err);
+        this._diag.lastError = msg;
+        this._diag.errorCount++;
         this.testing = false;
         this.setZero();
-        return { ok: false, error: err && err.message ? err.message : String(err) };
+        this._notifyStatus(`FFB Error: ${msg}`);
+        return { ok: false, error: msg };
       }
     }
 
@@ -1260,9 +1310,16 @@
         `Selector Order: ${this._diag.selectorMode || 'n/a'} | EffectBlockIndex: ${this.effectBlockIndex}`,
         `Config: strength=${Math.round(this.config.strength * 100)}% static=${Math.round(this.config.staticReturn * 100)}% damp=${Math.round(this.config.damping * 100)}% jolt=${Math.round(this.config.curbJolt * 100)}% invert=${this.config.invert}`,
         `Stream: writes=${this._diag.writeCount}, errors=${this._diag.errorCount}, lastForce=${this.lastMotorForce.toFixed(3)}`,
-        this._diag.lastError ? `Last Error: ${this._diag.lastError}` : 'Last Error: none',
-        `Parsed PID Reports:`
+        this._diag.lastError ? `Last Error: ${this._diag.lastError}` : 'Last Error: none'
       ];
+      if (this._diag.hidSelection && Array.isArray(this._diag.hidSelection.devices) && this._diag.hidSelection.devices.length > 0) {
+        lines.push('Electron select-hid-device Candidates:');
+        this._diag.hidSelection.devices.forEach((d) => {
+          const picked = d.deviceId === this._diag.hidSelection.chosenId ? ' [CHOSEN]' : '';
+          lines.push(`  ${d.name || 'Unnamed'} VID=0x${(d.vendorId || 0).toString(16).padStart(4, '0')} PID=0x${(d.productId || 0).toString(16).padStart(4, '0')} score=${d.score}${picked}`);
+        });
+      }
+      lines.push('Parsed PID Reports:');
       if (L) {
         lines.push(describeReport('Set Effect', L.setEffect));
         lines.push(describeReport('Set Constant Force', L.setConstantForce));
@@ -1276,8 +1333,12 @@
         lines.push('  (not connected yet)');
       }
       if (this._diag.setupTraffic.length > 0) {
-        lines.push('Setup/Teardown Traffic:');
+        lines.push('Setup/Test/Teardown Traffic:');
         this._diag.setupTraffic.forEach((t) => lines.push('  ' + t));
+      }
+      if (this._diag.rawDescriptor && this._diag.rawDescriptor.length > 0) {
+        lines.push('Raw WebHID Descriptor:');
+        this._diag.rawDescriptor.forEach((r) => lines.push(r));
       }
       return lines.join('\n');
     }

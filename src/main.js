@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, ipcMain, session } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, session, clipboard } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -11,6 +11,7 @@ const MOZA_WHEELBASE_PIDS = new Set([0x0000, 0x0002, 0x0004, 0x0005, 0x0006, 0x0
 const MOZA_PERIPHERAL_PIDS = new Set([0x0001, 0x0003, 0x0022]);
 
 let mainWindow = null;
+let lastHidSelection = { devices: [], chosenId: '' };
 
 function getProfilePath() {
   return path.join(app.getPath('userData'), 'moza-wheel-profile.json');
@@ -61,6 +62,7 @@ function setupWebHidPermissions(ses) {
     event.preventDefault();
     const list = (details && Array.isArray(details.deviceList)) ? details.deviceList : [];
     if (list.length === 0) {
+      lastHidSelection = { devices: [], chosenId: '' };
       callback('');
       return;
     }
@@ -70,7 +72,18 @@ function setupWebHidPermissions(ses) {
       .sort((a, b) => (b.score - a.score) || (a.idx - b.idx));
 
     const chosen = ranked[0].dev;
-    callback(chosen && chosen.deviceId ? chosen.deviceId : '');
+    const chosenId = chosen && chosen.deviceId ? chosen.deviceId : '';
+    lastHidSelection = {
+      devices: ranked.map((r) => ({
+        deviceId: r.dev.deviceId,
+        name: r.dev.name,
+        vendorId: r.dev.vendorId,
+        productId: r.dev.productId,
+        score: r.score
+      })),
+      chosenId
+    };
+    callback(chosenId);
   });
 }
 
@@ -169,6 +182,17 @@ ipcMain.handle('app:toggleFullscreen', async () => {
   mainWindow.setFullScreen(next);
   return next;
 });
+
+ipcMain.handle('clipboard:write', async (_event, text) => {
+  try {
+    clipboard.writeText(String(text || ''));
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err && err.message ? err.message : String(err) };
+  }
+});
+
+ipcMain.handle('hid:lastSelection', async () => lastHidSelection);
 
 app.whenReady().then(() => {
   setupWebHidPermissions(session.defaultSession);
