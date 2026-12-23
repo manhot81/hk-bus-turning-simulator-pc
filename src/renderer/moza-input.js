@@ -14,6 +14,7 @@
   const DEFAULT_PROFILE = {
     version: PROFILE_VERSION,
     enabled: true,
+    vehicleType: 'bus',
     pitHouseLockDeg: 1440,
     simLockDeg: 1440,
     steerDeadzone: 0.015,

@@ -24,32 +24,164 @@
   // 2. CONSTANTS, DOM REFS & SHARED STATE
   // =========================================================================
   const LANE_W = 3.5;
-  const BUS = {
-    length: 7.0,
-    width: 2.25,
-    halfWidth: 1.125,
-    height: 2.85,
-    wheelbase: 3.8,
-    zFront: -3.5,
-    zRear: 3.5,
-    zFrontAxle: -2.0,
-    zRearAxle: 1.8,
-    wheelRadius: 0.44,
-    maxWheelAngleDeg: 45,
-    steerRateDegPerSec: 65,
-    centerRateDegPerSec: 110,
-    maxSpeed: 25 / 3.6,
-    maxRev: -8 / 3.6,
-    cruiseSpeed: 9 / 3.6
+
+  const VEHICLES = {
+    bus: {
+      id: 'bus',
+      badge: '7m',
+      label: '7m Bus',
+      length: 7.0,
+      width: 2.25,
+      halfWidth: 1.125,
+      height: 2.85,
+      wheelbase: 3.8,
+      zFront: -3.5,
+      zRear: 3.5,
+      zFrontAxle: -2.0,
+      zRearAxle: 1.8,
+      rearAxles: [1.8],
+      doorZ: -1.28,
+      wheelRadius: 0.44,
+      tireWidth: 0.28,
+      maxWheelAngleDeg: 45,
+      steerRateDegPerSec: 65,
+      centerRateDegPerSec: 110,
+      maxSpeed: 25 / 3.6,
+      maxRev: -8 / 3.6,
+      cruiseSpeed: 9 / 3.6,
+      driverEye: { x: 0.58, y: 1.88, z: -1.95 },
+      chase: { dist: 11.5, height: 6.2, lookAhead: 5.0 },
+      topHeight: 30,
+      mirrorLayout: 'dual',
+      mirrorShapeClass: 'mirror-shape-bus',
+      mirrorSplit: 0.64,
+      mirrors: {
+        lUpper: { fov: 40, pos: [-1.565, 1.72, -3.95], target: [-2.045, 0.65, 3.5] },
+        lLower: { fov: 56, pos: [-1.565, 1.38, -3.95], target: [-2.925, -0.35, 0.6] },
+        rUpper: { fov: 40, pos: [1.545, 1.72, -3.80], target: [2.045, 0.65, 3.5] },
+        rLower: { fov: 56, pos: [1.545, 1.38, -3.80], target: [2.925, -0.35, 0.6] }
+      }
+    },
+    dd12: {
+      id: 'dd12',
+      badge: '12m',
+      label: '12m Double-Deck',
+      length: 12.0,
+      width: 2.55,
+      halfWidth: 1.275,
+      height: 4.40,
+      wheelbase: 6.0,
+      zFront: -6.0,
+      zRear: 6.0,
+      zFrontAxle: -3.65,
+      zRearAxle: 2.35,
+      rearAxles: [1.70, 3.05], // Authentic HK 3-axle double-decker tandem rear bogie
+      doorZ: -4.85,
+      wheelRadius: 0.50,
+      tireWidth: 0.30,
+      maxWheelAngleDeg: 46,
+      steerRateDegPerSec: 60,
+      centerRateDegPerSec: 100,
+      maxSpeed: 28 / 3.6,
+      maxRev: -7 / 3.6,
+      cruiseSpeed: 9 / 3.6,
+      driverEye: { x: 0.68, y: 1.92, z: -4.75 }, // Front overhang cab position (Enviro500 MMC)
+      chase: { dist: 17.5, height: 9.2, lookAhead: 5.5 },
+      topHeight: 38,
+      mirrorLayout: 'dual',
+      mirrorShapeClass: 'mirror-shape-bus',
+      mirrorSplit: 0.62,
+      mirrors: {
+        lUpper: { fov: 36, pos: [-1.795, 2.05, -6.50], target: [-2.425, 0.70, 6.0] },
+        lLower: { fov: 62, pos: [-1.795, 1.68, -6.50], target: [-3.425, -0.45, 0.2] },
+        rUpper: { fov: 36, pos: [1.755, 2.05, -6.25], target: [2.425, 0.70, 6.0] },
+        rLower: { fov: 62, pos: [1.755, 1.68, -6.25], target: [3.425, -0.45, 0.2] }
+      }
+    },
+    van: {
+      id: 'van',
+      badge: 'VAN',
+      label: 'HiAce Van',
+      length: 4.85,
+      width: 1.78,
+      halfWidth: 0.89,
+      height: 2.05,
+      wheelbase: 2.70,
+      zFront: -2.425,
+      zRear: 2.425,
+      zFrontAxle: -1.35,
+      zRearAxle: 1.35,
+      rearAxles: [1.35],
+      doorZ: -0.25,
+      wheelRadius: 0.35,
+      tireWidth: 0.22,
+      maxWheelAngleDeg: 40,
+      steerRateDegPerSec: 72,
+      centerRateDegPerSec: 120,
+      maxSpeed: 32 / 3.6,
+      maxRev: -10 / 3.6,
+      cruiseSpeed: 9 / 3.6,
+      driverEye: { x: 0.44, y: 1.48, z: -1.15 },
+      chase: { dist: 8.8, height: 4.9, lookAhead: 4.2 },
+      topHeight: 24,
+      mirrorLayout: 'dual',
+      mirrorShapeClass: 'mirror-shape-van',
+      mirrorSplit: 0.72,
+      mirrors: {
+        lUpper: { fov: 36, pos: [-1.14, 1.38, -1.78], target: [-1.67, 0.58, 2.5] },
+        lLower: { fov: 56, pos: [-1.14, 1.18, -1.78], target: [-2.14, -0.25, 0.7] },
+        rUpper: { fov: 36, pos: [1.14, 1.38, -1.78], target: [1.67, 0.58, 2.5] },
+        rLower: { fov: 56, pos: [1.14, 1.18, -1.78], target: [2.14, -0.25, 0.7] }
+      }
+    },
+    car: {
+      id: 'car',
+      badge: 'CAR',
+      label: '4-Door Car',
+      length: 4.55,
+      width: 1.78,
+      halfWidth: 0.89,
+      height: 1.46,
+      wheelbase: 2.65,
+      zFront: -2.275,
+      zRear: 2.275,
+      zFrontAxle: -1.32,
+      zRearAxle: 1.33,
+      rearAxles: [1.33],
+      doorZ: -0.20,
+      wheelRadius: 0.32,
+      tireWidth: 0.21,
+      maxWheelAngleDeg: 37,
+      steerRateDegPerSec: 78,
+      centerRateDegPerSec: 130,
+      maxSpeed: 36 / 3.6,
+      maxRev: -10 / 3.6,
+      cruiseSpeed: 9 / 3.6,
+      driverEye: { x: 0.40, y: 1.18, z: -0.15 }, // Seated behind sculpted hood/bonnet
+      chase: { dist: 7.8, height: 4.1, lookAhead: 4.0 },
+      topHeight: 22,
+      mirrorLayout: 'single',
+      mirrorShapeClass: 'mirror-shape-car',
+      mirrorSplit: 1.0,
+      mirrors: {
+        lUpper: { fov: 32, pos: [-1.08, 0.98, -0.98], target: [-1.71, 0.50, 2.5] },
+        lLower: null,
+        rUpper: { fov: 32, pos: [1.08, 0.98, -0.98], target: [1.71, 0.50, 2.5] },
+        rLower: null
+      }
+    }
   };
 
+  let currentVehicleId = 'bus';
+  const BUS = Object.assign({}, VEHICLES.bus);
+
   const SCENARIOS = [
-    { name: 'Left 90° Tight Corner', turnDir: -1, turnDeg: -90, curbRadius: 2.4, exitLanes: 2, targetLaneIdx: 0, isSCurve: false, tip: 'Tight left corner: approach at ~9 km/h, start turning left when the kerb passes the left folding door.' },
-    { name: 'Left 90° Wide Junction', turnDir: -1, turnDeg: -90, curbRadius: 4.5, exitLanes: 2, targetLaneIdx: 0, isSCurve: false, tip: 'Wide left junction: keep a smooth, gentle arc and watch the L MIRROR lower pane for rear wheel clearance.' },
+    { name: 'Left 90° Tight Corner', turnDir: -1, turnDeg: -90, curbRadius: 2.4, exitLanes: 2, targetLaneIdx: 0, isSCurve: false, tip: 'Tight left corner: approach at ~9 km/h, start turning left when the kerb passes the left door.' },
+    { name: 'Left 90° Wide Junction', turnDir: -1, turnDeg: -90, curbRadius: 4.5, exitLanes: 2, targetLaneIdx: 0, isSCurve: false, tip: 'Wide left junction: keep a smooth, gentle arc and watch the L MIRROR for rear wheel clearance.' },
     { name: 'Right 90° Junction', turnDir: 1, turnDeg: 90, curbRadius: 3.2, exitLanes: 2, targetLaneIdx: 1, isSCurve: false, tip: 'Right turn: move forward until your shoulder passes the center line before turning right into the exit lane.' },
     { name: 'Left Gentle Curve', turnDir: -1, turnDeg: -50, curbRadius: 6.0, exitLanes: 2, targetLaneIdx: 0, isSCurve: false, tip: 'Gentle curve: small steady steering angle (-15° to -25°) keeps both wheels cleanly centered.' },
     { name: 'Chicane / S-Bend', turnDir: -1, turnDeg: -65, curbRadius: 3.6, exitLanes: 2, targetLaneIdx: 0, isSCurve: true, tip: 'S-Bend: commit early on the first left, then unwind smoothly through 0° before the counter-steer.' },
-    { name: 'Tight Estate Turn', turnDir: -1, turnDeg: -105, curbRadius: 2.2, exitLanes: 2, targetLaneIdx: 0, isSCurve: false, tip: 'Estate turn: use full -40° lock cleanly and monitor the L MIRROR Min/Max curb distance.' },
+    { name: 'Tight Estate Turn', turnDir: -1, turnDeg: -105, curbRadius: 2.2, exitLanes: 2, targetLaneIdx: 0, isSCurve: false, tip: 'Estate turn: use full steering lock cleanly and monitor the L MIRROR Min/Max curb distance.' },
     { name: 'Give Way Left (T-Junction)', turnDir: -1, turnDeg: -90, curbRadius: 2.6, exitLanes: 2, targetLaneIdx: 0, isGiveWay: true, giveWayType: 't-left', tip: 'HK Give Way Left (讓路左轉): slow down & stop at the double broken Give Way line, hold Look R (X) to check oncoming main-road traffic, then sweep cleanly into the nearside left lane.' },
     { name: 'Give Way Right (T-Junction)', turnDir: 1, turnDeg: 90, curbRadius: 2.8, exitLanes: 2, targetLaneIdx: 1, isGiveWay: true, giveWayType: 't-right', tip: 'HK Give Way Right (讓路右轉): yield at the double broken line, check BOTH Right (X) and Left (Z) for a clear gap in both lanes, pull past the centerline, then turn into the far lane.' },
     { name: 'Give Way Left (Slip Road)', turnDir: -1, turnDeg: -52, curbRadius: 3.2, exitLanes: 2, targetLaneIdx: 0, isGiveWay: true, giveWayType: 'slip-left', tip: 'HK Give Way Slip Road (讓路左轉匯入): angle along the slip lane, yield at the double broken line while checking Right (X) for main-road traffic, and merge smoothly without clipping the kerb or splitter island.' }
@@ -62,6 +194,8 @@
   const viewportEl = document.getElementById('viewport');
   const glCanvas = document.getElementById('glCanvas');
   const controlsEl = document.getElementById('controls');
+  const vehicleBadge = document.getElementById('vehicleBadge');
+  const vehicleSelect = document.getElementById('vehicleSelect');
   const scenarioSelect = document.getElementById('scenarioSelect');
   const camModeBtns = document.querySelectorAll('.cam-mode-btn');
   const toggleTraffic = document.getElementById('toggleTraffic');
@@ -489,10 +623,13 @@
   function applyMirrorSize(mode) {
     mirrorSizeMode = MIRROR_SIZES.includes(mode) ? mode : 'L';
     if (mirrorSizeBtn) mirrorSizeBtn.textContent = `Mirrors: ${mirrorSizeMode}`;
-    const clsList = ['mirror-m', 'mirror-l', 'mirror-xl'];
+    const sizeCls = ['mirror-m', 'mirror-l', 'mirror-xl'];
+    const shapeCls = ['mirror-shape-bus', 'mirror-shape-van', 'mirror-shape-car'];
     [leftMirrorFrame, rightMirrorFrame].forEach((frame) => {
       if (!frame) return;
-      clsList.forEach((c) => frame.classList.remove(c));
+      sizeCls.forEach((c) => frame.classList.remove(c));
+      shapeCls.forEach((c) => frame.classList.remove(c));
+      frame.classList.add(BUS.mirrorShapeClass || 'mirror-shape-bus');
       if (mirrorSizeMode !== 'Off') frame.classList.add(`mirror-${mirrorSizeMode.toLowerCase()}`);
       frame.style.display = mirrorSizeMode === 'Off' ? 'none' : 'block';
     });
@@ -624,210 +761,482 @@
   }
 
   // =========================================================================
-  // 6. 3D BUS & SCENE BUILDER (100% Preserved Original Geometry & Mirrors)
+  // 6. DYNAMIC 3D VEHICLE & MIRROR BUILDER (7m Bus / 12m DD / Van / 4-Door Car)
   // =========================================================================
   function buildBus() {
+    if (busGroup) {
+      scene.remove(busGroup);
+      busGroup = null;
+    }
+
     busGroup = new THREE.Group();
     scene.add(busGroup);
 
     cabShellGroup = new THREE.Group();
     busGroup.add(cabShellGroup);
 
-    const bodyMat = new THREE.MeshLambertMaterial({ color: 0xfef9c3 });
-    const roofMat = new THREE.MeshLambertMaterial({ color: 0xf1f5f9 });
-    const stripeMat = new THREE.MeshLambertMaterial({ color: 0xf59e0b });
     const glassMat = new THREE.MeshLambertMaterial({
       color: 0x1e293b,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.76,
       depthWrite: false
     });
     const windMat = new THREE.MeshLambertMaterial({
       color: 0x0ea5e9,
       transparent: true,
-      opacity: 0.18,
+      opacity: 0.22,
       depthWrite: false
     });
     const darkMat = new THREE.MeshLambertMaterial({ color: 0x0f172a });
+    const chromeMat = new THREE.MeshLambertMaterial({ color: 0xe2e8f0 });
+    const stripeMat = new THREE.MeshLambertMaterial({ color: 0xf59e0b });
     const headMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
     brakeLightMat = new THREE.MeshBasicMaterial({ color: 0x991b1b });
     const tireMat = new THREE.MeshLambertMaterial({ color: 0x111827 });
     const rimMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
 
-    const lower = new THREE.Mesh(new THREE.BoxGeometry(BUS.width, 1.04, BUS.length), bodyMat);
-    lower.position.set(0, 0.86, 0);
-    cabShellGroup.add(lower);
+    driverDashGroup = new THREE.Group();
+    mirrorStalkGroup = new THREE.Group();
+    cabShellGroup.add(mirrorStalkGroup);
 
-    const upper = new THREE.Mesh(new THREE.BoxGeometry(BUS.width - 0.04, 1.46, BUS.length - 0.08), roofMat);
-    upper.position.set(0, 2.11, 0);
-    cabShellGroup.add(upper);
+    const addMirrorStalk = (sideSign, zCam, yCam, zMount, armOut, housingH, housingW) => {
+      const zHousing = zCam - 0.06;
+      const reach = Math.max(0.06, zMount - zHousing);
+      const sideArm = new THREE.Mesh(new THREE.BoxGeometry(armOut, 0.04, 0.04), darkMat);
+      sideArm.position.set(sideSign * (BUS.halfWidth + armOut / 2), yCam + 0.06, zMount);
+      mirrorStalkGroup.add(sideArm);
+      if (reach > 0.1) {
+        const fwdArm = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, reach), darkMat);
+        fwdArm.position.set(sideSign * (BUS.halfWidth + armOut), yCam + 0.06, zHousing + reach / 2);
+        mirrorStalkGroup.add(fwdArm);
+      }
+      const housing = new THREE.Mesh(new THREE.BoxGeometry(housingW || 0.14, housingH || 0.50, 0.06), darkMat);
+      housing.position.set(sideSign * (BUS.halfWidth + armOut), yCam - 0.10, zHousing);
+      mirrorStalkGroup.add(housing);
+    };
 
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(BUS.width + 0.025, 0.22, BUS.length - 0.04), stripeMat);
-    stripe.position.set(0, 1.24, 0);
-    cabShellGroup.add(stripe);
+    if (currentVehicleId === 'dd12') {
+      // -----------------------------------------------------------------------
+      // 12m HK DOUBLE-DECK BUS (Enviro500 MMC / KMB Red & Gold 3-Axle)
+      // -----------------------------------------------------------------------
+      const ddRed = new THREE.MeshLambertMaterial({ color: 0xb91c1c });
+      const ddGold = new THREE.MeshLambertMaterial({ color: 0xeab308 });
+      const ddRoof = new THREE.MeshLambertMaterial({ color: 0xf1f5f9 });
+      const ledMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
 
-    for (let z = 2.65; z >= -2.35; z -= 1.24) {
-      const win = new THREE.Mesh(new THREE.BoxGeometry(BUS.width + 0.03, 0.82, 1.02), glassMat);
-      win.position.set(0, 2.02, z);
-      cabShellGroup.add(win);
+      const lower = new THREE.Mesh(new THREE.BoxGeometry(BUS.width, 1.95, BUS.length), ddRed);
+      lower.position.set(0, 1.40, 0);
+      cabShellGroup.add(lower);
+
+      const upper = new THREE.Mesh(new THREE.BoxGeometry(BUS.width - 0.04, 1.95, BUS.length - 0.10), ddRed);
+      upper.position.set(0, 3.35, 0);
+      cabShellGroup.add(upper);
+
+      const roofCap = new THREE.Mesh(new THREE.BoxGeometry(BUS.width - 0.08, 0.16, BUS.length - 0.16), ddRoof);
+      roofCap.position.set(0, 4.36, 0);
+      cabShellGroup.add(roofCap);
+
+      const waistBand = new THREE.Mesh(new THREE.BoxGeometry(BUS.width + 0.025, 0.24, BUS.length - 0.04), ddGold);
+      waistBand.position.set(0, 2.38, 0);
+      cabShellGroup.add(waistBand);
+
+      const skirtBand = new THREE.Mesh(new THREE.BoxGeometry(BUS.width + 0.02, 0.28, BUS.length - 0.04), ddGold);
+      skirtBand.position.set(0, 0.58, 0);
+      cabShellGroup.add(skirtBand);
+
+      // Lower deck windows & upper deck panoramic windows
+      for (let z = 4.9; z >= -4.2; z -= 1.5) {
+        const lowWin = new THREE.Mesh(new THREE.BoxGeometry(BUS.width + 0.03, 0.88, 1.24), glassMat);
+        lowWin.position.set(0, 1.72, z);
+        cabShellGroup.add(lowWin);
+        const upWin = new THREE.Mesh(new THREE.BoxGeometry(BUS.width + 0.03, 1.05, 1.32), glassMat);
+        upWin.position.set(0, 3.48, z);
+        cabShellGroup.add(upWin);
+      }
+
+      // Front windshields (lower + upper deck) & amber LED route sign
+      const lowWind = new THREE.Mesh(new THREE.BoxGeometry(BUS.width - 0.20, 1.25, 0.06), windMat);
+      lowWind.position.set(0, 1.68, BUS.zFront - 0.02);
+      cabShellGroup.add(lowWind);
+      const upWind = new THREE.Mesh(new THREE.BoxGeometry(BUS.width - 0.20, 1.15, 0.06), windMat);
+      upWind.position.set(0, 3.55, BUS.zFront - 0.02);
+      cabShellGroup.add(upWind);
+      const ledBox = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.30, 0.08), darkMat);
+      ledBox.position.set(0, 2.66, BUS.zFront - 0.03);
+      cabShellGroup.add(ledBox);
+      const ledBar = new THREE.Mesh(new THREE.BoxGeometry(1.30, 0.14, 0.09), ledMat);
+      ledBar.position.set(0, 2.66, BUS.zFront - 0.04);
+      cabShellGroup.add(ledBar);
+
+      // Roof AC pods
+      const ac1 = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.26, 3.4), ddRoof);
+      ac1.position.set(0, BUS.height + 0.14, -1.2);
+      cabShellGroup.add(ac1);
+      const ac2 = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.22, 2.6), ddRoof);
+      ac2.position.set(0, BUS.height + 0.12, 2.8);
+      cabShellGroup.add(ac2);
+
+      // Left front entrance door & middle exit door
+      [BUS.doorZ, -0.60].forEach((dz) => {
+        const df = new THREE.Mesh(new THREE.BoxGeometry(0.05, 2.05, 1.10), darkMat);
+        df.position.set(-BUS.halfWidth - 0.015, 1.38, dz);
+        cabShellGroup.add(df);
+        const ds = new THREE.Mesh(new THREE.BoxGeometry(0.07, 2.00, 0.05), ddGold);
+        ds.position.set(-BUS.halfWidth - 0.02, 1.38, dz);
+        cabShellGroup.add(ds);
+      });
+
+      // Headlights & brake lights
+      [-0.92, 0.92].forEach((lx) => {
+        const hl = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.20, 0.08), headMat);
+        hl.position.set(lx, 0.78, BUS.zFront - 0.02);
+        busGroup.add(hl);
+        const bl = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.28, 0.08), brakeLightMat);
+        bl.position.set(lx, 1.05, BUS.zRear + 0.02);
+        busGroup.add(bl);
+      });
+
+      // Driver View Dashboard
+      const dashLip = new THREE.Mesh(new THREE.BoxGeometry(BUS.width - 0.12, 0.12, 0.48), new THREE.MeshLambertMaterial({ color: 0x1e293b }));
+      dashLip.position.set(0, 1.10, BUS.zFront + 0.28);
+      driverDashGroup.add(dashLip);
+      const leftCornerPin = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.24, 10), ddGold);
+      leftCornerPin.position.set(-BUS.halfWidth + 0.14, 1.24, BUS.zFront + 0.10);
+      driverDashGroup.add(leftCornerPin);
+
+      // Long forward Enviro500 rabbit-ear stalks
+      addMirrorStalk(-1, -6.50, 2.05, -5.92, 0.52, 0.62, 0.16);
+      addMirrorStalk(1, -6.25, 2.05, -5.92, 0.46, 0.62, 0.16);
+
+    } else if (currentVehicleId === 'van') {
+      // -----------------------------------------------------------------------
+      // VAN — HK Toyota HiAce LWB (Class 2 Light Goods Vehicle)
+      // -----------------------------------------------------------------------
+      const vanWhite = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
+      const vanSilver = new THREE.MeshLambertMaterial({ color: 0xcbd5e1 });
+
+      const lower = new THREE.Mesh(new THREE.BoxGeometry(BUS.width, 0.78, BUS.length), vanWhite);
+      lower.position.set(0, 0.72, 0);
+      cabShellGroup.add(lower);
+
+      const upper = new THREE.Mesh(new THREE.BoxGeometry(BUS.width - 0.04, 0.94, BUS.length - 0.18), vanWhite);
+      upper.position.set(0, 1.56, 0.06);
+      cabShellGroup.add(upper);
+
+      // Front bumper & grille
+      const fBumper = new THREE.Mesh(new THREE.BoxGeometry(BUS.width + 0.02, 0.34, 0.16), vanSilver);
+      fBumper.position.set(0, 0.42, BUS.zFront + 0.02);
+      cabShellGroup.add(fBumper);
+      const grille = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.28, 0.08), darkMat);
+      grille.position.set(0, 0.74, BUS.zFront - 0.01);
+      cabShellGroup.add(grille);
+
+      // Sloped windshield + front cab side windows + dark cargo side glass
+      const windshield = new THREE.Mesh(new THREE.BoxGeometry(BUS.width - 0.18, 0.78, 0.06), windMat);
+      windshield.rotation.x = -0.26;
+      windshield.position.set(0, 1.48, BUS.zFront + 0.22);
+      cabShellGroup.add(windshield);
+
+      const cabSideWin = new THREE.Mesh(new THREE.BoxGeometry(BUS.width + 0.025, 0.64, 0.92), glassMat);
+      cabSideWin.position.set(0, 1.48, -1.25);
+      cabShellGroup.add(cabSideWin);
+
+      const cargoWin = new THREE.Mesh(new THREE.BoxGeometry(BUS.width + 0.02, 0.60, 2.35), glassMat);
+      cargoWin.position.set(0, 1.48, 0.85);
+      cabShellGroup.add(cargoWin);
+
+      // Left sliding door seam & door handles (visible in side mirrors!)
+      const slideSeam = new THREE.Mesh(new THREE.BoxGeometry(0.03, 1.50, 0.03), darkMat);
+      slideSeam.position.set(-BUS.halfWidth - 0.01, 1.15, -0.72);
+      cabShellGroup.add(slideSeam);
+      const slideTrack = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 1.65), darkMat);
+      slideTrack.position.set(-BUS.halfWidth - 0.01, 1.02, 1.15);
+      cabShellGroup.add(slideTrack);
+      [-BUS.halfWidth - 0.02, BUS.halfWidth + 0.02].forEach((sx) => {
+        const h1 = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.06, 0.18), darkMat);
+        h1.position.set(sx, 1.02, -0.88);
+        cabShellGroup.add(h1);
+      });
+      const slideHandle = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.06, 0.18), darkMat);
+      slideHandle.position.set(-BUS.halfWidth - 0.02, 1.02, -0.52);
+      cabShellGroup.add(slideHandle);
+
+      // Headlights & brake lights
+      [-0.64, 0.64].forEach((lx) => {
+        const hl = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, 0.08), headMat);
+        hl.position.set(lx, 0.72, BUS.zFront - 0.01);
+        busGroup.add(hl);
+        const bl = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.42, 0.08), brakeLightMat);
+        bl.position.set(lx + (lx < 0 ? -0.10 : 0.10), 1.02, BUS.zRear + 0.01);
+        busGroup.add(bl);
+      });
+
+      // Driver View Dashboard
+      const dashLip = new THREE.Mesh(new THREE.BoxGeometry(BUS.width - 0.10, 0.10, 0.36), new THREE.MeshLambertMaterial({ color: 0x1e293b }));
+      dashLip.position.set(0, 0.96, BUS.zFront + 0.25);
+      driverDashGroup.add(dashLip);
+      const leftCornerPin = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 0.16, 10), stripeMat);
+      leftCornerPin.position.set(-BUS.halfWidth + 0.10, 1.05, BUS.zFront + 0.12);
+      driverDashGroup.add(leftCornerPin);
+
+      // HiAce sturdy door-mounted vertical mirrors
+      addMirrorStalk(-1, -1.78, 1.38, -1.70, 0.25, 0.36, 0.11);
+      addMirrorStalk(1, -1.78, 1.38, -1.70, 0.25, 0.36, 0.11);
+
+    } else if (currentVehicleId === 'car') {
+      // -----------------------------------------------------------------------
+      // 4-DOOR CAR — HK Private Saloon / Sedan (Class 1)
+      // -----------------------------------------------------------------------
+      const carPaint = new THREE.MeshLambertMaterial({ color: 0x2563eb });
+      const carTrim = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+
+      // Lower body (front bonnet -> cabin -> rear trunk)
+      const bodyLower = new THREE.Mesh(new THREE.BoxGeometry(BUS.width, 0.62, BUS.length), carPaint);
+      bodyLower.position.set(0, 0.62, 0);
+      cabShellGroup.add(bodyLower);
+
+      // Sculpted hood bulge & rear trunk deck
+      const hood = new THREE.Mesh(new THREE.BoxGeometry(BUS.width - 0.10, 0.08, 1.25), carPaint);
+      hood.position.set(0, 0.94, -1.58);
+      cabShellGroup.add(hood);
+
+      // Cabin greenhouse (3-box saloon profile)
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(BUS.width - 0.22, 0.56, 2.02), carPaint);
+      cabin.position.set(0, 1.18, 0.08);
+      cabShellGroup.add(cabin);
+
+      // Side windows (4-door cabin windows)
+      const sideGlass = new THREE.Mesh(new THREE.BoxGeometry(BUS.width - 0.18, 0.42, 1.72), glassMat);
+      sideGlass.position.set(0, 1.17, 0.08);
+      cabShellGroup.add(sideGlass);
+
+      // B-Pillar & C-Pillar + 4 distinct door seams + 4 silver door handles (classic HK mirror reference!)
+      [-BUS.halfWidth - 0.008, BUS.halfWidth + 0.008].forEach((sx) => {
+        const bPillar = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.95, 0.07), carTrim);
+        bPillar.position.set(sx * 0.94, 0.96, 0.05);
+        cabShellGroup.add(bPillar);
+        // Front & rear door handles clearly visible in single-pane car wing mirrors
+        [-0.22, 0.58].forEach((hz) => {
+          const handle = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.045, 0.16), chromeMat);
+          handle.position.set(sx, 0.86, hz);
+          cabShellGroup.add(handle);
+        });
+      });
+
+      // Sloped front windshield & rear glass
+      const fWind = new THREE.Mesh(new THREE.BoxGeometry(BUS.width - 0.26, 0.64, 0.06), windMat);
+      fWind.rotation.x = -0.58;
+      fWind.position.set(0, 1.16, -0.96);
+      cabShellGroup.add(fWind);
+      const rWind = new THREE.Mesh(new THREE.BoxGeometry(BUS.width - 0.26, 0.58, 0.06), glassMat);
+      rWind.rotation.x = 0.60;
+      rWind.position.set(0, 1.16, 1.12);
+      cabShellGroup.add(rWind);
+
+      // Bumpers & grille
+      const grille = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.22, 0.08), carTrim);
+      grille.position.set(0, 0.56, BUS.zFront - 0.01);
+      cabShellGroup.add(grille);
+
+      // Headlights & brake lights
+      [-0.64, 0.64].forEach((lx) => {
+        const hl = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.14, 0.08), headMat);
+        hl.position.set(lx, 0.66, BUS.zFront - 0.01);
+        busGroup.add(hl);
+        const bl = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.16, 0.08), brakeLightMat);
+        bl.position.set(lx, 0.72, BUS.zRear + 0.01);
+        busGroup.add(bl);
+      });
+
+      // Driver View Hood/Bonnet + Low Dash (real sedan sightlines over the bonnet!)
+      const driverHood = new THREE.Mesh(new THREE.BoxGeometry(BUS.width - 0.14, 0.08, 1.25), carPaint);
+      driverHood.position.set(0, 0.88, -1.58);
+      driverDashGroup.add(driverHood);
+      const dashLip = new THREE.Mesh(new THREE.BoxGeometry(BUS.width - 0.20, 0.10, 0.34), carTrim);
+      dashLip.position.set(0, 0.86, -0.88);
+      driverDashGroup.add(dashLip);
+
+      // Compact aerodynamic door-mounted car wing mirrors
+      [-1, 1].forEach((sideSign) => {
+        const stem = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.04, 0.05), carTrim);
+        stem.position.set(sideSign * (BUS.halfWidth + 0.07), 0.96, -0.96);
+        mirrorStalkGroup.add(stem);
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.11, 0.08), carPaint);
+        cap.position.set(sideSign * (BUS.halfWidth + 0.16), 0.99, -0.98);
+        mirrorStalkGroup.add(cap);
+      });
+
+    } else {
+      // -----------------------------------------------------------------------
+      // 7m BUS — HK Light Bus / Coaster (Class 4/9 — Preserved Original Design)
+      // -----------------------------------------------------------------------
+      const bodyMat = new THREE.MeshLambertMaterial({ color: 0xfef9c3 });
+      const roofMat = new THREE.MeshLambertMaterial({ color: 0xf1f5f9 });
+
+      const lower = new THREE.Mesh(new THREE.BoxGeometry(BUS.width, 1.04, BUS.length), bodyMat);
+      lower.position.set(0, 0.86, 0);
+      cabShellGroup.add(lower);
+
+      const upper = new THREE.Mesh(new THREE.BoxGeometry(BUS.width - 0.04, 1.46, BUS.length - 0.08), roofMat);
+      upper.position.set(0, 2.11, 0);
+      cabShellGroup.add(upper);
+
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(BUS.width + 0.025, 0.22, BUS.length - 0.04), stripeMat);
+      stripe.position.set(0, 1.24, 0);
+      cabShellGroup.add(stripe);
+
+      for (let z = 2.65; z >= -2.35; z -= 1.24) {
+        const win = new THREE.Mesh(new THREE.BoxGeometry(BUS.width + 0.03, 0.82, 1.02), glassMat);
+        win.position.set(0, 2.02, z);
+        cabShellGroup.add(win);
+      }
+
+      const windshield = new THREE.Mesh(new THREE.BoxGeometry(BUS.width - 0.22, 1.04, 0.06), windMat);
+      windshield.position.set(0, 2.0, BUS.zFront - 0.02);
+      cabShellGroup.add(windshield);
+
+      const ac = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.24, 2.0), roofMat);
+      ac.position.set(0, BUS.height + 0.12, -0.2);
+      cabShellGroup.add(ac);
+
+      const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(0.05, 2.1, 0.92), darkMat);
+      doorFrame.position.set(-BUS.halfWidth - 0.015, 1.4, BUS.doorZ);
+      cabShellGroup.add(doorFrame);
+      const doorSeam = new THREE.Mesh(new THREE.BoxGeometry(0.07, 2.06, 0.05), stripeMat);
+      doorSeam.position.set(-BUS.halfWidth - 0.02, 1.4, BUS.doorZ);
+      cabShellGroup.add(doorSeam);
+
+      const seat = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.7, 0.5), new THREE.MeshLambertMaterial({ color: 0x10b981 }));
+      seat.position.set(0.58, 1.38, -2.0);
+      cabShellGroup.add(seat);
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.75, 8), darkMat);
+      col.rotation.x = 0.45;
+      col.position.set(0.58, 1.55, -2.55);
+      cabShellGroup.add(col);
+
+      [-0.78, 0.78].forEach((lx) => {
+        const hl = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.18, 0.08), headMat);
+        hl.position.set(lx, 0.72, BUS.zFront - 0.02);
+        busGroup.add(hl);
+        const bl = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.22, 0.08), brakeLightMat);
+        bl.position.set(lx, 0.85, BUS.zRear + 0.02);
+        busGroup.add(bl);
+      });
+
+      const dashLip = new THREE.Mesh(new THREE.BoxGeometry(BUS.width - 0.1, 0.1, 0.42), new THREE.MeshLambertMaterial({ color: 0x1e293b }));
+      dashLip.position.set(0, 1.05, BUS.zFront + 0.22);
+      driverDashGroup.add(dashLip);
+      const leftCornerPin = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.22, 10), stripeMat);
+      leftCornerPin.position.set(-BUS.halfWidth + 0.12, 1.16, BUS.zFront + 0.08);
+      driverDashGroup.add(leftCornerPin);
+
+      addMirrorStalk(-1, -3.95, 1.72, -3.45, 0.44, 0.54, 0.14);
+      addMirrorStalk(1, -3.80, 1.72, -3.45, 0.42, 0.54, 0.14);
     }
 
-    const windshield = new THREE.Mesh(new THREE.BoxGeometry(BUS.width - 0.22, 1.04, 0.06), windMat);
-    windshield.position.set(0, 2.0, BUS.zFront - 0.02);
-    cabShellGroup.add(windshield);
-
-    const ac = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.24, 2.0), roofMat);
-    ac.position.set(0, BUS.height + 0.12, -0.2);
-    cabShellGroup.add(ac);
-
-    // Left passenger folding door reference frame
-    const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(0.05, 2.1, 0.92), darkMat);
-    doorFrame.position.set(-BUS.halfWidth - 0.015, 1.4, BUS.zFrontAxle + 0.72);
-    cabShellGroup.add(doorFrame);
-    const doorSeam = new THREE.Mesh(new THREE.BoxGeometry(0.07, 2.06, 0.05), stripeMat);
-    doorSeam.position.set(-BUS.halfWidth - 0.02, 1.4, BUS.zFrontAxle + 0.72);
-    cabShellGroup.add(doorSeam);
-
-    // RHD Driver seat & column
-    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.7, 0.5), new THREE.MeshLambertMaterial({ color: 0x10b981 }));
-    seat.position.set(0.58, 1.38, -2.0);
-    cabShellGroup.add(seat);
-    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.75, 8), darkMat);
-    col.rotation.x = 0.45;
-    col.position.set(0.58, 1.55, -2.55);
-    cabShellGroup.add(col);
-
-    // Headlights & brake lights
-    [-0.78, 0.78].forEach((lx) => {
-      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.18, 0.08), headMat);
-      hl.position.set(lx, 0.72, BUS.zFront - 0.02);
-      busGroup.add(hl);
-      const bl = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.22, 0.08), brakeLightMat);
-      bl.position.set(lx, 0.85, BUS.zRear + 0.02);
-      busGroup.add(bl);
-    });
-
-    // Low flat dashboard lip & amber left-corner reference pin (Driver View only)
-    driverDashGroup = new THREE.Group();
-    const dashLip = new THREE.Mesh(
-      new THREE.BoxGeometry(BUS.width - 0.1, 0.1, 0.42),
-      new THREE.MeshLambertMaterial({ color: 0x1e293b })
-    );
-    dashLip.position.set(0, 1.05, BUS.zFront + 0.22);
-    driverDashGroup.add(dashLip);
-    const leftCornerPin = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.22, 10), stripeMat);
-    leftCornerPin.position.set(-BUS.halfWidth + 0.12, 1.16, BUS.zFront + 0.08);
-    driverDashGroup.add(leftCornerPin);
-    driverDashGroup.visible = false;
+    driverDashGroup.visible = (cameraMode === 'driver');
+    cabShellGroup.visible = (cameraMode !== 'driver');
     busGroup.add(driverDashGroup);
 
-    // Wheels
+    // Wheels (supports 2-axle Bus/Van/Car AND 3-axle 12m Double-Decker tandem bogie!)
+    const tw = BUS.tireWidth || 0.28;
     const makeWheel = () => {
       const g = new THREE.Group();
-      const tire = new THREE.Mesh(new THREE.CylinderGeometry(BUS.wheelRadius, BUS.wheelRadius, 0.28, 18), tireMat);
+      const tire = new THREE.Mesh(new THREE.CylinderGeometry(BUS.wheelRadius, BUS.wheelRadius, tw, 18), tireMat);
       tire.rotation.z = Math.PI / 2;
       g.add(tire);
-      const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.3, 12), rimMat);
+      const rim = new THREE.Mesh(new THREE.CylinderGeometry(BUS.wheelRadius * 0.56, BUS.wheelRadius * 0.56, tw + 0.02, 12), rimMat);
       rim.rotation.z = Math.PI / 2;
       g.add(rim);
-      const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.06, 0.42), darkMat);
+      const spoke = new THREE.Mesh(new THREE.BoxGeometry(tw + 0.03, BUS.wheelRadius * 0.14, BUS.wheelRadius * 0.96), darkMat);
       g.add(spoke);
       return g;
     };
 
-    const rlWheel = makeWheel();
-    rlWheel.position.set(-BUS.halfWidth - 0.01, BUS.wheelRadius, BUS.zRearAxle);
-    busGroup.add(rlWheel);
-
-    const rrWheel = makeWheel();
-    rrWheel.position.set(BUS.halfWidth + 0.01, BUS.wheelRadius, BUS.zRearAxle);
-    busGroup.add(rrWheel);
+    wheelMeshes = [];
+    const rearAxles = BUS.rearAxles || [BUS.zRearAxle];
+    rearAxles.forEach((az) => {
+      const rl = makeWheel();
+      rl.position.set(-BUS.halfWidth - 0.01, BUS.wheelRadius, az);
+      busGroup.add(rl);
+      const rr = makeWheel();
+      rr.position.set(BUS.halfWidth + 0.01, BUS.wheelRadius, az);
+      busGroup.add(rr);
+      wheelMeshes.push(rl, rr);
+    });
 
     const flPivot = new THREE.Group();
-    flPivot.position.set(-BUS.halfWidth - 0.04, BUS.wheelRadius, BUS.zFrontAxle);
+    flPivot.position.set(-BUS.halfWidth - 0.03, BUS.wheelRadius, BUS.zFrontAxle);
     const flWheel = makeWheel();
     flPivot.add(flWheel);
     busGroup.add(flPivot);
 
     const frPivot = new THREE.Group();
-    frPivot.position.set(BUS.halfWidth + 0.04, BUS.wheelRadius, BUS.zFrontAxle);
+    frPivot.position.set(BUS.halfWidth + 0.03, BUS.wheelRadius, BUS.zFrontAxle);
     const frWheel = makeWheel();
     frPivot.add(frWheel);
     busGroup.add(frPivot);
 
     frontWheelPivots = [flPivot, frPivot];
-    wheelMeshes = [rlWheel, rrWheel, flWheel, frWheel];
+    wheelMeshes.push(flWheel, frWheel);
 
-    // Reference Lines
+    // Reference Lines (scaled to active vehicle shoulder & left door)
     refsGroup = new THREE.Group();
     const shoulderLine = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.04, 0.06), new THREE.MeshBasicMaterial({ color: 0x34d399 }));
-    shoulderLine.position.set(0, 0.05, -1.95);
+    shoulderLine.position.set(0, 0.05, BUS.driverEye.z);
     refsGroup.add(shoulderLine);
 
     const doorLine = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.04, 0.07), new THREE.MeshBasicMaterial({ color: 0xfbbf24 }));
-    doorLine.position.set(-BUS.halfWidth - 2.4, 0.05, BUS.zFrontAxle + 0.72);
+    doorLine.position.set(-BUS.halfWidth - 2.4, 0.05, BUS.doorZ);
     refsGroup.add(doorLine);
     busGroup.add(refsGroup);
 
-    // Exterior 3D HK Bus Forward Rabbit-Ear Wing Mirror Stalks (hidden during mirror passes)
-    mirrorStalkGroup = new THREE.Group();
-    const addMirrorStalk = (sideSign, zCam, armOut) => {
-      const zHousing = zCam - 0.08;
-      const zMount = -3.45;
-      const reach = Math.max(0.1, zMount - zHousing);
-      // Outward strut from front A-pillar
-      const sideArm = new THREE.Mesh(new THREE.BoxGeometry(armOut, 0.04, 0.04), darkMat);
-      sideArm.position.set(sideSign * (BUS.halfWidth + armOut / 2), 1.80, zMount);
-      mirrorStalkGroup.add(sideArm);
-      // Forward rabbit-ear reach arm
-      const fwdArm = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, reach), darkMat);
-      fwdArm.position.set(sideSign * (BUS.halfWidth + armOut), 1.80, zHousing + reach / 2);
-      mirrorStalkGroup.add(fwdArm);
-      // Vertical mirror housing
-      const housing = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.54, 0.06), darkMat);
-      housing.position.set(sideSign * (BUS.halfWidth + armOut), 1.56, zHousing);
-      mirrorStalkGroup.add(housing);
-    };
-    addMirrorStalk(-1, -3.95, 0.44); // Left forward rabbit-ear stalk (HK RHD bus)
-    addMirrorStalk(1, -3.80, 0.42);  // Right forward A-pillar stalk
-    cabShellGroup.add(mirrorStalkGroup);
-
-    // Split Dual-View 3D Mirror Cameras (Calibrated HK 7m Bus Class II + Class IV)
-    // Mounted forward so upper mirror clearly shows front side of bus body, door, rear tire & kerb
-    mirrorCams.lUpper = new THREE.PerspectiveCamera(40, 0.9, 0.1, 180);
-    mirrorCams.lUpper.position.set(-(BUS.halfWidth + 0.44), 1.72, -3.95);
+    // Build Vehicle-Matched Mirror Cameras (Dual Split for Bus/12m DD/Van, Single Landscape for 4-Door Car)
+    const ms = BUS.mirrors;
+    mirrorCams.lUpper = new THREE.PerspectiveCamera(ms.lUpper.fov, 1.0, 0.1, 200);
+    mirrorCams.lUpper.position.set(...ms.lUpper.pos);
     mirrorCams.lUpper.up.set(0, 1, 0);
     busGroup.add(mirrorCams.lUpper);
 
-    mirrorCams.lLower = new THREE.PerspectiveCamera(56, 1.6, 0.1, 140);
-    mirrorCams.lLower.position.set(-(BUS.halfWidth + 0.44), 1.38, -3.95);
-    mirrorCams.lLower.up.set(0, 1, 0);
-    busGroup.add(mirrorCams.lLower);
-
-    mirrorCams.rUpper = new THREE.PerspectiveCamera(40, 0.9, 0.1, 180);
-    mirrorCams.rUpper.position.set(BUS.halfWidth + 0.42, 1.72, -3.80);
+    mirrorCams.rUpper = new THREE.PerspectiveCamera(ms.rUpper.fov, 1.0, 0.1, 200);
+    mirrorCams.rUpper.position.set(...ms.rUpper.pos);
     mirrorCams.rUpper.up.set(0, 1, 0);
     busGroup.add(mirrorCams.rUpper);
 
-    mirrorCams.rLower = new THREE.PerspectiveCamera(56, 1.6, 0.1, 140);
-    mirrorCams.rLower.position.set(BUS.halfWidth + 0.42, 1.38, -3.80);
-    mirrorCams.rLower.up.set(0, 1, 0);
-    busGroup.add(mirrorCams.rLower);
+    if (ms.lLower && ms.rLower) {
+      mirrorCams.lLower = new THREE.PerspectiveCamera(ms.lLower.fov, 1.5, 0.1, 150);
+      mirrorCams.lLower.position.set(...ms.lLower.pos);
+      mirrorCams.lLower.up.set(0, 1, 0);
+      busGroup.add(mirrorCams.lLower);
+
+      mirrorCams.rLower = new THREE.PerspectiveCamera(ms.rLower.fov, 1.5, 0.1, 150);
+      mirrorCams.rLower.position.set(...ms.rLower.pos);
+      mirrorCams.rLower.up.set(0, 1, 0);
+      busGroup.add(mirrorCams.rLower);
+    } else {
+      mirrorCams.lLower = null;
+      mirrorCams.rLower = null;
+    }
 
     applyMirrorAim();
   }
 
   function applyMirrorAim() {
-    if (!mirrorCams.lUpper) return;
+    if (!mirrorCams.lUpper || !BUS.mirrors) return;
     const aim = (moza.profile && moza.profile.mirrorAim) || { outIn: 0, upDown: 0 };
     const outIn = Number(aim.outIn) || 0;
     const upDown = Number(aim.upDown) || 0;
+    const ms = BUS.mirrors;
 
-    // HK 7m Bus Standard: shows front bus flank & folding door all the way back to rear tire + kerb
-    mirrorCams.lUpper.lookAt(-(BUS.halfWidth + 0.92 - outIn), 0.65 + upDown, 3.5);
-    mirrorCams.lLower.lookAt(-(BUS.halfWidth + 1.80 - outIn * 0.8), -0.35 + upDown * 0.6, 0.6);
-    mirrorCams.rUpper.lookAt(BUS.halfWidth + 0.92 - outIn, 0.65 + upDown, 3.5);
-    mirrorCams.rLower.lookAt(BUS.halfWidth + 1.80 - outIn * 0.8, -0.35 + upDown * 0.6, 0.6);
+    mirrorCams.lUpper.lookAt(ms.lUpper.target[0] + outIn, ms.lUpper.target[1] + upDown, ms.lUpper.target[2]);
+    mirrorCams.rUpper.lookAt(ms.rUpper.target[0] - outIn, ms.rUpper.target[1] + upDown, ms.rUpper.target[2]);
+
+    if (mirrorCams.lLower && ms.lLower) {
+      mirrorCams.lLower.lookAt(ms.lLower.target[0] + outIn * 0.8, ms.lLower.target[1] + upDown * 0.6, ms.lLower.target[2]);
+    }
+    if (mirrorCams.rLower && ms.rLower) {
+      mirrorCams.rLower.lookAt(ms.rLower.target[0] - outIn * 0.8, ms.rLower.target[1] + upDown * 0.6, ms.rLower.target[2]);
+    }
 
     if (mirrorOutInSlider) mirrorOutInSlider.value = String(outIn);
     if (mirrorUpDownSlider) mirrorUpDownSlider.value = String(upDown);
@@ -836,6 +1245,30 @@
     }
     if (mirrorUpDownVal) {
       mirrorUpDownVal.textContent = Math.abs(upDown) < 0.02 ? 'HK Std' : (upDown > 0 ? `Up +${Math.round(upDown * 100)}cm` : `Down ${Math.round(upDown * 100)}cm`);
+    }
+  }
+
+  function setVehicleType(typeId, skipSave) {
+    const nextId = VEHICLES[typeId] ? typeId : 'bus';
+    currentVehicleId = nextId;
+    Object.assign(BUS, VEHICLES[nextId]);
+
+    if (vehicleBadge) vehicleBadge.textContent = BUS.badge;
+    if (vehicleSelect) vehicleSelect.value = nextId;
+    if (steerSlider) {
+      steerSlider.min = String(-BUS.maxWheelAngleDeg);
+      steerSlider.max = String(BUS.maxWheelAngleDeg);
+    }
+
+    if (!skipSave && moza && moza.profile) {
+      moza.profile.vehicleType = nextId;
+      moza.saveProfile();
+    }
+
+    if (scene) {
+      buildBus();
+      applyMirrorSize(mirrorSizeMode);
+      resetScenario();
     }
   }
 
@@ -1003,7 +1436,9 @@
 
     const spanCheckPts = [
       localToWorld(0, BUS.zFront + 0.4),
+      localToWorld(0, BUS.zFront * 0.5),
       localToWorld(0, 0),
+      localToWorld(0, BUS.zRear * 0.5),
       localToWorld(0, BUS.zRear - 0.4)
     ];
 
@@ -1563,24 +1998,27 @@
     const fZ = Math.sin(busState.heading);
 
     if (cameraMode === 'driver') {
-      const eye = localToWorld(0.58, -1.95);
+      const eyeCfg = BUS.driverEye || { x: 0.58, y: 1.88, z: -1.95 };
+      const eye = localToWorld(eyeCfg.x, eyeCfg.z);
       const lookHeading = busState.heading + headYawRad;
       const lx = eye.x + Math.cos(lookHeading) * 16.0;
       const lz = eye.z + Math.sin(lookHeading) * 16.0;
-      mainCam.position.set(eye.x, 1.88, eye.z);
+      mainCam.position.set(eye.x, eyeCfg.y, eye.z);
       mainCam.up.set(0, 1, 0);
-      mainCam.lookAt(lx, 1.55, lz);
+      mainCam.lookAt(lx, Math.max(0.85, eyeCfg.y - 0.28), lz);
     } else if (cameraMode === 'top') {
       const c = getBusCenter();
-      mainCam.position.set(c.x + fX * 4, 30, c.z + fZ * 4);
+      const topH = BUS.topHeight || 30;
+      mainCam.position.set(c.x + fX * 4, topH, c.z + fZ * 4);
       mainCam.up.set(0, 0, -1);
       mainCam.lookAt(c.x + fX * 4, 0, c.z + fZ * 4);
     } else {
       const c = getBusCenter();
+      const chase = BUS.chase || { dist: 11.5, height: 6.2, lookAhead: 5.0 };
       const panHeading = busState.heading + headYawRad * 0.52;
-      mainCam.position.set(c.x - fX * 11.5, 6.2, c.z - fZ * 11.5);
+      mainCam.position.set(c.x - fX * chase.dist, chase.height, c.z - fZ * chase.dist);
       mainCam.up.set(0, 1, 0);
-      mainCam.lookAt(c.x + Math.cos(panHeading) * 8.0, 1.2, c.z + Math.sin(panHeading) * 8.0);
+      mainCam.lookAt(c.x + Math.cos(panHeading) * chase.lookAhead, Math.min(2.0, BUS.height * 0.45), c.z + Math.sin(panHeading) * chase.lookAhead);
     }
   }
 
@@ -1927,7 +2365,12 @@
         const w = dstCanvas.width;
         const h = dstCanvas.height;
         if (w < 8 || h < 8) return;
-        const upperH = Math.floor(h * 0.64);
+        if (BUS.mirrorLayout === 'single' || !camLower) {
+          blitPane(dstCtx, camUpper, 0, w, h);
+          return;
+        }
+        const split = BUS.mirrorSplit || 0.64;
+        const upperH = Math.floor(h * split);
         const lowerH = h - upperH;
         blitPane(dstCtx, camUpper, 0, w, upperH);
         blitPane(dstCtx, camLower, upperH, w, lowerH);
@@ -1985,6 +2428,11 @@
   // 11. EVENT BINDINGS
   // =========================================================================
   function bindEvents() {
+    if (vehicleSelect) {
+      vehicleSelect.addEventListener('change', (e) => {
+        setVehicleType(e.target.value, false);
+      });
+    }
     if (scenarioSelect) {
       scenarioSelect.addEventListener('change', (e) => {
         currentScenarioId = parseInt(e.target.value, 10) || 0;
@@ -2354,15 +2802,13 @@
       scene.add(leftTrailLine);
       scene.add(rightTrailLine);
 
-      buildBus();
-
       if (telemetryDetails && window.innerWidth < 768) {
         telemetryDetails.removeAttribute('open');
       }
 
       bindEvents();
       syncModalFromProfile();
-      resetScenario();
+      setVehicleType((moza.profile && moza.profile.vehicleType) || 'bus', true);
       setCameraMode('chase');
       applyMirrorSize('L');
       resizeViewport();

@@ -2,7 +2,7 @@ name: Build Windows EXE
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, dev ]
   workflow_dispatch:
 
 permissions:
@@ -36,22 +36,36 @@ jobs:
       - name: Upload Windows EXE build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: hk-bus-turning-simulator-windows-exe
+          name: hk-bus-turning-simulator-windows-exe-${{ github.ref_name }}
           path: dist/*.exe
           if-no-files-found: error
 
-      - name: Publish to GitHub Release (latest)
+      - name: Publish to GitHub Release
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BRANCH_NAME: ${{ github.ref_name }}
         run: |
           $exes = Get-ChildItem -Path dist -Filter *.exe | ForEach-Object { $_.FullName }
           if (-not $exes) { throw "No .exe files found in dist/" }
-          $exists = gh release view v1.0.0 2>$null
-          if ($LASTEXITCODE -eq 0) {
-            gh release upload v1.0.0 $exes --clobber
+          if ($env:BRANCH_NAME -eq "dev") {
+            $tag = "v1.1.0-dev"
+            $title = "HK Driving & Bus Turning Simulator 3D (dev) — 7m Bus, 12m Double-Deck, Van & 4-Door Car"
+            $notes = "Dev preview build (keeps v1.0.0 stable release untouched). Adds selectable 7m Bus, 12m 3-axle Double-Deck Bus, HiAce Van, and 4-Door Car with vehicle-matched real side mirrors."
+            $extra = "--prerelease"
           } else {
-            gh release create v1.0.0 $exes `
-              --title "7m Bus Turning Simulator 3D (HK RHD) v1.0.0 — Windows PC" `
-              --notes "Ready-to-run Windows PC build with MOZA Racing wheel & pedal support. Download either the Portable .exe (run directly, no install) or the Setup installer .exe."
+            $tag = "v1.0.0"
+            $title = "7m Bus Turning Simulator 3D (HK RHD) v1.0.0 — Windows PC"
+            $notes = "Ready-to-run Windows PC build with MOZA Racing wheel & pedal support."
+            $extra = ""
+          }
+          gh release view $tag 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag $exes --clobber
+          } else {
+            if ($extra) {
+              gh release create $tag $exes --title $title --notes $notes --prerelease --target $env:BRANCH_NAME
+            } else {
+              gh release create $tag $exes --title $title --notes $notes --target $env:BRANCH_NAME
+            }
           }

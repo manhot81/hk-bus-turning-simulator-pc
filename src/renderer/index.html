@@ -16,7 +16,13 @@
   <!-- Top Bar (44px single scrollable row) -->
   <header id="topBar">
     <div class="flex items-center gap-1.5 shrink-0">
-      <div class="w-6 h-6 rounded bg-amber-400 text-slate-950 font-extrabold text-[10px] flex items-center justify-center shrink-0">7m</div>
+      <div id="vehicleBadge" class="px-1.5 h-6 rounded bg-amber-400 text-slate-950 font-extrabold text-[10px] flex items-center justify-center shrink-0">7m</div>
+      <select id="vehicleSelect" class="bg-slate-800 text-amber-200 text-[11px] font-bold rounded-md px-2 py-1 border border-amber-500/50 outline-none cursor-pointer" title="Choose vehicle type (updates size, physics & real mirror shape)">
+        <option value="bus">7m Bus (Class 4/9)</option>
+        <option value="dd12">12m Double-Deck Bus (Class 17)</option>
+        <option value="van">Van · HiAce (Class 2)</option>
+        <option value="car">4-Door Car (Class 1)</option>
+      </select>
       <select id="scenarioSelect" class="bg-slate-800 text-slate-100 text-[11px] font-semibold rounded-md px-2 py-1 border border-slate-600 outline-none cursor-pointer">
         <option value="0">1. Left 90° Tight Corner</option>
         <option value="1">2. Left 90° Wide Junction</option>

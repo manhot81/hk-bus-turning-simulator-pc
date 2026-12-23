@@ -95,7 +95,7 @@ html, body {
   display: none !important;
 }
 
-/* Split Dual-View 3D Wing Mirror Bezels (Tall Realistic HK Bus Class II + Class IV) */
+/* Split / Single 3D Wing Mirror Bezels (Vehicle-Matched Shapes) */
 .mirror-frame {
   position: absolute;
   top: 8px;
@@ -108,11 +108,26 @@ html, body {
   z-index: 10;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.52);
   background: #0f172a;
-  transition: width 0.15s ease;
+  transition: width 0.15s ease, aspect-ratio 0.15s ease;
 }
-.mirror-frame.mirror-m { width: clamp(118px, 12.5vw, 156px); }
-.mirror-frame.mirror-l { width: clamp(148px, 16vw, 210px); }
-.mirror-frame.mirror-xl { width: clamp(185px, 21vw, 260px); }
+/* 7m Bus: Tall vertical Class II + Class IV split mirror */
+.mirror-frame.mirror-shape-bus { aspect-ratio: 3 / 5.2; border-radius: 12px; }
+.mirror-frame.mirror-shape-bus.mirror-m { width: clamp(118px, 12.5vw, 156px); }
+.mirror-frame.mirror-shape-bus.mirror-l { width: clamp(148px, 16vw, 210px); }
+.mirror-frame.mirror-shape-bus.mirror-xl { width: clamp(185px, 21vw, 260px); }
+
+/* Commercial Van (HiAce): Mid-tall rectangular mirror + lower blind-spot glass */
+.mirror-frame.mirror-shape-van { aspect-ratio: 3 / 4.2; border-radius: 11px; }
+.mirror-frame.mirror-shape-van.mirror-m { width: clamp(128px, 13.5vw, 168px); }
+.mirror-frame.mirror-shape-van.mirror-l { width: clamp(160px, 17.5vw, 224px); }
+.mirror-frame.mirror-shape-van.mirror-xl { width: clamp(198px, 22vw, 275px); }
+
+/* 4-Door Car: Sleek horizontal landscape single-pane wing mirror */
+.mirror-frame.mirror-shape-car { aspect-ratio: 16 / 10; border-radius: 16px; }
+.mirror-frame.mirror-shape-car.mirror-m { width: clamp(165px, 18vw, 220px); }
+.mirror-frame.mirror-shape-car.mirror-l { width: clamp(210px, 23vw, 290px); }
+.mirror-frame.mirror-shape-car.mirror-xl { width: clamp(260px, 29vw, 360px); }
+
 #leftMirrorFrame { left: 8px; }
 #rightMirrorFrame { right: 8px; }
 .mirror-frame.danger {
