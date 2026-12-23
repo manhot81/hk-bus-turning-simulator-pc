@@ -1735,46 +1735,37 @@
     targetPatch.position.set(laneMid.x, 0.015, laneMid.z);
     roadGroup.add(targetPatch);
 
+    const rightGore = intersectV(apprRightX, exitPt(0, sLeftCurb), dir);
     const leftCurb = buildCurbArc({ x: apprLeftX, z: apprStartZ }, leftCorner, exitPt(40, sLeftCurb), sc.curbRadius);
-    const rightCurb = buildCurbArc({ x: apprRightX, z: apprStartZ }, rightCorner, exitPt(40, sRightCurb), 3.6);
+    const rightCurb = buildCurbArc({ x: apprRightX, z: apprStartZ }, rightGore, exitPt(-38, sLeftCurb), 2.4);
     const farSlipCurb = [exitPt(-38, sRightCurb), exitPt(40, sRightCurb)];
 
     addCurbMesh(leftCurb, 1);
     addCurbMesh(rightCurb, -1);
+    addCurbMesh(farSlipCurb, -1);
 
-    // Raised triangular concrete splitter island on the right side of the slip mouth
-    const islandPts = [
-      { x: 1.4, z: stopZ + 0.6 },
-      { x: 3.1, z: stopZ + 5.2 },
-      { x: 3.3, z: stopZ - 2.0 }
-    ];
-    const islandShape = new THREE.Shape();
-    islandShape.moveTo(islandPts[0].x, -islandPts[0].z);
-    islandShape.lineTo(islandPts[1].x, -islandPts[1].z);
-    islandShape.lineTo(islandPts[2].x, -islandPts[2].z);
-    islandShape.closePath();
-    const islandGeo = new THREE.ExtrudeGeometry(islandShape, { depth: 0.18, bevelEnabled: false });
-    const islandMesh = new THREE.Mesh(islandGeo, new THREE.MeshLambertMaterial({ color: 0x94a3b8 }));
-    islandMesh.rotation.x = -Math.PI / 2;
-    islandMesh.position.y = 0.02;
-    roadGroup.add(islandMesh);
-
-    // Yellow keep-left bollard on splitter island nose
-    const islandBollard = new THREE.Mesh(
+    // Outward sidewalk bisector at right gore corner so bollard sits cleanly behind the curb
+    const gBx = 1 - nrm.x;
+    const gBz = -nrm.z;
+    const gBl = Math.hypot(gBx, gBz) || 1;
+    const goreBollard = new THREE.Mesh(
       new THREE.CylinderGeometry(0.14, 0.16, 0.9, 10),
       new THREE.MeshLambertMaterial({ color: 0xfbbf24 })
     );
-    islandBollard.position.set(1.9, 0.55, stopZ + 0.8);
-    roadGroup.add(islandBollard);
+    goreBollard.position.set(rightGore.x + (gBx / gBl) * 1.4, 0.45, rightGore.z + (gBz / gBl) * 1.4);
+    roadGroup.add(goreBollard);
 
-    addGiveWayMarkingsAndSign(stopZ, apprLeftX, whiteMat, { x: apprLeftX - 0.85, z: stopZ + 1.2 }, 0);
+    // Place Give Way sign strictly on left sidewalk south of leftCorner (never on slip-road asphalt)
+    addGiveWayMarkingsAndSign(stopZ, apprLeftX, whiteMat, {
+      x: apprLeftX - 1.0,
+      z: Math.max(stopZ + 2.5, leftCorner.z + 1.8)
+    }, 0);
 
     // Oncoming traffic flowing from right-rear along the main road
     spawnTrafficLane(origin, dir, sLeftCurb + LANE_W / 2, -38, 40, 2, 24 / 3.6);
     spawnTrafficLane(origin, dir, sLeftCurb + LANE_W * 1.5, -38, 40, 1, 28 / 3.6);
 
-    const islandCurb = [...islandPts, islandPts[0]];
-    return { sc, leftCurb, rightCurb, extraCurbs: [islandCurb, farSlipCurb] };
+    return { sc, leftCurb, rightCurb, extraCurbs: [farSlipCurb] };
   }
 
   function buildScenario(sc) {
@@ -1963,11 +1954,19 @@
       addCurbMesh(rightCurb, -1);
 
       const corner = sc.turnDir === -1 ? leftCorner : rightCorner;
+      // True outward sidewalk bisector guarantees corner bollard & lamp never sit on road asphalt
+      const outApprX = sc.turnDir === -1 ? -1 : 1;
+      const outExitX = sc.turnDir === -1 ? -nrm.x : nrm.x;
+      const outExitZ = sc.turnDir === -1 ? -nrm.z : nrm.z;
+      const bLen = Math.hypot(outApprX + outExitX, outExitZ) || 1;
+      const bisX = (outApprX + outExitX) / bLen;
+      const bisZ = outExitZ / bLen;
+
       const bollard = new THREE.Mesh(
         new THREE.CylinderGeometry(0.16, 0.18, 0.9, 10),
         new THREE.MeshLambertMaterial({ color: 0xfbbf24 })
       );
-      bollard.position.set(corner.x + (sc.turnDir === -1 ? -0.45 : 0.45), 0.45, corner.z + 0.45);
+      bollard.position.set(corner.x + bisX * 0.9, 0.45, corner.z + bisZ * 0.9);
       roadGroup.add(bollard);
 
       const lampMat = new THREE.MeshLambertMaterial({ color: 0x475569 });
@@ -1975,7 +1974,7 @@
         { x: apprLeftX - 1.2, z: 14 }, { x: apprRightX + 1.2, z: 14 },
         { x: apprLeftX - 1.2, z: 28 }, { x: apprRightX + 1.2, z: 28 },
         { x: apprLeftX - 1.2, z: 42 }, { x: apprRightX + 1.2, z: 42 },
-        { x: corner.x + (sc.turnDir === -1 ? -1.4 : 1.4), z: corner.z - 1.2 }
+        { x: corner.x + bisX * 2.0, z: corner.z + bisZ * 2.0 }
       ].forEach((lp) => {
         const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 5.2, 6), lampMat);
         pole.position.set(lp.x, 2.6, lp.z);
