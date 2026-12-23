@@ -5,14 +5,17 @@
   const MOZA_VID = 0x346e;
   const PID_PAGE = 0x000f;
   const GD_PAGE = 0x0001;
+  const ORD_PAGE = 0x000a;
 
   // Full 32-bit WebHID usage helper: (usagePage << 16) | usageId
   const u = (page, id) => (((page & 0xffff) << 16) | (id & 0xffff)) >>> 0;
 
   const USAGE = {
-    // Generic Desktop
+    // Generic Desktop & Ordinals
     GD_X: u(GD_PAGE, 0x0030),
     GD_Y: u(GD_PAGE, 0x0031),
+    ORDINAL_1: u(ORD_PAGE, 0x0001),
+    ORDINAL_2: u(ORD_PAGE, 0x0002),
 
     // PID Report / Collection Usages
     SET_EFFECT_REPORT: u(PID_PAGE, 0x0021),
@@ -40,7 +43,10 @@
     DIRECTION_ENABLE: u(PID_PAGE, 0x0056),
     DIRECTION: u(PID_PAGE, 0x0057),
 
+    OFFSET: u(PID_PAGE, 0x006f),
     MAGNITUDE: u(PID_PAGE, 0x0070),
+    PHASE: u(PID_PAGE, 0x0071),
+    PERIOD: u(PID_PAGE, 0x0072),
     SET_CONSTANT_FORCE_REPORT: u(PID_PAGE, 0x0073),
 
     EFFECT_OPERATION_REPORT: u(PID_PAGE, 0x0077),
@@ -175,19 +181,25 @@
     return [];
   }
 
-  // Fix MOZA 1-bit (or zero-range) logical range bug: 0..0 -> full unsigned bit-width
+  // Fix MOZA 1-bit (0..0) and Windows Chromium inverted array ranges (e.g. 11..0, 3..0)
   function resolveLogicalRange(item) {
     const size = Math.max(1, item.reportSize || 1);
+    const fullUnsignedMax = size >= 31 ? 0x7fffffff : ((1 << size) - 1);
     let min = typeof item.logicalMinimum === 'number' ? item.logicalMinimum : 0;
     let max = typeof item.logicalMaximum === 'number' ? item.logicalMaximum : 0;
     let fixedZeroRange = false;
 
-    if (min === 0 && max === 0) {
+    if (item.isArray && max < min) {
+      // Windows Chromium reports PID selector arrays with inverted logicalMinimum=N, logicalMaximum=0
       fixedZeroRange = true;
-      max = size >= 31 ? 0x7fffffff : ((1 << size) - 1);
+      min = 1;
+      max = fullUnsignedMax;
+    } else if (min === 0 && max === 0) {
+      fixedZeroRange = true;
+      max = fullUnsignedMax;
     } else if (max < min) {
       // Handle malformed unsigned max reported as negative
-      max = size >= 31 ? 0x7fffffff : ((1 << size) - 1);
+      max = fullUnsignedMax;
     }
     return { min, max, isSigned: min < 0, fixedZeroRange };
   }
@@ -208,8 +220,11 @@
   // Map a selector usage to its integer ordinal value for an Array item
   function resolveSelectorValue(field, targetUsage, useCanonicalOrder) {
     const usages = field.usages || [];
-    const baseMin = field.logicalMin >= 0 ? field.logicalMin : 1;
     const family = field.selectorFamily;
+    // Standard USB HID PID 1.01 selector arrays are 1-based (1 = first usage, 0 = none)
+    const baseMin = (family && SPEC_SELECTOR_ORDER[family])
+      ? (field.logicalMin === 0 ? 0 : 1)
+      : (field.logicalMin >= 0 ? field.logicalMin : 1);
 
     if (useCanonicalOrder && family && SPEC_SELECTOR_ORDER[family]) {
       const canonical = SPEC_SELECTOR_ORDER[family];
@@ -370,7 +385,10 @@
 
       setConstantForce: outputReports.find((r) =>
         r.collectionUsage === USAGE.SET_CONSTANT_FORCE_REPORT ||
-        r.allUsages.has(USAGE.MAGNITUDE)
+        (r.allUsages.has(USAGE.MAGNITUDE) &&
+          !r.allUsages.has(USAGE.OFFSET) &&
+          !r.allUsages.has(USAGE.PHASE) &&
+          !r.allUsages.has(USAGE.PERIOD))
       ) || null,
 
       effectOperation: outputReports.find((r) =>
@@ -423,19 +441,19 @@
     return layout;
   }
 
-  // Bit-level little-endian field writer
-  function writeFieldBits(buf, field, value) {
+  // Bit-level little-endian raw writer (no logicalMin/Max clamping — used for Trigger Button = 0)
+  function writeFieldBitsRaw(buf, field, value) {
     if (!field || field.bitSize <= 0) return;
-    let clamped = Math.round(clamp(value, field.logicalMin, field.logicalMax));
+    const rounded = Math.round(value);
     let raw;
-    if (clamped < 0) {
+    if (rounded < 0) {
       if (field.bitSize >= 32) {
-        raw = clamped >>> 0;
+        raw = rounded >>> 0;
       } else {
-        raw = (clamped + (1 << field.bitSize)) >>> 0;
+        raw = (rounded + (1 << field.bitSize)) >>> 0;
       }
     } else {
-      raw = clamped >>> 0;
+      raw = rounded >>> 0;
     }
 
     for (let b = 0; b < field.bitSize; b++) {
@@ -446,6 +464,13 @@
       if ((raw >>> b) & 1) buf[byteIdx] |= mask;
       else buf[byteIdx] &= ~mask;
     }
+  }
+
+  // Bit-level little-endian field writer (clamped to field logical range)
+  function writeFieldBits(buf, field, value) {
+    if (!field || field.bitSize <= 0) return;
+    const clamped = Math.round(clamp(value, field.logicalMin, field.logicalMax));
+    writeFieldBitsRaw(buf, field, clamped);
   }
 
   // Bit-level little-endian field reader
@@ -491,7 +516,7 @@
     if (!report) return null;
     const buf = new Uint8Array(Math.max(1, report.byteLength));
 
-    // Case A: Device Control exposed as individual 1-bit flags (common on MOZA R9)
+    // Case A: Device Control exposed as individual 1-bit flags (common on MOZA R9/R5)
     const bitFlag = findField(report, commandUsage);
     if (bitFlag && !bitFlag.isArray) {
       writeFieldBits(buf, bitFlag, 1);
@@ -558,11 +583,12 @@
     const fGain = findField(report, USAGE.GAIN);
     if (fGain) writeFieldBits(buf, fGain, fGain.logicalMax);
 
+    // USB HID PID 1.01: Trigger Button 0 means "no trigger button" (do NOT clamp up to logicalMin=1!)
     const fTrigBtn = findField(report, USAGE.TRIGGER_BUTTON);
-    if (fTrigBtn) writeFieldBits(buf, fTrigBtn, 0);
+    if (fTrigBtn) writeFieldBitsRaw(buf, fTrigBtn, 0);
 
     // Mirror Linux hid-pidff default: Direction Enable = 1 (polar), axis flags = 0,
-    // Direction = 90 deg (0x4000 / 0xFFFF = 25% of range -> East / +X).
+    // Direction = 90 deg (25% of [logicalMin..logicalMax] -> East / +X).
     const fDirEn = findField(report, USAGE.DIRECTION_ENABLE);
     if (fDirEn) {
       writeFieldBits(buf, fDirEn, 1);
@@ -572,10 +598,23 @@
       if (fX) writeFieldBits(buf, fX, 1);
     }
 
-    const dirFields = findFields(report, USAGE.DIRECTION);
+    // Direction fields may be tagged directly as USAGE.DIRECTION (0x000f0057) OR as
+    // Ordinal Instance 1/2 (0x000a0001 / 0x000a0002) right after Direction Enable (e.g. MOZA 0..36000)
+    let dirFields = findFields(report, USAGE.DIRECTION);
+    if (dirFields.length === 0) {
+      const minBit = fDirEn ? fDirEn.bitOffset : 0;
+      const ord1 = report.fields.find((f) => f.bitOffset > minBit && f.usage === USAGE.ORDINAL_1);
+      const ord2 = ord1
+        ? report.fields.find((f) => f.bitOffset > ord1.bitOffset && f.usage === USAGE.ORDINAL_2)
+        : null;
+      if (ord1) {
+        dirFields = ord2 ? [ord1, ord2] : [ord1];
+      }
+    }
+
     if (dirFields.length > 0) {
       const d0 = dirFields[0];
-      const dir90 = Math.round(d0.logicalMin + (d0.logicalMax - d0.logicalMin) * (0x4000 / 0xffff));
+      const dir90 = Math.round(d0.logicalMin + (d0.logicalMax - d0.logicalMin) * 0.25);
       writeFieldBits(buf, d0, dir90);
       for (let i = 1; i < dirFields.length; i++) {
         writeFieldBits(buf, dirFields[i], dirFields[i].logicalMin);
@@ -946,8 +985,17 @@
           const view = await this._readFeature(L.blockLoad.reportId, 'Block Load');
           const fIdx = findField(L.blockLoad, USAGE.EFFECT_BLOCK_INDEX);
           if (view && fIdx) {
-            const idx = readFieldBits(view, fIdx);
-            if (idx > 0) this.effectBlockIndex = idx;
+            // WebHID receiveFeatureReport includes the 1-byte reportId prefix when report IDs are used
+            const hasPrefix = L.blockLoad.reportId > 0 &&
+              view.byteLength >= L.blockLoad.byteLength + 1 &&
+              view.getUint8(0) === L.blockLoad.reportId;
+            const payloadView = hasPrefix
+              ? new DataView(view.buffer, view.byteOffset + 1, view.byteLength - 1)
+              : view;
+            const idx = readFieldBits(payloadView, fIdx);
+            if (idx >= fIdx.logicalMin && idx <= fIdx.logicalMax) {
+              this.effectBlockIndex = idx;
+            }
           }
         } catch (err) {
           this._diag.setupTraffic.push(`WARN Block Load read fallback idx=1: ${err && err.message ? err.message : err}`);
