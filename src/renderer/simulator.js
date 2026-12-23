@@ -301,6 +301,27 @@
   const btnBindActions = document.querySelectorAll('.btn-bind-action');
   const rawDeviceInspector = document.getElementById('rawDeviceInspector');
 
+  // MOZA WebHID FFB Elements
+  const ffbStatusPill = document.getElementById('ffbStatusPill');
+  const ffbStatusDetail = document.getElementById('ffbStatusDetail');
+  const ffbConnectBtn = document.getElementById('ffbConnectBtn');
+  const ffbTestBtn = document.getElementById('ffbTestBtn');
+  const ffbStopBtn = document.getElementById('ffbStopBtn');
+  const ffbEnabledCheck = document.getElementById('ffbEnabledCheck');
+  const ffbInvertCheck = document.getElementById('ffbInvertCheck');
+  const ffbTorqueBar = document.getElementById('ffbTorqueBar');
+  const ffbTorqueVal = document.getElementById('ffbTorqueVal');
+  const ffbStrengthSlider = document.getElementById('ffbStrengthSlider');
+  const ffbStrengthVal = document.getElementById('ffbStrengthVal');
+  const ffbStaticSlider = document.getElementById('ffbStaticSlider');
+  const ffbStaticVal = document.getElementById('ffbStaticVal');
+  const ffbDampingSlider = document.getElementById('ffbDampingSlider');
+  const ffbDampingVal = document.getElementById('ffbDampingVal');
+  const ffbCurbJoltSlider = document.getElementById('ffbCurbJoltSlider');
+  const ffbCurbJoltVal = document.getElementById('ffbCurbJoltVal');
+  const ffbCopyDiagBtn = document.getElementById('ffbCopyDiagBtn');
+  const ffbDiagOutput = document.getElementById('ffbDiagOutput');
+
   // Shared Three.js & App Variables
   let renderer = null;
   let scene = null;
@@ -381,6 +402,13 @@
     onAction: handleHardwareAction,
     onProfileChanged: () => syncModalFromProfile()
   });
+
+  // MOZA WebHID Force Feedback Manager
+  const ffb = window.MozaFfbManager
+    ? new window.MozaFfbManager({
+        onStatusChange: () => updateFfbStatusUI()
+      })
+    : null;
 
   // =========================================================================
   // 3. SUBTLE AUDIO CUE FOR CURB HIT
@@ -693,6 +721,78 @@
       const b = p.buttons[action];
       el.textContent = b ? `Btn ${b.button} · ${shortName(b.deviceId)}` : 'Unbound';
     });
+
+    syncFfbFromProfile();
+  }
+
+  function syncFfbFromProfile() {
+    if (!moza.profile.ffb) {
+      moza.profile.ffb = Object.assign(
+        { enabled: false, strength: 0.35, staticReturn: 0.08, damping: 0.15, curbJolt: 0.35, invert: false },
+        window.MOZA_FFB_DEFAULT_CONFIG || {}
+      );
+    }
+    const f = moza.profile.ffb;
+    if (ffb) ffb.setConfig(f);
+
+    if (ffbEnabledCheck) ffbEnabledCheck.checked = !!f.enabled;
+    if (ffbInvertCheck) ffbInvertCheck.checked = !!f.invert;
+
+    const strPct = Math.round((f.strength || 0) * 100);
+    if (ffbStrengthSlider) ffbStrengthSlider.value = String(strPct);
+    if (ffbStrengthVal) ffbStrengthVal.textContent = `${strPct}%`;
+
+    const statPct = Math.round((f.staticReturn || 0) * 100);
+    if (ffbStaticSlider) ffbStaticSlider.value = String(statPct);
+    if (ffbStaticVal) ffbStaticVal.textContent = `${statPct}%`;
+
+    const dampPct = Math.round((f.damping || 0) * 100);
+    if (ffbDampingSlider) ffbDampingSlider.value = String(dampPct);
+    if (ffbDampingVal) ffbDampingVal.textContent = `${dampPct}%`;
+
+    const joltPct = Math.round((f.curbJolt || 0) * 100);
+    if (ffbCurbJoltSlider) ffbCurbJoltSlider.value = String(joltPct);
+    if (ffbCurbJoltVal) ffbCurbJoltVal.textContent = `${joltPct}%`;
+
+    updateFfbStatusUI();
+  }
+
+  function updateFfbStatusUI() {
+    if (!ffb) {
+      if (ffbStatusPill) ffbStatusPill.textContent = 'Unavailable';
+      if (ffbConnectBtn) ffbConnectBtn.disabled = true;
+      return;
+    }
+
+    const ready = !!ffb.ready;
+    const enabled = !!(moza.profile.ffb && moza.profile.ffb.enabled);
+    if (ffbStatusPill) {
+      if (ffb.testing) {
+        ffbStatusPill.textContent = 'Testing…';
+        ffbStatusPill.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-600/80 text-white border border-amber-400';
+      } else if (ready && enabled) {
+        ffbStatusPill.textContent = 'Active (FFB ON)';
+        ffbStatusPill.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-700/85 text-emerald-100 border border-emerald-400/70';
+      } else if (ready) {
+        ffbStatusPill.textContent = 'Connected (Standby)';
+        ffbStatusPill.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-700/85 text-sky-100 border border-sky-400/70';
+      } else if (ffb.statusMessage && ffb.statusMessage.startsWith('FFB Error')) {
+        ffbStatusPill.textContent = 'Error';
+        ffbStatusPill.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-800/90 text-rose-100 border border-rose-400/70';
+      } else {
+        ffbStatusPill.textContent = 'Disconnected';
+        ffbStatusPill.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-700 text-slate-300 border border-slate-600';
+      }
+    }
+    if (ffbStatusDetail) {
+      ffbStatusDetail.textContent = ffb.statusMessage || 'Speed-sensitive return-to-center torque sent directly to your MOZA wheelbase.';
+    }
+    if (ffbConnectBtn) {
+      ffbConnectBtn.textContent = ready ? 'Reconnect MOZA FFB' : 'Connect MOZA FFB';
+    }
+    if (ffbTestBtn) ffbTestBtn.disabled = !ready || ffb.testing;
+    if (ffbStopBtn) ffbStopBtn.disabled = !ready;
+    if (ffbDiagOutput) ffbDiagOutput.textContent = ffb.getDiagnostics();
   }
 
   function clearListeningButtons() {
@@ -704,6 +804,7 @@
 
   function openWheelModal() {
     wheelModalOpen = true;
+    if (ffb && !ffb.testing) ffb.setZero();
     syncModalFromProfile();
     if (wheelModal) wheelModal.classList.remove('hidden');
   }
@@ -728,9 +829,18 @@
     if (modalGasPreview) modalGasPreview.style.width = `${Math.round(hw.throttle * 100)}%`;
     if (modalBrakePreview) modalBrakePreview.style.width = `${Math.round(hw.brake * 100)}%`;
 
+    if (ffb && ffbTorqueBar && ffbTorqueVal) {
+      const f = ffb.lastOutputForce || 0;
+      const pct = Math.min(50, Math.abs(f) * 50);
+      ffbTorqueBar.style.left = f >= 0 ? '50%' : `${50 - pct}%`;
+      ffbTorqueBar.style.width = `${pct}%`;
+      ffbTorqueVal.textContent = `${f > 0.005 ? '+' : ''}${Math.round(f * 100)}%`;
+    }
+
     // Throttle raw inspector DOM refresh to ~12 Hz for smooth rendering
     if (rawDeviceInspector && now - lastInspectorUpdate > 85) {
       lastInspectorUpdate = now;
+      if (ffb && ffbDiagOutput) ffbDiagOutput.textContent = ffb.getDiagnostics();
       const gps = moza.gamepads;
       if (!gps || gps.length === 0) {
         rawDeviceInspector.innerHTML = '<div class="text-slate-500 italic">No USB devices detected yet. Move wheel or press a pedal to wake Windows Gamepad API.</div>';
@@ -2070,6 +2180,7 @@
     lastTrailPos = { x: busState.rx, z: busState.rz };
 
     resetTelemetry();
+    if (ffb && !ffb.testing) ffb.setZero();
     syncBusVisuals();
     updateCamera();
     updateSteerBtns();
@@ -2079,6 +2190,7 @@
   // 9. PHYSICS UPDATE (UPGRADED WITH ANALOG MOZA WHEEL & PEDALS)
   // =========================================================================
   function updateHardwareStatusUI(hw) {
+    const ffbActive = !!(ffb && ffb.ready && moza.profile.ffb && moza.profile.ffb.enabled);
     if (wheelStatusDot && wheelStatusLabel) {
       if (!moza.profile.enabled) {
         wheelStatusDot.className = 'w-2 h-2 rounded-full bg-slate-500';
@@ -2087,7 +2199,12 @@
         wheelStatusDot.className = hw.mozaDetected
           ? 'w-2 h-2 rounded-full bg-emerald-400'
           : 'w-2 h-2 rounded-full bg-sky-400';
-        wheelStatusLabel.textContent = hw.mozaDetected ? 'MOZA Ready' : 'Wheel Ready';
+        wheelStatusLabel.textContent = hw.mozaDetected
+          ? (ffbActive ? 'MOZA + FFB' : 'MOZA Ready')
+          : (ffbActive ? 'Wheel + FFB' : 'Wheel Ready');
+      } else if (ffbActive) {
+        wheelStatusDot.className = 'w-2 h-2 rounded-full bg-sky-400';
+        wheelStatusLabel.textContent = 'FFB Active';
       } else {
         wheelStatusDot.className = 'w-2 h-2 rounded-full bg-slate-500';
         wheelStatusLabel.textContent = 'Wheel Setup';
@@ -2260,6 +2377,23 @@
           telemetry.curbHitAlerted = true;
           playCurbThump();
           moza.pulseCurbHaptic();
+          if (ffb) ffb.triggerCurbJolt(telemetry.clearLeft <= 0.03 ? -1 : 1);
+        }
+      }
+
+      // 5.5 Stream Dynamic Return Force (WebHID FFB) to MOZA Wheelbase
+      if (ffb && ffb.ready) {
+        if (typeof document !== 'undefined' && typeof document.hasFocus === 'function' && !document.hasFocus()) {
+          ffb.setZero();
+        } else {
+          const steerForFfb = (hw.hardwareSteeringActive && hw.connectedCount > 0 && moza.profile.enabled)
+            ? hw.steerNorm
+            : (busState.steerDeg / BUS.maxWheelAngleDeg);
+          ffb.update(dt, {
+            steerNorm: steerForFfb,
+            speedMps: busState.speed,
+            vehicleId: currentVehicleId
+          });
         }
       }
 
@@ -2695,6 +2829,103 @@
         moza.saveProfile();
       });
     }
+
+    // MOZA WebHID Force Feedback Events
+    if (ffbConnectBtn && ffb) {
+      ffbConnectBtn.addEventListener('click', async () => {
+        ffbConnectBtn.disabled = true;
+        try {
+          const res = await ffb.connect();
+          if (res && res.ok) {
+            if (!moza.profile.ffb) moza.profile.ffb = {};
+            moza.profile.ffb.enabled = true;
+            syncFfbFromProfile();
+            moza.saveProfile();
+          } else {
+            updateFfbStatusUI();
+          }
+        } finally {
+          ffbConnectBtn.disabled = false;
+        }
+      });
+    }
+    if (ffbTestBtn && ffb) {
+      ffbTestBtn.addEventListener('click', async () => {
+        await ffb.testPulse();
+        updateFfbStatusUI();
+      });
+    }
+    if (ffbStopBtn && ffb) {
+      ffbStopBtn.addEventListener('click', async () => {
+        if (moza.profile.ffb) moza.profile.ffb.enabled = false;
+        ffb.emergencyStop();
+        await ffb.disconnect();
+        syncFfbFromProfile();
+        moza.saveProfile();
+      });
+    }
+    if (ffbEnabledCheck) {
+      ffbEnabledCheck.addEventListener('change', () => {
+        if (!moza.profile.ffb) moza.profile.ffb = {};
+        moza.profile.ffb.enabled = ffbEnabledCheck.checked;
+        if (ffb) ffb.setConfig(moza.profile.ffb);
+        updateFfbStatusUI();
+        moza.saveProfile();
+      });
+    }
+    if (ffbInvertCheck) {
+      ffbInvertCheck.addEventListener('change', () => {
+        if (!moza.profile.ffb) moza.profile.ffb = {};
+        moza.profile.ffb.invert = ffbInvertCheck.checked;
+        if (ffb) ffb.setConfig(moza.profile.ffb);
+        moza.saveProfile();
+      });
+    }
+    const bindFfbSlider = (sliderEl, valEl, key) => {
+      if (!sliderEl) return;
+      sliderEl.addEventListener('input', () => {
+        const pct = parseInt(sliderEl.value, 10) || 0;
+        if (!moza.profile.ffb) moza.profile.ffb = {};
+        moza.profile.ffb[key] = pct / 100;
+        if (valEl) valEl.textContent = `${pct}%`;
+        if (ffb) ffb.setConfig(moza.profile.ffb);
+        moza.saveProfile();
+      });
+    };
+    bindFfbSlider(ffbStrengthSlider, ffbStrengthVal, 'strength');
+    bindFfbSlider(ffbStaticSlider, ffbStaticVal, 'staticReturn');
+    bindFfbSlider(ffbDampingSlider, ffbDampingVal, 'damping');
+    bindFfbSlider(ffbCurbJoltSlider, ffbCurbJoltVal, 'curbJolt');
+
+    if (ffbCopyDiagBtn && ffb) {
+      ffbCopyDiagBtn.addEventListener('click', async (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const text = ffb.getDiagnostics();
+        if (ffbDiagOutput) ffbDiagOutput.textContent = text;
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(text);
+            const prev = ffbCopyDiagBtn.textContent;
+            ffbCopyDiagBtn.textContent = 'Copied!';
+            setTimeout(() => { ffbCopyDiagBtn.textContent = prev; }, 1400);
+          }
+        } catch (_err) {
+          // Ignore clipboard permissions error
+        }
+      });
+    }
+
+    // FFB Safety Hooks: zero torque on focus loss, emergency stop on exit/reload
+    window.addEventListener('blur', () => {
+      if (ffb && !ffb.testing) ffb.setZero();
+    });
+    window.addEventListener('beforeunload', () => {
+      if (ffb) ffb.emergencyStop();
+    });
+    window.addEventListener('pagehide', () => {
+      if (ffb) ffb.emergencyStop();
+    });
 
     // Gamepad hot-plug notifications
     window.addEventListener('gamepadconnected', (e) => {

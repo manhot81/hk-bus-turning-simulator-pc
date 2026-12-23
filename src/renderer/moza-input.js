@@ -57,6 +57,14 @@
     mirrorAim: {
       outIn: 0,
       upDown: 0
+    },
+    ffb: {
+      enabled: false,
+      strength: 0.35,
+      staticReturn: 0.08,
+      damping: 0.15,
+      curbJolt: 0.35,
+      invert: false
     }
   };
 
@@ -81,11 +89,14 @@
     }
 
     Object.keys(base).forEach((k) => {
-      if (k === 'axes' || k === 'buttons' || k === 'mirrorAim') return;
+      if (k === 'axes' || k === 'buttons' || k === 'mirrorAim' || k === 'ffb') return;
       if (loaded[k] !== undefined) base[k] = loaded[k];
     });
     if (loaded.mirrorAim && typeof loaded.mirrorAim === 'object') {
       base.mirrorAim = Object.assign({}, base.mirrorAim, loaded.mirrorAim);
+    }
+    if (loaded.ffb && typeof loaded.ffb === 'object') {
+      base.ffb = Object.assign({}, base.ffb, loaded.ffb);
     }
     if (loaded.axes && typeof loaded.axes === 'object') {
       ['steer', 'throttle', 'brake'].forEach((a) => {

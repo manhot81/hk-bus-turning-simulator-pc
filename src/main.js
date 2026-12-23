@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, ipcMain } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, session } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -6,10 +6,72 @@ const fs = require('fs');
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
 app.commandLine.appendSwitch('enable-gamepad-extensions');
 
+const MOZA_VID = 0x346e;
+const MOZA_WHEELBASE_PIDS = new Set([0x0000, 0x0002, 0x0004, 0x0005, 0x0006, 0x0012]);
+const MOZA_PERIPHERAL_PIDS = new Set([0x0001, 0x0003, 0x0022]);
+
 let mainWindow = null;
 
 function getProfilePath() {
   return path.join(app.getPath('userData'), 'moza-wheel-profile.json');
+}
+
+function scoreHidDevice(dev) {
+  const name = String((dev && dev.name) || '').toLowerCase();
+  const vid = dev && typeof dev.vendorId === 'number' ? dev.vendorId : 0;
+  const pid = dev && typeof dev.productId === 'number' ? dev.productId : 0;
+
+  // Strongly penalize pedals, shifters, handbrakes, hubs, and displays
+  const isAccessory =
+    name.includes('pedal') ||
+    name.includes('sr-p') ||
+    name.includes('srp') ||
+    name.includes('crp') ||
+    name.includes('shifter') ||
+    name.includes('handbrake') ||
+    name.includes('hgp') ||
+    name.includes('hbp') ||
+    name.includes('stalk') ||
+    name.includes('dash') ||
+    name.includes('hub');
+
+  let score = 0;
+  if (vid === MOZA_VID) score += 100;
+  if (vid === MOZA_VID && MOZA_WHEELBASE_PIDS.has(pid)) score += 60;
+  if (vid === MOZA_VID && MOZA_PERIPHERAL_PIDS.has(pid)) score -= 80;
+  if (name.includes('base') || name.includes('wheel') || /\br(3|5|9|12|16|21)\b/.test(name)) score += 40;
+  if (isAccessory) score -= 120;
+  return score;
+}
+
+function setupWebHidPermissions(ses) {
+  if (!ses) return;
+
+  ses.setPermissionCheckHandler((_webContents, permission) => {
+    if (permission === 'hid') return true;
+    return true;
+  });
+
+  ses.setDevicePermissionHandler((details) => {
+    if (details && details.deviceType === 'hid') return true;
+    return false;
+  });
+
+  ses.on('select-hid-device', (event, details, callback) => {
+    event.preventDefault();
+    const list = (details && Array.isArray(details.deviceList)) ? details.deviceList : [];
+    if (list.length === 0) {
+      callback('');
+      return;
+    }
+
+    const ranked = list
+      .map((d, idx) => ({ dev: d, score: scoreHidDevice(d), idx }))
+      .sort((a, b) => (b.score - a.score) || (a.idx - b.idx));
+
+    const chosen = ranked[0].dev;
+    callback(chosen && chosen.deviceId ? chosen.deviceId : '');
+  });
 }
 
 function createWindow() {
@@ -109,6 +171,7 @@ ipcMain.handle('app:toggleFullscreen', async () => {
 });
 
 app.whenReady().then(() => {
+  setupWebHidPermissions(session.defaultSession);
   createWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
