@@ -188,8 +188,8 @@
     { name: 'Large S-Curve (Left → Right)', turnDir: -1, turnDeg: -105, curbRadius: 11.0, exitLanes: 2, targetLaneIdx: 0, isLargeSCurve: true, curveRadius: 14.5, curveSweepDeg: 105, transitionLen: 10.0, tip: 'Large S-Curve (Left → Right 大S彎): hold a steady ~10–14 km/h through the sweeping left bend watching L MIRROR, let the MOZA return force unwind smoothly through the 10m straight, then feed right lock watching R MIRROR.' },
     { name: 'Large S-Curve (Right → Left)', turnDir: 1, turnDeg: 105, curbRadius: 11.0, exitLanes: 2, targetLaneIdx: 0, isLargeSCurve: true, curveRadius: 14.5, curveSweepDeg: 105, transitionLen: 10.0, tip: 'Large S-Curve (Right → Left 大S彎): enter the sweeping right bend watching R MIRROR and oncoming lane clearance, unwind smoothly across the 10m straight, then commit into the sweeping left bend watching L MIRROR.' },
     { name: 'HKSM Sha Tin Driving Centre (沙田駕院)', turnDir: -1, turnDeg: -90, curbRadius: 8.0, exitLanes: 2, targetLaneIdx: 0, isHksmShatin: true, tip: 'HKSM Sha Tin Safety Driving Centre (沙田安全駕駛中心 · 138 Sha Tin Wai Rd): Free-drive the 440m outer circuit, North S-Curve, Central Roundabout, Give Way junctions, S/L Parking Bays, Narrow 3-Point Turn, and 7m/12m Bus Bays — or click any Zone button to jump directly there.' },
-    { name: 'HKSM Bus Exam — 麗豪線 (Regal Riverside)', turnDir: -1, turnDeg: -90, curbRadius: 10.0, exitLanes: 2, targetLaneIdx: 0, isBusExamRoute: true, examRouteId: 'laiho', tip: 'HKSM Sha Tin Bus Exam — 麗豪線 (Regal Riverside): Exit HKSM Gate → Sha Tin Wai Rd → Right Sha Kok St → Right Kong Pui St → Left Yuen Chau Kok Rd (Regal Riverside Hotel) → Left Tai Chung Kiu Rd (Shing Mun River) → Ngau Pei Sha St → Right Chap Wai Kon St (City One) → Siu Lek Yuen Rd → Return to HKSM!' },
-    { name: 'HKSM Bus Exam — 新田圍線 (Sun Tin Wai)', turnDir: -1, turnDeg: -90, curbRadius: 10.0, exitLanes: 2, targetLaneIdx: 0, isBusExamRoute: true, examRouteId: 'suntinwai', tip: 'HKSM Sha Tin Bus Exam — 新田圍線 (Sun Tin Wai): Exit HKSM Gate → Sha Tin Wai Rd → Left Sha Kok St / Jat Min → Right Tai Chung Kiu Rd → Che Kung Miu Rd (Chun Shek) → Sha Tin Tau Rd → Sun Tin Wai Bus Terminus 180° Estate Loop → Return via Tai Chung Kiu Rd (Shing Mun River) → City One → Siu Lek Yuen Rd → HKSM!' }
+    { name: 'HKSM Bus Exam — 麗豪線 (Regal Riverside)', turnDir: -1, turnDeg: -90, curbRadius: 10.0, exitLanes: 2, targetLaneIdx: 0, isBusExamRoute: true, examRouteId: 'laiho', tip: 'Official HKSM Apr 2025 麗豪線 (巴士): HKSM → 沙田圍路 → 右轉牛皮沙街 → 右轉源順圍(巴士廠) → 源康街 → 左轉小瀝源路(第一城) → 左轉大涌橋路(麗豪酒店、河畔花園) → 左轉沙田圍路(威爾斯親王醫院) → 左轉銀城街* → 右轉插桅杆街(第一城站) → 右轉小瀝源路(往廣源村) → 右轉沙田圍路返學院！' },
+    { name: 'HKSM Bus Exam — 新田圍線 (Sun Tin Wai)', turnDir: -1, turnDeg: -90, curbRadius: 10.0, exitLanes: 2, targetLaneIdx: 0, isBusExamRoute: true, examRouteId: 'suntinwai', tip: 'Official HKSM Apr 2025 新田圍線 (巴士): HKSM → 沙田圍路西行(沙角邨) → 左轉大涌橋路南行(乙明邨) → 左轉沙田頭路 → 新田圍迴旋處順時針掉頭 → 沙田頭路 → 右轉大涌橋路北行 → 右轉沙田圍路(威爾斯親王醫院) → 左轉銀城街* → 右轉插桅杆街(第一城) → 右轉小瀝源路(往廣源村) → 右轉沙田圍路返學院！' }
   ];
 
   // Quick-spawn points inside the HKSM Sha Tin Safety Driving Centre compound
@@ -3606,102 +3606,111 @@
   }
 
   // =========================================================================
-  // 7.6 HKSM SHA TIN BUS EXAM ROUTES: 麗豪線 (REGAL RIVERSIDE) & 新田圍線 (SUN TIN WAI)
+  // 7.6 HKSM SHA TIN BUS EXAM ROUTES (OFFICIAL APR 2025 MAPS: 麗豪線 & 新田圍線)
   // =========================================================================
   const BUS_EXAM_ROUTES = {
     laiho: {
       id: 'laiho',
       badge: '麗豪線',
-      tag: '麗豪線 · REGAL RIVERSIDE (BUS EXAM)',
+      tag: '麗豪線 · REGAL RIVERSIDE (BUS EXAM · APR 2025)',
       panelTitle: '麗豪線 Checkpoints',
-      bounds: { minX: -145, maxX: 140, minZ: -108, maxZ: 140 },
-      riverRect: { x: -136, z: -48, w: 28, d: 130, label: '城門河 SHING MUN RIVER' },
-      // Closed C1-filleted loop (889.6m, min non-adjacent clearance 38.0m -> zero self-overlap!)
-      // Start at HKSM Gate on South straight heading West along Sha Tin Wai Rd
-      startCornerIdx: 0,
+      bounds: { minX: -172, maxX: 158, minZ: -140, maxZ: 138 },
+      riverRect: { x: -154, z: 0, w: 26, d: 260, label: '城門河 SHING MUN RIVER' },
+      // Official HKSM Apr 2025 麗豪線 (1216.7m loop, single real traffic-light crossroads at Yuen Hong St x Siu Lek Yuen Rd E)
+      // Outbound: HKSM -> 沙田圍路 -> 右轉牛皮沙街 -> 右轉源順圍(巴士廠) -> 左轉再右轉源康街 -> 左轉小瀝源路(第一城)
+      //        -> 左轉大涌橋路(麗豪酒店、河畔花園) -> 左轉沙田圍路(威爾斯親王醫院)
+      //        -> 左轉銀城街* -> 右轉插桅杆街(第一城站、第一城) -> 右轉小瀝源路(往廣源村) -> 右轉沙田圍路返學院
+      junctionCutouts: [
+        { x: 52, z: -102, half: 6.2, label: '源康街 / 小瀝源路' }
+      ],
+      elevatedLegs: [11],
       corners: [
-        { x: 115, z: 115, r: 11, street: '沙田圍路 Sha Tin Wai Rd', nextTurn: '↱ 右轉 沙角街 · Right → Sha Kok St', tip: '出沙田駕院左轉沙田圍路，靠左線穩定車速 · Watch L mirror kerb', action: 'R' },
-        { x: -55, z: 115, r: 10, street: '沙角街 Sha Kok St', nextTurn: '↱ 右轉 崗背街 · Right → Kong Pui St', tip: '沙角街路面較窄，轉右前偷位留意左尾轆 · Narrow street, check parked cars', action: 'R' },
-        { x: -55, z: 55, r: 9.5, street: '崗背街 Kong Pui St', nextTurn: '↰ 左轉 圓洲角路 (麗豪酒店) · Left → Yuen Chau Kok Rd', tip: '崗背街近油站多死車，預早望鏡打燈 · Watch petrol station & parked vans', action: 'L' },
-        { x: -10, z: 55, r: 9.5, street: '圓洲角路 Yuen Chau Kok Rd', nextTurn: '↰ 左轉 大涌橋路 · Left → Tai Chung Kiu Rd', tip: '駛經麗豪酒店及河畔花園，靠左線準備左轉 · Pass Regal Riverside Hotel', action: 'L' },
-        { x: -10, z: -15, r: 10, street: '大涌橋路 (麗豪段) Tai Chung Kiu Rd', nextTurn: '↱ 右彎沿 城門河畔北行 · Follow Riverfront North', tip: '駛過麗豪酒店巴士站，保持左線留意車距 · Pass Regal Hotel Bus Lay-By', action: 'R' },
-        { x: -105, z: -15, r: 12, street: '大涌橋路 (城門河畔) Tai Chung Kiu Rd', nextTurn: '↱ 右轉 牛皮沙街 / 銀城街 · Right → Ngau Pei Sha St', tip: '沿城門河畔平穩行駛，準備右轉往愉翠苑方向 · Shing Mun River on left', action: 'R' },
-        { x: -105, z: -85, r: 12, street: '牛皮沙街 Ngau Pei Sha St', nextTurn: '↱ 右轉 插桅杆街 (第一城站) · Right → Chap Wai Kon St', tip: '共用回程路段：經愉翠苑往第一城站燈位 · Shared return leg past Yu Chui', action: 'R' },
-        { x: 30, z: -85, r: 11, street: '插桅杆街 Chap Wai Kon St', nextTurn: '↰ 左轉 小瀝源路 · Left → Siu Lek Yuen Rd', tip: '經港鐵第一城站，轉左往小瀝源路靠左線 · Pass MTR City One Station', action: 'L' },
-        { x: 30, z: -15, r: 11, street: '小瀝源路 Siu Lek Yuen Rd', nextTurn: '↱ 沿小瀝源路右轉 沙田圍路 · Right → Sha Tin Wai Rd', tip: '經沙田第一城，準備右轉回沙田圍路 · Pass City One Shatin', action: 'R' },
-        { x: 115, z: -15, r: 11, street: '小瀝源路 → 沙田圍路 (回程)', nextTurn: '🏁 右轉返回 沙田安全駕駛中心 · Return to HKSM Gate', tip: '最後右轉沙田圍路返回學院完成路試！ Final turn back to HKSM Gate', action: 'F' }
+        { x: 122, z: -102, r: 9.0, street: '沙田圍路 Sha Tin Wai Rd', nextTurn: '↱ 燈位右轉 牛皮沙街 · Right → Ngau Pei Sha St', tip: '出沙田駕院左轉沙田圍路靠左線，準備燈位右轉牛皮沙街 · Exit HKSM Gate south', action: 'R' },
+        { x: 122, z: -28,  r: 10.0, street: '牛皮沙街 Ngau Pei Sha St', nextTurn: '↱ 燈位右轉 源順圍 (巴士廠) · Right → Yuen Shun Circuit', tip: '沿牛皮沙街留意死車，準備右轉入源順圍近巴士廠 · Watch parked vehicles', action: 'R' },
+        { x: 76,  z: -28,  r: 9.0, street: '源順圍 Yuen Shun Circuit', nextTurn: '↰ 經巴士廠左彎 · Left bend past Motor Bus Depot', tip: '經九巴沙田車廠(巴士廠)，收慢準備過 S 形轉入源康街 · Pass Motor Bus Depot', action: 'L' },
+        { x: 76,  z: -62,  r: 8.5, street: '源順圍 (巴士廠彎) Yuen Shun Circuit', nextTurn: '↱ 右轉 源康街 · Right → Yuen Hong St', tip: '留意左尾轆內輪差，平穩右轉源康街往小瀝源路 · Watch L rear tyre clearance', action: 'R' },
+        { x: 52,  z: -62,  r: 8.5, street: '源康街 Yuen Hong St', nextTurn: '↰ 過十字路口燈位左轉 小瀝源路 · Cross & Left → Siu Lek Yuen Rd', tip: '直過小瀝源路東行黃格，靠左線左轉小瀝源路西行 · Cross box junction & turn Left', action: 'L' },
+        { x: 52,  z: -124, r: 10.0, street: '小瀝源路 (西行) Siu Lek Yuen Rd', nextTurn: '↰ 經第一城及多組燈位左轉 大涌橋路 · Left → Tai Chung Kiu Rd', tip: '直過插桅杆街及第一城燈位，靠左線準備左轉大涌橋路 · Pass City One on left', action: 'L' },
+        { x: -125, z: -124, r: 13.0, street: '大涌橋路 (南行) Tai Chung Kiu Rd', nextTurn: '↰ 經麗豪酒店、河畔花園左轉 沙田圍路 · Left → Sha Tin Wai Rd', tip: '沿城門河畔經麗豪酒店(圓洲角路)及河畔花園，靠左線 · Pass Regal Riverside & Garden Rivera', action: 'L' },
+        { x: -125, z: 120,  r: 13.0, street: '沙田圍路 (東行) Sha Tin Wai Rd', nextTurn: '▲ 沿沙田圍路過燈位往 威爾斯親王醫院 · Curve NE → PWH', tip: '平穩保持左線駛過燈位，前面轉上東北彎經威爾斯親王醫院 · Keep left lane steady', action: 'S' },
+        { x: 25,  z: 120,  r: 22.0, street: '沙田圍路 (威院段) Sha Tin Wai Rd', nextTurn: '↰ 過威爾斯親王醫院燈位左轉 銀城街* · Left → Ngan Shing St', tip: '經威爾斯親王醫院，靠左線於燈位左轉入銀城街* · Pass Prince of Wales Hospital', action: 'L' },
+        { x: 80,  z: 18,   r: 11.0, street: '銀城街* Ngan Shing St', nextTurn: '↱ 燈位右轉 插桅杆街 (第一城站) · Right → Chap Wai Kon St', tip: '留意急症室救護車及巴士站死車，燈位右轉插桅杆街 · Watch A&E ambulances', action: 'R' },
+        { x: -10, z: 18,   r: 11.0, street: '插桅杆街 Chap Wai Kon St', nextTurn: '↱ 經港鐵第一城站、第一城右轉 小瀝源路 · Right → Siu Lek Yuen Rd', tip: '經港鐵第一城站及第一城，大彎右轉小瀝源路往廣源村方向 · Pass MTR City One Station', action: 'R' },
+        { x: -10, z: -102, r: 10.0, street: '小瀝源路 (往廣源村方向) Siu Lek Yuen Rd', nextTurn: '🏁 往廣源村前燈位右轉 沙田圍路返學院 · Right → HKSM Gate', tip: '駛過源康街十字路口往廣源村方向，燈位右轉沙田圍路返沙田駕院！ Final turn to HKSM', action: 'F' }
       ],
       quickJumps: [
-        { label: '1. 出學院 HKSM Gate', legIdx: 0 },
-        { label: '2. 沙角街 Sha Kok', legIdx: 1 },
-        { label: '3. 崗背街 Kong Pui', legIdx: 2 },
-        { label: '4. 麗豪酒店 Regal', legIdx: 3 },
-        { label: '5. 城門河大涌橋 River', legIdx: 5 },
-        { label: '6. 第一城回程 Return', legIdx: 7 }
+        { label: '1. 出學院 沙田圍路', legIdx: 0 },
+        { label: '2. 源順圍 巴士廠', legIdx: 2 },
+        { label: '3. 小瀝源路 第一城', legIdx: 5 },
+        { label: '4. 大涌橋 麗豪酒店', legIdx: 6 },
+        { label: '5. 沙田圍 威院銀城', legIdx: 8 },
+        { label: '6. 插桅杆 第一城站', legIdx: 10 }
       ],
       landmarks: [
-        { x: 74, z: 129, w: 30, d: 11, h: 9.5, color: 0xf1f5f9, accent: 0x1e3a8a, title: '香港駕駛學院 沙田安全駕駛中心', sub: 'HKSM SHA TIN · 138 SHA TIN WAI RD', mapLabel: 'HKSM' },
-        { x: -72, z: 86, w: 14, d: 24, h: 18, color: 0xe2e8f0, accent: 0x0284c7, title: '沙角邨 SHA KOK ESTATE', sub: '沙角街 SHA KOK ST', mapLabel: '沙角邨' },
-        { x: -32, z: 38, w: 16, d: 9, h: 5.5, color: 0xfef3c7, accent: 0xdc2626, title: '油站 PETROL STATION', sub: '崗背街 KONG PUI ST', mapLabel: '油站' },
-        { x: 10, z: 18, w: 20, d: 28, h: 26, color: 0xf8fafc, accent: 0xd97706, title: '麗豪酒店 REGAL RIVERSIDE', sub: '圓洲角路 YUEN CHAU KOK RD', mapLabel: '麗豪酒店' },
-        { x: -56, z: -102, w: 26, d: 12, h: 20, color: 0xe2e8f0, accent: 0x059669, title: '愉翠苑 YU CHUI COURT', sub: '牛皮沙街 NGAU PEI SHA ST', mapLabel: '愉翠苑' },
-        { x: 46, z: -50, w: 14, d: 22, h: 6.5, color: 0xe0f2fe, accent: 0x1d4ed8, title: '港鐵第一城站 MTR CITY ONE', sub: '插桅杆街 CHAP WAI KON ST', mapLabel: '第一城站' },
-        { x: 132, z: 45, w: 14, d: 28, h: 22, color: 0xf1f5f9, accent: 0x0ea5e9, title: '沙田第一城 CITY ONE', sub: '小瀝源路 SIU LEK YUEN RD', mapLabel: '第一城' }
+        { x: 142, z: -76,  w: 18, d: 28, h: 9.5, color: 0xf1f5f9, accent: 0x1e3a8a, title: '香港駕駛學院 沙田安全駕駛中心', sub: 'HKSM SHA TIN · 138 SHA TIN WAI RD', mapLabel: 'HKSM' },
+        { x: 142, z: -122, w: 18, d: 14, h: 6.0, color: 0xe2e8f0, accent: 0x0f766e, title: '往廣源村 →', sub: 'TO KWONG YUEN ESTATE', mapLabel: '往廣源村→' },
+        { x: 32,  z: -64,  w: 18, d: 20, h: 8.0, color: 0xfef3c7, accent: 0xdc2626, title: '巴士廠 MOTOR BUS DEPOT', sub: '源順圍 YUEN SHUN CIRCUIT', mapLabel: '巴士廠' },
+        { x: -46, z: -84,  w: 28, d: 22, h: 24,  color: 0xf1f5f9, accent: 0x0ea5e9, title: '第一城 CITY ONE SHATIN', sub: '小瀝源路 / 插桅杆街', mapLabel: '第一城' },
+        { x: -46, z: -30,  w: 26, d: 18, h: 7.0, color: 0xe0f2fe, accent: 0x991b1b, title: '港鐵第一城站 CITY ONE STATION', sub: '插桅杆街 CHAP WAI KON ST', mapLabel: '第一城站' },
+        { x: -100, z: 42,  w: 22, d: 28, h: 26,  color: 0xf8fafc, accent: 0xd97706, title: '麗豪酒店 REGAL RIVERSIDE HOTEL', sub: '大涌橋路 / 圓洲角路', mapLabel: '麗豪酒店' },
+        { x: -96,  z: 92,  w: 22, d: 20, h: 22,  color: 0xe2e8f0, accent: 0x0284c7, title: '河畔花園 GARDEN RIVERA', sub: '大涌橋路 TAI CHUNG KIU RD', mapLabel: '河畔花園' },
+        { x: 20,   z: 56,  w: 26, d: 24, h: 20,  color: 0xf8fafc, accent: 0x1d4ed8, title: '威爾斯親王醫院 PRINCE OF WALES HOSPITAL', sub: '沙田圍路 / 銀城街', mapLabel: '威爾斯醫院' }
       ],
       busLayBys: [
-        { x: -60, z: -7.8, heading: Math.PI, name: '麗豪酒店巴士站' }
+        { x: -117.4, z: 42, heading: Math.PI / 2, name: '麗豪酒店巴士站' }
       ]
     },
     suntinwai: {
       id: 'suntinwai',
       badge: '新田圍線',
-      tag: '新田圍線 · SUN TIN WAI (BUS EXAM)',
+      tag: '新田圍線 · SUN TIN WAI (BUS EXAM · APR 2025)',
       panelTitle: '新田圍線 Checkpoints',
-      bounds: { minX: -232, maxX: 145, minZ: -110, maxZ: 170 },
-      riverRect: { x: -150, z: -50, w: 26, d: 104, label: '城門河 SHING MUN RIVER' },
-      // Closed C1-filleted loop (1053.2m, min non-adjacent clearance 33.9m -> zero self-overlap!)
-      startCornerIdx: 0,
+      bounds: { minX: -165, maxX: 155, minZ: -150, maxZ: 208 },
+      riverRect: { x: -144, z: 75, w: 26, d: 175, label: '城門河 SHING MUN RIVER' },
+      roundabout: { x: -25, z: 168, r: 9.5, label: '新田圍迴旋處' },
+      // Official HKSM Apr 2025 新田圍線 (1326.8m zero-overlap closed loop with divided dual carriageways & clockwise roundabout!)
+      // HKSM -> 沙田圍路(西行, 過威院及沙角邨) -> 左轉大涌橋路(南行, 經乙明邨) -> 左轉沙田頭路 -> 新田圍迴旋處順時針掉頭
+      // -> 沙田頭路(西行) -> 右轉大涌橋路(北行) -> 右轉沙田圍路(東行上威院) -> 左轉銀城街*
+      // -> 右轉插桅杆街(第一城) -> 右轉小瀝源路(往廣源村) -> 右轉沙田圍路返學院
       corners: [
-        { x: 120, z: 95, r: 11, street: '沙田圍路 Sha Tin Wai Rd', nextTurn: '↰ 左轉 沙角街 / 乙明邨 · Left → Sha Kok St', tip: '出沙田駕院左轉沙田圍路，預早靠左線準備左轉 · Keep left for Sha Kok St', action: 'L' },
-        { x: -20, z: 95, r: 10, street: '沙角街 / 乙明邨 Sha Kok St', nextTurn: '↱ 右轉 大涌橋路 (往大圍) · Right → Tai Chung Kiu Rd', tip: '經乙明邨街口留意巴士及行人，大彎右轉大涌橋路 · Watch left tail swing', action: 'R' },
-        { x: -20, z: 145, r: 11, street: '大涌橋路 Tai Chung Kiu Rd', nextTurn: '▲ 直駛入 車公廟路 (秦石邨) · Continue → Che Kung Miu Rd', tip: '沿大涌橋路左線平穩前進往車公廟站方向 · Smooth lane keeping', action: 'S' },
-        { x: -105, z: 145, r: 12, street: '車公廟路 Che Kung Miu Rd', nextTurn: '↱ 轉入 沙田頭路 (上斜) · Enter → Sha Tin Tau Rd', tip: '經車公廟站及秦石邨，準備轉入沙田頭路 · Watch mirrors entering slope', action: 'R' },
-        { x: -155, z: 145, r: 14, street: '沙田頭路 (盛田街迴旋處) Sha Tin Tau Rd', nextTurn: '⟳ 經盛田街迴旋處上 新田圍邨 · Roundabout → Sun Tin Wai', tip: '控制車速過盛田街迴旋處，留意左右鏡內輪差 · Steady ~12 km/h', action: 'R' },
-        { x: -195, z: 95, r: 15, street: '新田圍邨通道 (榮圍樓) Sun Tin Wai', nextTurn: '⟳ 順時針繞 新田圍巴士總站 · 180° Bus Terminus Loop', tip: '進入新田圍邨環迴路！善用外線偷位過大彎 · Use full lane width cleanly', action: 'R' },
-        { x: -205, z: 45, r: 16, street: '新田圍巴士總站 Sun Tin Wai B/T', nextTurn: '↱ 經富圍樓駛回 沙田頭路落斜 · Exit Loop → Sha Tin Tau Rd', tip: '駛過新田圍巴士總站 (81K/82K/87B) 留意停泊巴士 · Watch bus bays', action: 'R' },
-        { x: -160, z: 20, r: 15, street: '沙田頭路 (回程) Sha Tin Tau Rd', nextTurn: '↰ 左轉北行 大涌橋路 (城門河) · Left → Tai Chung Kiu N', tip: '落斜控制車速，準備接回大涌橋路北行 · Smooth braking downhill', action: 'L' },
-        { x: -120, z: 55, r: 14, street: '大涌橋路北行 (城門河畔) Tai Chung Kiu Rd', nextTurn: '↱ 沿城門河直去右轉 牛皮沙街 · Right → Ngau Pei Sha St', tip: '沿城門河畔經麗豪酒店對出北行，保持左線 · Pass Regal & River', action: 'R' },
-        { x: -120, z: -85, r: 12, street: '牛皮沙街 Ngau Pei Sha St', nextTurn: '↱ 右轉 插桅杆街 (第一城站) · Right → Chap Wai Kon St', tip: '共用回程路段：經愉翠苑往港鐵第一城站 · Shared return past Yu Chui', action: 'R' },
-        { x: 30, z: -85, r: 11, street: '插桅杆街 Chap Wai Kon St', nextTurn: '↰ 左轉 小瀝源路 · Left → Siu Lek Yuen Rd', tip: '經港鐵第一城站，左轉小瀝源路靠左線 · Pass MTR City One Station', action: 'L' },
-        { x: 30, z: -15, r: 11, street: '小瀝源路 Siu Lek Yuen Rd', nextTurn: '↱ 沿小瀝源路右轉 沙田圍路 · Right → Sha Tin Wai Rd', tip: '經沙田第一城，準備最後右轉返沙田駕院 · Pass City One Shatin', action: 'R' },
-        { x: 120, z: -15, r: 11, street: '小瀝源路 → 沙田圍路 (回程)', nextTurn: '🏁 右轉返回 沙田安全駕駛中心 · Return to HKSM Gate', tip: '最後右轉沙田圍路返回學院完成新田圍線！ Final turn to HKSM Gate', action: 'F' }
+        { x: 118, z: -118, r: 10.0, street: '沙田圍路 (南行) Sha Tin Wai Rd', nextTurn: '↱ 沿沙田圍路過燈位往西行 · Follow Sha Tin Wai Rd W', tip: '出沙田駕院左轉沙田圍路，沿左線經過多組交通燈 · Exit HKSM Gate south', action: 'R' },
+        { x: 118, z: 22,   r: 22.0, street: '沙田圍路 (西行 · 沙角邨) Sha Tin Wai Rd', nextTurn: '↰ 經沙角邨多組燈位左轉 大涌橋路 · Left → Tai Chung Kiu Rd', tip: '沿沙田圍路靠左線經沙角邨，準備燈位左轉大涌橋路 · Pass Sha Kok Estate', action: 'L' },
+        { x: -90, z: 22,   r: 12.0, street: '大涌橋路 (南行 · 乙明邨) Tai Chung Kiu Rd', nextTurn: '↰ 經乙明邨三組燈位左轉 沙田頭路 · Left → Sha Tin Tau Rd', tip: '經沙角邨及乙明邨，留意巴士站死車及左尾轆 · Pass Jat Min Chuen on left', action: 'L' },
+        { x: -90, z: 126,  r: 12.0, street: '沙田頭路 (東行) Sha Tin Tau Rd', nextTurn: '⟳ 準備進入 新田圍迴旋處 · Enter Roundabout (Give Way)', tip: '轉入沙田頭路收慢車速，準備讓右車駛入迴旋處 · Approach roundabout slowly', action: 'R' },
+        { x: -42, z: 146,  r: 11.0, street: '新田圍迴旋處 (入口) Roundabout', nextTurn: '⟳ 順時針沿迴旋處繞行掉頭 · Go Clockwise ~280°', tip: '留意右方車輛！順時針沿迴旋處行駛，看左右鏡內輪差 · Keep steady ~12 km/h', action: 'R' },
+        { x: -12, z: 148,  r: 14.0, street: '新田圍迴旋處 (東側) Roundabout', nextTurn: '⟳ 繼續順時針繞行迴旋處 · Continue Clockwise', tip: '巴士車身長，控制軚盤保持在行車線內勿壓黃線 · Watch inner rear wheel', action: 'R' },
+        { x: -6,  z: 182,  r: 15.0, street: '新田圍迴旋處 (南側) Roundabout', nextTurn: '↱ 準備駛出迴旋處返 沙田頭路 · Prepare Exit → Sha Tin Tau Rd', tip: '打左燈望左鏡，準備駛離迴旋處返回沙田頭路 · Signal left to exit roundabout', action: 'R' },
+        { x: -38, z: 192,  r: 15.0, street: '沙田頭路 (西行回程) Sha Tin Tau Rd', nextTurn: '↱ 燈位右轉 大涌橋路北行 · Right → Tai Chung Kiu Rd N', tip: '駛回沙田頭路直去，於燈位準備右轉入大涌橋路北行 · Smooth approach to junction', action: 'R' },
+        { x: -112, z: 150, r: 12.0, street: '大涌橋路 (北行) Tai Chung Kiu Rd', nextTurn: '↱ 經三組燈位右轉 沙田圍路 · Right → Sha Tin Wai Rd E', tip: '沿城門河畔大涌橋路北行，靠左線過三組交通燈 · Northbound parallel carriageway', action: 'R' },
+        { x: -112, z: 0,   r: 12.0, street: '沙田圍路 (東行) Sha Tin Wai Rd', nextTurn: '▲ 過三組燈位左彎上 威爾斯親王醫院 · Curve N → PWH', tip: '沙田圍路東行經過三組交通燈，前面彎向北經威爾斯親王醫院 · Pass 3 traffic lights', action: 'S' },
+        { x: 78,  z: 0,    r: 20.0, street: '沙田圍路 (威院段) Sha Tin Wai Rd', nextTurn: '↰ 過威爾斯親王醫院燈位左轉 銀城街* · Left → Ngan Shing St', tip: '經威爾斯親王醫院靠左線，燈位左轉入銀城街* · Pass Prince of Wales Hospital', action: 'L' },
+        { x: 92,  z: -48,  r: 10.0, street: '銀城街* Ngan Shing St', nextTurn: '↱ 燈位右轉 插桅杆街 (第一城) · Right → Chap Wai Kon St', tip: '留意急症室救護車及路邊車輛，燈位右轉插桅杆街 · Watch A&E ambulances', action: 'R' },
+        { x: -10, z: -48,  r: 10.0, street: '插桅杆街 Chap Wai Kon St', nextTurn: '↱ 經第一城燈位右轉 小瀝源路 · Right → Siu Lek Yuen Rd', tip: '經沙田第一城，於燈位大彎右轉小瀝源路往廣源村方向 · Pass City One on left', action: 'R' },
+        { x: -10, z: -118, r: 10.0, street: '小瀝源路 (往廣源村方向) Siu Lek Yuen Rd', nextTurn: '🏁 往廣源村前燈位右轉 沙田圍路返學院 · Right → HKSM Gate', tip: '沿小瀝源路往廣源村方向，燈位右轉沙田圍路返沙田駕院！ Final turn to HKSM', action: 'F' }
       ],
       quickJumps: [
-        { label: '1. 出學院 HKSM Gate', legIdx: 0 },
-        { label: '2. 乙明邨沙角 Jat Min', legIdx: 1 },
-        { label: '3. 車公廟秦石 Chun Shek', legIdx: 3 },
-        { label: '4. 沙田頭路 Sha Tin Tau', legIdx: 4 },
-        { label: '5. 新田圍總站 Loop', legIdx: 6 },
-        { label: '6. 第一城回程 Return', legIdx: 10 }
+        { label: '1. 出學院 沙田圍路', legIdx: 0 },
+        { label: '2. 沙角邨 大涌橋路', legIdx: 2 },
+        { label: '3. 沙田頭 迴旋處', legIdx: 4 },
+        { label: '4. 大涌橋 北行回程', legIdx: 8 },
+        { label: '5. 威院 銀城街', legIdx: 11 },
+        { label: '6. 插桅杆 小瀝源路', legIdx: 12 }
       ],
       landmarks: [
-        { x: 74, z: 110, w: 30, d: 11, h: 9.5, color: 0xf1f5f9, accent: 0x1e3a8a, title: '香港駕駛學院 沙田安全駕駛中心', sub: 'HKSM SHA TIN · 138 SHA TIN WAI RD', mapLabel: 'HKSM' },
-        { x: -2, z: 120, w: 14, d: 22, h: 18, color: 0xe2e8f0, accent: 0x0284c7, title: '乙明邨 JAT MIN CHUEN', sub: '沙角街 SHA KOK ST', mapLabel: '乙明邨' },
-        { x: -102, z: 162, w: 26, d: 12, h: 16, color: 0xfef3c7, accent: 0xb45309, title: '港鐵車公廟站 / 秦石邨', sub: 'CHE KUNG TEMPLE · CHUN SHEK', mapLabel: '秦石/車公廟' },
-        { x: -222, z: 62, w: 16, d: 30, h: 24, color: 0xf1f5f9, accent: 0x10b981, title: '新田圍邨 榮圍樓 / 富圍樓', sub: 'SUN TIN WAI ESTATE', mapLabel: '新田圍邨' },
-        { x: -182, z: 8, w: 22, d: 10, h: 4.5, color: 0xdbeafe, accent: 0xdc2626, title: '新田圍巴士總站 (81K / 82K / 87B)', sub: 'SUN TIN WAI BUS TERMINUS', mapLabel: '新田圍總站' },
-        { x: -102, z: -20, w: 16, d: 24, h: 24, color: 0xf8fafc, accent: 0xd97706, title: '麗豪酒店 REGAL RIVERSIDE', sub: '大涌橋路 TAI CHUNG KIU RD', mapLabel: '麗豪酒店' },
-        { x: 46, z: -50, w: 14, d: 22, h: 6.5, color: 0xe0f2fe, accent: 0x1d4ed8, title: '港鐵第一城站 MTR CITY ONE', sub: '插桅杆街 CHAP WAI KON ST', mapLabel: '第一城站' }
+        { x: 138, z: -88,  w: 18, d: 28, h: 9.5, color: 0xf1f5f9, accent: 0x1e3a8a, title: '香港駕駛學院 沙田安全駕駛中心', sub: 'HKSM SHA TIN · 138 SHA TIN WAI RD', mapLabel: 'HKSM' },
+        { x: 138, z: -136, w: 18, d: 14, h: 6.0, color: 0xe2e8f0, accent: 0x0f766e, title: '往廣源村 →', sub: 'TO KWONG YUEN ESTATE', mapLabel: '往廣源村→' },
+        { x: -44, z: -84,  w: 26, d: 26, h: 24,  color: 0xf1f5f9, accent: 0x0ea5e9, title: '第一城 CITY ONE SHATIN', sub: '插桅杆街 / 小瀝源路', mapLabel: '第一城' },
+        { x: 46,  z: -24,  w: 26, d: 20, h: 20,  color: 0xf8fafc, accent: 0x1d4ed8, title: '威爾斯親王醫院 PRINCE OF WALES HOSPITAL', sub: '沙田圍路 / 銀城街', mapLabel: '威爾斯醫院' },
+        { x: -56, z: 54,   w: 32, d: 22, h: 20,  color: 0xe2e8f0, accent: 0x0284c7, title: '沙角邨 SHA KOK ESTATE', sub: '沙田圍路 / 大涌橋路', mapLabel: '沙角邨' },
+        { x: -58, z: 96,   w: 24, d: 26, h: 20,  color: 0xfef3c7, accent: 0x059669, title: '乙明邨 JAT MIN CHUEN', sub: '大涌橋路 TAI CHUNG KIU RD', mapLabel: '乙明邨' }
       ],
-      busLayBys: [
-        { x: -182, z: 21.5, heading: -0.50, name: '新田圍總站 81K/82K' }
-      ]
+      busLayBys: []
     }
   };
 
   function buildBusExamRouteScenario(sc) {
     const cfg = BUS_EXAM_ROUTES[sc.examRouteId] || BUS_EXAM_ROUTES.laiho;
-    const roadHalf = 4.1; // 8.2m wide two-way HK bus exam arterial (4.1m per lane -> realistic 7m & 12m bus room)
+    const roadHalf = 4.2; // 8.4m wide HK arterial bus carriageway (realistic 7m & 12m bus room)
     const curbH = 0.22;
 
     const asphaltMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
@@ -3709,6 +3718,32 @@
     const yellowMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
     const poleMat = new THREE.MeshLambertMaterial({ color: 0x475569 });
     const darkMat = new THREE.MeshLambertMaterial({ color: 0x0f172a });
+
+    const cutouts = cfg.junctionCutouts || [];
+    const elevatedLegs = cfg.elevatedLegs || [];
+    const isInsideCutout = (x, z, extraPad) => {
+      const pad = extraPad || 0;
+      for (let i = 0; i < cutouts.length; i++) {
+        const jc = cutouts[i];
+        if (Math.max(Math.abs(x - jc.x), Math.abs(z - jc.z)) < jc.half + pad) return true;
+      }
+      return false;
+    };
+    const splitOutsideCutouts = (pts, extraPad) => {
+      const chunks = [];
+      let cur = [];
+      for (let i = 0; i < pts.length; i++) {
+        const p = pts[i];
+        if (isInsideCutout(p.x, p.z, extraPad)) {
+          if (cur.length >= 2) chunks.push(cur);
+          cur = [];
+        } else {
+          cur.push(p);
+        }
+      }
+      if (cur.length >= 2) chunks.push(cur);
+      return chunks;
+    };
 
     // 1. Build closed C1-smooth filleted loop from cfg.corners + record leg ranges
     const corners = cfg.corners;
@@ -3733,7 +3768,7 @@
       const dot = Math.max(-0.99, Math.min(0.99, u1x * u2x + u1z * u2z));
       const ang = Math.acos(dot);
       const R = curr.r || 11.0;
-      const tanLen = Math.min(R / Math.max(Math.tan(ang / 2), 0.2), l1 * 0.42, l2 * 0.42);
+      const tanLen = Math.min(R / Math.max(Math.tan(ang / 2), 0.2), l1 * 0.44, l2 * 0.44);
       const t1 = { x: curr.x + u1x * tanLen, z: curr.z + u1z * tanLen };
       const t2 = { x: curr.x + u2x * tanLen, z: curr.z + u2z * tanLen };
 
@@ -3749,7 +3784,6 @@
         }
       }
       const legStartIdx = rawPts.length - 1;
-      // Add dense straight samples along the straight leg between curr's exit t2 and next's entry
       const nextNext = corners[(i + 2) % nC];
       const nv1x = curr.x - next.x;
       const nv1z = curr.z - next.z;
@@ -3760,11 +3794,11 @@
       const ndot = Math.max(-0.99, Math.min(0.99, (nv1x / nl1) * (nv2x / nl2) + (nv1z / nl1) * (nv2z / nl2)));
       const nang = Math.acos(ndot);
       const nR = next.r || 11.0;
-      const nTanLen = Math.min(nR / Math.max(Math.tan(nang / 2), 0.2), nl1 * 0.42, nl2 * 0.42);
+      const nTanLen = Math.min(nR / Math.max(Math.tan(nang / 2), 0.2), nl1 * 0.44, nl2 * 0.44);
       const nextT1 = { x: next.x + (nv1x / nl1) * nTanLen, z: next.z + (nv1z / nl1) * nTanLen };
 
       const straightLen = Math.hypot(nextT1.x - t2.x, nextT1.z - t2.z);
-      const straightSteps = Math.max(4, Math.round(straightLen / 4.0));
+      const straightSteps = Math.max(4, Math.round(straightLen / 3.5));
       for (let k = 1; k < straightSteps; k++) {
         const f = k / straightSteps;
         rawPts.push({
@@ -3787,16 +3821,15 @@
       });
     }
 
-    // Rotate samples so index 0 sits cleanly at the HKSM Start Gate (about 38% along Leg 0: Sha Tin Wai Rd Westbound!)
+    // Rotate samples so index 0 sits cleanly right in front of the HKSM Start/Finish Gate on Leg 0 (Sha Tin Wai Rd Southbound!)
     const startSampleRaw = Math.min(
       rawPts.length - 1,
-      legMeta[0].legStartIdx + Math.max(2, Math.floor((legMeta[1].cornerStartIdx - legMeta[0].legStartIdx) * 0.28))
+      legMeta[0].legStartIdx + Math.max(2, Math.floor((legMeta[1].cornerStartIdx - legMeta[0].legStartIdx) * 0.26))
     );
     const samples = [];
     for (let k = 0; k < rawPts.length; k++) {
       samples.push(Object.assign({}, rawPts[(startSampleRaw + k) % rawPts.length]));
     }
-    // Close the loop explicitly for ribbons
     samples.push(Object.assign({}, samples[0]));
 
     // Compute smooth tangents, right normals (rx, rz), cumulative distances, and leg start distances
@@ -3823,14 +3856,19 @@
         legSpawnSamples[samples[i].legIdx] = i;
       }
     }
-    // Ensure Leg 0 spawns right at sample 0 (HKSM Start Gate!)
     legSpawnSamples[0] = 0;
+    // Fallback for short/curved legs (like roundabout arcs) without straight samples
+    for (let l = 0; l < nC; l++) {
+      if (typeof legSpawnSamples[l] !== 'number') {
+        for (let i = 0; i < nS - 1; i++) {
+          if (samples[i].legIdx === l) { legSpawnSamples[l] = i; break; }
+        }
+      }
+    }
 
-    // Map each leg's end corner distance for live turn-by-turn distance countdown
     const legTurnDists = [];
     for (let l = 0; l < nC; l++) {
       const nextL = (l + 1) % nC;
-      // Find first corner sample belonging to nextL
       let bestDist = totalLen;
       for (let i = 0; i < nS - 1; i++) {
         if (samples[i].legIdx === nextL && samples[i].isCorner) {
@@ -3841,13 +3879,15 @@
       legTurnDists[l] = bestDist;
     }
 
-    // 2. Single continuous flat asphalt ribbon (y = 0.004) — ZERO z-fighting!
-    const buildFlatRibbon = (pts, sA, sB, y, mat) => {
+    // 2. Flat asphalt ribbon (with +0.002m micro-lift on elevated crossing legs to prevent z-fighting at crossroads!)
+    const buildFlatRibbon = (pts, sA, sB, baseY, mat, useLift) => {
       const n = pts.length;
+      if (n < 2) return null;
       const pos = new Float32Array(n * 2 * 3);
       const idx = [];
       for (let i = 0; i < n; i++) {
         const s = pts[i];
+        const y = baseY + (useLift && elevatedLegs.includes(s.legIdx) ? 0.002 : 0);
         const base = i * 6;
         pos[base] = s.x + s.rx * sA;
         pos[base + 1] = y;
@@ -3870,28 +3910,43 @@
       return new THREE.Mesh(geo, mat);
     };
 
-    roadGroup.add(buildFlatRibbon(samples, -roadHalf, roadHalf, 0.004, asphaltMat));
+    const mainAsphalt = buildFlatRibbon(samples, -roadHalf, roadHalf, 0.004, asphaltMat, true);
+    if (mainAsphalt) roadGroup.add(mainAsphalt);
 
-    // Continuous zero-z-fighting kerbstones + sidewalks on both sides
-    const leftCurb = [];
-    const rightCurb = [];
+    // Split kerbstones & sidewalks cleanly around open crossroads cutouts so NO kerb ever blocks the crossing!
+    const rawLeftCurb = [];
+    const rawRightCurb = [];
     for (let i = 0; i < nS; i++) {
       const s = samples[i];
-      leftCurb.push({ x: s.x - s.rx * roadHalf, z: s.z - s.rz * roadHalf });
-      rightCurb.push({ x: s.x + s.rx * roadHalf, z: s.z + s.rz * roadHalf });
+      rawLeftCurb.push({ x: s.x - s.rx * roadHalf, z: s.z - s.rz * roadHalf });
+      rawRightCurb.push({ x: s.x + s.rx * roadHalf, z: s.z + s.rz * roadHalf });
     }
-    addCleanCurbAndSidewalk(leftCurb, 1, curbH);
-    addCleanCurbAndSidewalk(rightCurb, -1, curbH);
+    const leftCurbChunks = splitOutsideCutouts(rawLeftCurb, 0);
+    const rightCurbChunks = splitOutsideCutouts(rawRightCurb, 0);
+    leftCurbChunks.forEach((ch) => addCleanCurbAndSidewalk(ch, 1, curbH));
+    rightCurbChunks.forEach((ch) => addCleanCurbAndSidewalk(ch, -1, curbH));
 
-    // 3. HK Road Markings: Yellow Kerbside Guide Lines + Centerline (Double White in corners, Dashed on straights)
-    roadGroup.add(buildFlatRibbon(samples, -roadHalf + 0.18, -roadHalf + 0.28, 0.015, yellowMat));
-    roadGroup.add(buildFlatRibbon(samples, roadHalf - 0.28, roadHalf - 0.18, 0.015, yellowMat));
+    const primaryLeftCurb = leftCurbChunks[0] || [];
+    const primaryRightCurb = rightCurbChunks[0] || [];
+    const extraCurbs = [];
+    for (let i = 1; i < leftCurbChunks.length; i++) extraCurbs.push(leftCurbChunks[i]);
+    for (let i = 1; i < rightCurbChunks.length; i++) extraCurbs.push(rightCurbChunks[i]);
+
+    // 3. HK Road Markings: Yellow Kerbside Guide Lines + Centerline (split cleanly around open crossroads!)
+    const sampleChunks = splitOutsideCutouts(samples, -0.5);
+    sampleChunks.forEach((ch) => {
+      const yL = buildFlatRibbon(ch, -roadHalf + 0.18, -roadHalf + 0.28, 0.015, yellowMat, true);
+      const yR = buildFlatRibbon(ch, roadHalf - 0.28, roadHalf - 0.18, 0.015, yellowMat, true);
+      if (yL) roadGroup.add(yL);
+      if (yR) roadGroup.add(yR);
+    });
 
     for (let i = 0; i < nS - 1; i++) {
       const a = samples[i];
       const b = samples[i + 1];
       const mx = (a.x + b.x) / 2;
       const mz = (a.z + b.z) / 2;
+      if (isInsideCutout(mx, mz, 0)) continue;
       const segL = Math.hypot(b.x - a.x, b.z - a.z);
       const h = Math.atan2(b.z - a.z, b.x - a.x);
       if (a.isCorner) {
@@ -3899,16 +3954,86 @@
           const m = new THREE.Mesh(new THREE.PlaneGeometry(segL + 0.06, 0.11), whiteMat);
           m.rotation.x = -Math.PI / 2;
           m.rotation.z = -h;
-          m.position.set(mx + a.rx * off, 0.016, mz + a.rz * off);
+          m.position.set(mx + a.rx * off, 0.017, mz + a.rz * off);
           roadGroup.add(m);
         });
       } else if (Math.floor(a.dist / 4.2) % 2 === 0) {
         const dash = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(segL, 2.1), 0.14), whiteMat);
         dash.rotation.x = -Math.PI / 2;
         dash.rotation.z = -h;
-        dash.position.set(mx, 0.016, mz);
+        dash.position.set(mx, 0.017, mz);
         roadGroup.add(dash);
       }
+    }
+
+    // Open crossroads HK Yellow Box Junction (黃格) + corner signals
+    cutouts.forEach((jc) => {
+      const boxFill = new THREE.Mesh(
+        new THREE.PlaneGeometry(roadHalf * 2, roadHalf * 2),
+        new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.22 })
+      );
+      boxFill.rotation.x = -Math.PI / 2;
+      boxFill.position.set(jc.x, 0.015, jc.z);
+      roadGroup.add(boxFill);
+      // Criss-cross yellow box perimeter bars
+      [-roadHalf + 0.12, roadHalf - 0.12].forEach((off) => {
+        const hBar = new THREE.Mesh(new THREE.PlaneGeometry(roadHalf * 2, 0.14), yellowMat);
+        hBar.rotation.x = -Math.PI / 2;
+        hBar.position.set(jc.x, 0.016, jc.z + off);
+        roadGroup.add(hBar);
+        const vBar = new THREE.Mesh(new THREE.PlaneGeometry(0.14, roadHalf * 2), yellowMat);
+        vBar.rotation.x = -Math.PI / 2;
+        vBar.position.set(jc.x + off, 0.016, jc.z);
+        roadGroup.add(vBar);
+      });
+      // Diagonal X yellow bars
+      [-Math.PI / 4, Math.PI / 4].forEach((ang) => {
+        const dBar = new THREE.Mesh(new THREE.PlaneGeometry(roadHalf * 2.65, 0.12), yellowMat);
+        dBar.rotation.x = -Math.PI / 2;
+        dBar.rotation.z = ang;
+        dBar.position.set(jc.x, 0.016, jc.z);
+        roadGroup.add(dBar);
+      });
+    });
+
+    // Optional Roundabout Central Island (e.g. 新田圍迴旋處 on Sun Tin Wai Route!)
+    if (cfg.roundabout) {
+      const rb = cfg.roundabout;
+      const islandKerbs = [];
+      const rSegs = 32;
+      for (let i = 0; i <= rSegs; i++) {
+        const ang = (i / rSegs) * Math.PI * 2;
+        islandKerbs.push({ x: rb.x + Math.cos(ang) * rb.r, z: rb.z + Math.sin(ang) * rb.r });
+      }
+      extraCurbs.push(islandKerbs);
+      const islandDisc = new THREE.Mesh(
+        new THREE.CylinderGeometry(rb.r - 0.25, rb.r, curbH + 0.08, 32),
+        new THREE.MeshLambertMaterial({ color: 0x4d7c0f })
+      );
+      islandDisc.position.set(rb.x, (curbH + 0.08) / 2, rb.z);
+      roadGroup.add(islandDisc);
+      const islandRing = new THREE.Mesh(
+        new THREE.RingGeometry(rb.r - 0.35, rb.r + 0.05, 32),
+        new THREE.MeshLambertMaterial({ color: 0x94a3b8, side: THREE.DoubleSide })
+      );
+      islandRing.rotation.x = -Math.PI / 2;
+      islandRing.position.set(rb.x, curbH + 0.09, rb.z);
+      roadGroup.add(islandRing);
+      const rbSign = new THREE.Mesh(
+        new THREE.PlaneGeometry(7.2, 1.9),
+        new THREE.MeshBasicMaterial({
+          map: createCanvasSignTexture([
+            { text: `⟳ ${rb.label}`, font: 'bold 42px "Microsoft JhengHei", Arial, sans-serif', color: '#fde047' },
+            { text: 'CLOCKWISE ROUNDABOUT · 順時針', font: 'bold 22px Arial, sans-serif', color: '#ffffff' }
+          ], { w: 512, h: 144, bg: '#1e3a8a', border: '#f8fafc', borderW: 6 }),
+          side: THREE.DoubleSide
+        })
+      );
+      rbSign.position.set(rb.x, 2.35, rb.z);
+      roadGroup.add(rbSign);
+      const rbSign2 = rbSign.clone();
+      rbSign2.rotation.y = Math.PI / 2;
+      roadGroup.add(rbSign2);
     }
 
     // 4. HKSM Start / Finish Line & Overhead Exam Gantry at Sample 0
@@ -3916,7 +4041,7 @@
     const startBar = new THREE.Mesh(new THREE.PlaneGeometry(0.6, roadHalf - 0.3), whiteMat);
     startBar.rotation.x = -Math.PI / 2;
     startBar.rotation.z = -s0.h;
-    startBar.position.set(s0.x - s0.rx * (roadHalf / 2), 0.018, s0.z - s0.rz * (roadHalf / 2));
+    startBar.position.set(s0.x - s0.rx * (roadHalf / 2), 0.019, s0.z - s0.rz * (roadHalf / 2));
     roadGroup.add(startBar);
 
     const startLbl = new THREE.Mesh(
@@ -3925,10 +4050,10 @@
     );
     startLbl.rotation.x = -Math.PI / 2;
     startLbl.rotation.z = -(s0.h + Math.PI / 2);
-    startLbl.position.set(s0.x + s0.tx * 5.0 - s0.rx * (roadHalf / 2), 0.020, s0.z + s0.tz * 5.0 - s0.rz * (roadHalf / 2));
+    startLbl.position.set(s0.x + s0.tx * 5.0 - s0.rx * (roadHalf / 2), 0.021, s0.z + s0.tz * 5.0 - s0.rz * (roadHalf / 2));
     roadGroup.add(startLbl);
 
-    // Overhead Start/Finish HKSM Exam Gantry (columns strictly outside road at +-(roadHalf + 1.4m), beam at y = 5.9m)
+    // Overhead Start/Finish HKSM Exam Gantry
     const hksmBlueMat = new THREE.MeshLambertMaterial({ color: 0x1e3a8a });
     [-1, 1].forEach((side) => {
       const col = new THREE.Mesh(new THREE.BoxGeometry(0.55, 5.9, 0.55), hksmBlueMat);
@@ -3952,7 +4077,7 @@
     gSign.rotation.y = Math.atan2(-s0.tx, -s0.tz);
     roadGroup.add(gSign);
 
-    // 5. Corner Chevron Boards, HK Traffic Lights & Street Name Signs at every named junction
+    // 5. Corner Chevron Boards, HK Traffic Lights & Street Name Signs (strictly outside crossroads cutouts!)
     const trafficGreenMat = new THREE.MeshBasicMaterial({ color: 0x22c55e });
     const trafficRedMat = new THREE.MeshBasicMaterial({ color: 0x450a0a });
     const trafficAmbMat = new THREE.MeshBasicMaterial({ color: 0x451a03 });
@@ -3963,43 +4088,42 @@
       const st = samples[idx];
       const meta = legMeta[l];
 
-      // Roadside HK Blue-and-White Street Name Sign strictly 1.6m outside left kerb
       const sx = st.x - st.rx * (roadHalf + 1.65);
       const sz = st.z - st.rz * (roadHalf + 1.65);
-      const sp = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 3.3, 8), poleMat);
-      sp.position.set(sx, 1.65, sz);
-      roadGroup.add(sp);
-      const sBoard = new THREE.Mesh(
-        new THREE.PlaneGeometry(2.6, 0.9),
-        new THREE.MeshBasicMaterial({
-          map: createCanvasSignTexture([
-            { text: meta.street, font: 'bold 32px "Microsoft JhengHei", Arial, sans-serif', color: '#ffffff' }
-          ], { w: 512, h: 120, bg: '#0369a1', border: '#f8fafc', borderW: 6 }),
-          side: THREE.DoubleSide
-        })
-      );
-      sBoard.position.set(sx, 3.05, sz);
-      sBoard.rotation.y = Math.atan2(-st.tx, -st.tz);
-      roadGroup.add(sBoard);
+      if (!isInsideCutout(sx, sz, 1.5)) {
+        const sp = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 3.3, 8), poleMat);
+        sp.position.set(sx, 1.65, sz);
+        roadGroup.add(sp);
+        const sBoard = new THREE.Mesh(
+          new THREE.PlaneGeometry(2.8, 0.92),
+          new THREE.MeshBasicMaterial({
+            map: createCanvasSignTexture([
+              { text: meta.street, font: 'bold 30px "Microsoft JhengHei", Arial, sans-serif', color: '#ffffff' }
+            ], { w: 512, h: 120, bg: '#0369a1', border: '#f8fafc', borderW: 6 }),
+            side: THREE.DoubleSide
+          })
+        );
+        sBoard.position.set(sx, 3.05, sz);
+        sBoard.rotation.y = Math.atan2(-st.tx, -st.tz);
+        roadGroup.add(sBoard);
+      }
 
-      // Place 3D HK Traffic Light + Corner Chevrons near corner approaches (outside outer kerb!)
       const cSamples = [];
       for (let i = 0; i < nS - 1; i++) {
         if (samples[i].legIdx === l && samples[i].isCorner) cSamples.push(samples[i]);
       }
       if (cSamples.length >= 4) {
         const entry = cSamples[0];
-        const mid = cSamples[Math.floor(cSamples.length / 2)];
         const exit = cSamples[cSamples.length - 1];
-        // Determine turn sign from cross product of entry tangent -> exit tangent
-        const cross = entry.tx * exit.tz - entry.tz * exit.tx; // > 0 = Right turn in X-Z (since +h is clockwise), < 0 = Left turn
+        const cross = entry.tx * exit.tz - entry.tz * exit.tx;
         const turnSign = cross >= 0 ? 1 : -1;
-        const outerSide = -turnSign; // Outer kerb of a Left turn (-1) is Right (+1); outer kerb of Right turn (+1) is Left (-1)
+        const outerSide = -turnSign;
         const chevMat = new THREE.MeshBasicMaterial({ map: createChevronTexture(turnSign), side: THREE.DoubleSide });
         [0.25, 0.55, 0.80].forEach((f) => {
           const cp = cSamples[Math.floor(f * (cSamples.length - 1))];
           const cx = cp.x + cp.rx * outerSide * (roadHalf + 1.55);
           const cz = cp.z + cp.rz * outerSide * (roadHalf + 1.55);
+          if (isInsideCutout(cx, cz, 1.5)) return;
           const post = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 1.35, 8), poleMat);
           post.position.set(cx, 0.675, cz);
           roadGroup.add(post);
@@ -4009,43 +4133,30 @@
           roadGroup.add(brd);
         });
 
-        // 3D HK Traffic Signal Pole 1.5m outside left kerb just before the corner
         const tlx = entry.x - entry.rx * (roadHalf + 1.55) - entry.tx * 2.5;
         const tlz = entry.z - entry.rz * (roadHalf + 1.55) - entry.tz * 2.5;
-        const tlPole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 3.6, 8), poleMat);
-        tlPole.position.set(tlx, 1.8, tlz);
-        roadGroup.add(tlPole);
-        const tlBox = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.92, 0.30), darkMat);
-        tlBox.position.set(tlx, 3.35, tlz);
-        tlBox.rotation.y = -entry.h;
-        roadGroup.add(tlBox);
-        [
-          { y: 3.62, mat: trafficRedMat },
-          { y: 3.35, mat: trafficAmbMat },
-          { y: 3.08, mat: trafficGreenMat }
-        ].forEach((lamp) => {
-          const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), lamp.mat);
-          bulb.position.set(tlx - entry.tx * 0.14, lamp.y, tlz - entry.tz * 0.14);
-          roadGroup.add(bulb);
-        });
-
-        // Yellow Box Junction (黃格) painted cleanly on straight approach
-        if (l > 0 && l % 2 === 1) {
-          const bx = mid.x;
-          const bz = mid.z;
-          const boxOutline = new THREE.Mesh(
-            new THREE.PlaneGeometry(5.8, 5.8),
-            new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.22 })
-          );
-          boxOutline.rotation.x = -Math.PI / 2;
-          boxOutline.rotation.z = -mid.h;
-          boxOutline.position.set(bx, 0.015, bz);
-          roadGroup.add(boxOutline);
+        if (!isInsideCutout(tlx, tlz, 1.5)) {
+          const tlPole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 3.6, 8), poleMat);
+          tlPole.position.set(tlx, 1.8, tlz);
+          roadGroup.add(tlPole);
+          const tlBox = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.92, 0.30), darkMat);
+          tlBox.position.set(tlx, 3.35, tlz);
+          tlBox.rotation.y = -entry.h;
+          roadGroup.add(tlBox);
+          [
+            { y: 3.62, mat: trafficRedMat },
+            { y: 3.35, mat: trafficAmbMat },
+            { y: 3.08, mat: trafficGreenMat }
+          ].forEach((lamp) => {
+            const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), lamp.mat);
+            bulb.position.set(tlx - entry.tx * 0.14, lamp.y, tlz - entry.tz * 0.14);
+            roadGroup.add(bulb);
+          });
         }
       }
     }
 
-    // 6. Shing Mun River (城門河) blue water channel & promenade strictly outside Tai Chung Kiu Rd
+    // 6. Shing Mun River (城門河) blue water channel strictly outside Tai Chung Kiu Rd
     if (cfg.riverRect) {
       const rv = cfg.riverRect;
       const river = new THREE.Mesh(
@@ -4065,7 +4176,7 @@
       roadGroup.add(riverLabel);
     }
 
-    // 7. Recognizable Sha Tin 3D Landmarks (Buildings, Regal Riverside Hotel, Sun Tin Wai Estate, MTR Stations)
+    // 7. Recognizable Sha Tin 3D Landmarks matching official HKSM Apr 2025 maps
     cfg.landmarks.forEach((lm) => {
       const b = new THREE.Mesh(
         new THREE.BoxGeometry(lm.w, lm.h, lm.d),
@@ -4080,10 +4191,9 @@
       crown.position.set(lm.x, lm.h - 0.7, lm.z);
       roadGroup.add(crown);
 
-      // Double-sided signboard on roof facing road
       const signTex = createCanvasSignTexture([
-        { text: lm.title, font: 'bold 38px "Microsoft JhengHei", Arial, sans-serif', color: '#ffffff' },
-        { text: lm.sub, font: 'bold 24px Arial, sans-serif', color: '#fde047' }
+        { text: lm.title, font: 'bold 36px "Microsoft JhengHei", Arial, sans-serif', color: '#ffffff' },
+        { text: lm.sub, font: 'bold 22px Arial, sans-serif', color: '#fde047' }
       ], { w: 768, h: 144, bg: '#0f172a', border: '#f8fafc', accentBar: '#f59e0b' });
       const signW = Math.min(20, Math.max(11, Math.max(lm.w, lm.d) * 0.85));
       const sign = new THREE.Mesh(
@@ -4097,37 +4207,62 @@
       roadGroup.add(sign2);
     });
 
-    // 8. Roadside Streetlamps strictly 1.8m outside kerb every 26m
-    for (let d = 14; d < totalLen - 10; d += 26) {
+    // 7.5 Parked HK Bus Lay-Bys strictly outside the asphalt edge
+    if (cfg.busLayBys && cfg.busLayBys.length) {
+      const kmbRedMat = new THREE.MeshLambertMaterial({ color: 0xb91c1c });
+      const kmbGoldMat = new THREE.MeshLambertMaterial({ color: 0xd97706 });
+      cfg.busLayBys.forEach((bay) => {
+        const bg = new THREE.Group();
+        const body = new THREE.Mesh(new THREE.BoxGeometry(2.45, 3.8, 10.6), kmbRedMat);
+        body.position.y = 2.25;
+        bg.add(body);
+        const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.48, 0.45, 10.64), kmbGoldMat);
+        stripe.position.y = 2.15;
+        bg.add(stripe);
+        bg.position.set(bay.x, 0, bay.z);
+        bg.rotation.y = -(bay.heading + Math.PI / 2);
+        roadGroup.add(bg);
+      });
+    }
+
+    // 8. Roadside Streetlamps strictly 1.9m outside kerb every 28m (skipping crossroads cutouts!)
+    for (let d = 14; d < totalLen - 10; d += 28) {
       let st = samples[0];
       for (let i = 0; i < nS - 1; i++) {
         if (samples[i].dist >= d) { st = samples[i]; break; }
       }
       const lx = st.x + st.rx * (roadHalf + 1.9);
       const lz = st.z + st.rz * (roadHalf + 1.9);
+      if (isInsideCutout(lx, lz, 2.0)) continue;
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 5.4, 6), poleMat);
       pole.position.set(lx, 2.7, lz);
       roadGroup.add(pole);
     }
 
-    // 9. Optional Realistic Oncoming HK Traffic (4 HK Red Taxis & Sedans in the opposite right-hand lane!)
-    const oppPts = [];
-    for (let i = nS - 1; i >= 0; i--) {
+    // 9. Ambient HK Traffic cruising in the adjacent right lane (+roadHalf / 2) in forward arterial flow
+    const rightLanePts = [];
+    for (let i = 0; i < nS; i++) {
       const s = samples[i];
-      oppPts.push({ x: s.x + s.rx * (roadHalf / 2), z: s.z + s.rz * (roadHalf / 2) });
+      rightLanePts.push({ x: s.x + s.rx * (roadHalf / 2), z: s.z + s.rz * (roadHalf / 2) });
     }
-    spawnPathTraffic(oppPts, 4, 24 / 3.6);
+    spawnPathTraffic(rightLanePts, 4, 21 / 3.6);
 
-    const examYellowLines = [
-      samples.map((s) => ({ x: s.x - s.rx * (roadHalf - 0.23), z: s.z - s.rz * (roadHalf - 0.23) })),
-      samples.map((s) => ({ x: s.x + s.rx * (roadHalf - 0.23), z: s.z + s.rz * (roadHalf - 0.23) }))
-    ];
+    // Split yellow & double white lines around open crossroads cutouts so crossing a yellow box never false-triggers!
+    const examYellowLines = [];
+    sampleChunks.forEach((ch) => {
+      examYellowLines.push(
+        ch.map((s) => ({ x: s.x - s.rx * (roadHalf - 0.23), z: s.z - s.rz * (roadHalf - 0.23) })),
+        ch.map((s) => ({ x: s.x + s.rx * (roadHalf - 0.23), z: s.z + s.rz * (roadHalf - 0.23) }))
+      );
+    });
     const examDoubleWhiteLines = [];
     let curCornerDW = [];
     for (let i = 0; i < nS - 1; i++) {
-      if (samples[i].isCorner) {
-        if (curCornerDW.length === 0) curCornerDW.push({ x: samples[i].x, z: samples[i].z });
-        curCornerDW.push({ x: samples[i + 1].x, z: samples[i + 1].z });
+      const a = samples[i];
+      const b = samples[i + 1];
+      if (a.isCorner && !isInsideCutout((a.x + b.x) / 2, (a.z + b.z) / 2, 0)) {
+        if (curCornerDW.length === 0) curCornerDW.push({ x: a.x, z: a.z });
+        curCornerDW.push({ x: b.x, z: b.z });
       } else {
         if (curCornerDW.length >= 2) examDoubleWhiteLines.push(curCornerDW);
         curCornerDW = [];
@@ -4137,9 +4272,9 @@
 
     return {
       sc,
-      leftCurb,
-      rightCurb,
-      extraCurbs: [],
+      leftCurb: primaryLeftCurb,
+      rightCurb: primaryRightCurb,
+      extraCurbs,
       yellowLines: examYellowLines,
       doubleWhiteLines: examDoubleWhiteLines,
       examRoute: {
@@ -4153,20 +4288,28 @@
     };
   }
 
+  function findHeadingAwareExamSample(er, c) {
+    let bestIdx = 0;
+    let bestScore = Infinity;
+    const fX = Math.cos(busState.heading);
+    const fZ = Math.sin(busState.heading);
+    for (let i = 0; i < er.samples.length - 1; i++) {
+      const s = er.samples[i];
+      const dx = s.x - c.x;
+      const dz = s.z - c.z;
+      const d2 = dx * dx + dz * dz;
+      const align = s.tx * fX + s.tz * fZ; // +1 same direction, -1 opposite
+      const score = d2 + (1 - align) * 160;
+      if (score < bestScore) { bestScore = score; bestIdx = i; }
+    }
+    return bestIdx;
+  }
+
   function updateExamRouteHud() {
     if (!roadData || !roadData.examRoute) return;
     const er = roadData.examRoute;
     const c = getBusCenter();
-
-    // Find closest sample on the route centerline
-    let bestIdx = 0;
-    let bestD2 = Infinity;
-    for (let i = 0; i < er.samples.length - 1; i++) {
-      const dx = er.samples[i].x - c.x;
-      const dz = er.samples[i].z - c.z;
-      const d2 = dx * dx + dz * dz;
-      if (d2 < bestD2) { bestD2 = d2; bestIdx = i; }
-    }
+    const bestIdx = findHeadingAwareExamSample(er, c);
     const st = er.samples[bestIdx];
     const legIdx = st.legIdx;
     const meta = er.legMeta[legIdx] || er.legMeta[0];
@@ -4236,6 +4379,18 @@
       ctx.fillRect(mapX(rv.x - rv.w / 2), mapY(rv.z - rv.d / 2), rv.w * scale, rv.d * scale);
     }
 
+    // Roundabout central island on minimap (新田圍迴旋處)
+    if (er.cfg.roundabout) {
+      const rb = er.cfg.roundabout;
+      ctx.beginPath();
+      ctx.arc(mapX(rb.x), mapY(rb.z), Math.max(3.5, rb.r * scale), 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(77, 124, 15, 0.85)';
+      ctx.fill();
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+    }
+
     // Full route loop path
     ctx.beginPath();
     for (let i = 0; i < er.samples.length; i++) {
@@ -4243,18 +4398,13 @@
       if (i === 0) ctx.moveTo(mapX(p.x), mapY(p.z));
       else ctx.lineTo(mapX(p.x), mapY(p.z));
     }
-    ctx.strokeStyle = '#64748b';
-    ctx.lineWidth = 5;
+    ctx.strokeStyle = '#ef4444';
+    ctx.lineWidth = 3.2;
     ctx.stroke();
 
     // Highlight completed portion in emerald
     const c = getBusCenter();
-    let bestIdx = 0;
-    let bestD2 = Infinity;
-    for (let i = 0; i < er.samples.length - 1; i++) {
-      const d2 = (er.samples[i].x - c.x) ** 2 + (er.samples[i].z - c.z) ** 2;
-      if (d2 < bestD2) { bestD2 = d2; bestIdx = i; }
-    }
+    const bestIdx = findHeadingAwareExamSample(er, c);
     if (bestIdx > 1) {
       ctx.beginPath();
       for (let i = 0; i <= bestIdx; i++) {
@@ -4263,12 +4413,12 @@
         else ctx.lineTo(mapX(p.x), mapY(p.z));
       }
       ctx.strokeStyle = '#10b981';
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 3.2;
       ctx.stroke();
     }
 
     // Landmark pins & labels
-    ctx.font = 'bold 8px "Microsoft JhengHei", "Segoe UI", sans-serif';
+    ctx.font = 'bold 7.5px "Microsoft JhengHei", "Segoe UI", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     er.cfg.landmarks.forEach((lm) => {
@@ -4279,12 +4429,12 @@
       ctx.fillText(lm.mapLabel, lx, ly);
     });
 
-    // Oncoming HK Traffic dots
+    // Traffic dots
     if (toggleTraffic && toggleTraffic.checked && trafficCars.length > 0) {
       ctx.fillStyle = '#facc15';
       for (let i = 0; i < trafficCars.length; i++) {
         ctx.beginPath();
-        ctx.arc(mapX(trafficCars[i].x), mapY(trafficCars[i].z), 2.5, 0, Math.PI * 2);
+        ctx.arc(mapX(trafficCars[i].x), mapY(trafficCars[i].z), 2.3, 0, Math.PI * 2);
         ctx.fill();
       }
     }
@@ -4319,7 +4469,7 @@
 
     const sampleIdx = er.legSpawnSamples[safeLeg] || 0;
     const s = er.samples[sampleIdx];
-    const roadHalf = 4.1;
+    const roadHalf = 4.2;
     // Place vehicle center squarely in the HK Left Lane (-roadHalf / 2)
     const cx = s.x - s.rx * (roadHalf / 2);
     const cz = s.z - s.rz * (roadHalf / 2);
