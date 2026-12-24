@@ -37,6 +37,8 @@
         <option value="9">10. Large S-Curve (Left → Right 大S彎左轉右)</option>
         <option value="10">11. Large S-Curve (Right → Left 大S彎右轉左)</option>
         <option value="11">12. HKSM Sha Tin Driving Centre (沙田安全駕駛中心 場內場)</option>
+        <option value="12">13. HKSM Sha Tin Bus Exam — 麗豪線 (Regal Riverside)</option>
+        <option value="13">14. HKSM Sha Tin Bus Exam — 新田圍線 (Sun Tin Wai)</option>
       </select>
 
       <div class="flex items-center gap-1 shrink-0" role="group" aria-label="Camera views">
@@ -120,11 +122,21 @@
         </div>
       </div>
 
-      <!-- Live HKSM Sha Tin Compound Minimap (shown only on HKSM Sha Tin map) -->
+      <!-- HKSM Bus Exam Turn-by-Turn Examiner Navigator Banner (麗豪線 / 新田圍線) -->
+      <div id="examNavBanner" class="hidden">
+        <div class="flex items-center justify-between gap-2 text-[10px]">
+          <span id="examRouteTag" class="font-extrabold text-amber-300 uppercase tracking-wide">麗豪線 · REGAL RIVERSIDE</span>
+          <span id="examProgressText" class="font-mono text-sky-300 font-bold tabular-nums">1 / 10 · 0%</span>
+        </div>
+        <div id="examNextTurn" class="text-[12px] font-extrabold text-white leading-snug mt-0.5 truncate">▲ 沙田圍路直駛 · Follow Sha Tin Wai Rd</div>
+        <div id="examRoadTip" class="text-[10px] text-slate-300 leading-tight mt-0.5 truncate">Keep left lane, watch L MIRROR rear axle clearance</div>
+      </div>
+
+      <!-- Live HKSM Sha Tin Compound / Exam Route Minimap -->
       <div id="compoundMinimapWrap" class="hidden">
         <div class="flex items-center justify-between px-2 py-1 bg-slate-900/95 border-b border-slate-700 text-[10px]">
           <div class="flex items-center gap-1.5 min-w-0">
-            <span class="font-extrabold text-amber-300 shrink-0">HKSM 沙田</span>
+            <span id="minimapTitleBadge" class="font-extrabold text-amber-300 shrink-0">HKSM 沙田</span>
             <span id="compoundZoneLabel" class="text-sky-300 font-semibold truncate">Main Gate</span>
           </div>
           <button id="toggleMinimapBtn" type="button" class="text-slate-300 hover:text-white font-bold px-1 rounded">▾</button>
@@ -222,13 +234,13 @@
         </button>
       </div>
 
-      <!-- HKSM Sha Tin Quick-Spawn Zones (shown only on HKSM Sha Tin map) -->
+      <!-- HKSM Sha Tin Quick-Spawn Zones / Exam Route Checkpoints -->
       <div id="compoundZonesPanel" class="hidden bg-slate-800/90 border border-amber-500/40 rounded-xl p-2.5 text-xs w-full shrink-0 space-y-1.5">
         <div class="flex items-center justify-between">
-          <span class="font-bold text-amber-300 uppercase tracking-wide text-[11px]">HKSM Sha Tin Zones</span>
+          <span id="compoundZonesTitle" class="font-bold text-amber-300 uppercase tracking-wide text-[11px]">HKSM Sha Tin Zones</span>
           <span class="text-[10px] text-slate-400">Free-drive or Jump</span>
         </div>
-        <div class="grid grid-cols-2 gap-1.5">
+        <div id="compoundZonesGrid" class="grid grid-cols-2 gap-1.5">
           <button type="button" data-zone="gate" class="zone-spawn-btn zone-active bg-slate-900 hover:bg-slate-700 border border-slate-600 rounded-lg px-2 py-1 text-[10px] font-bold text-slate-100 text-left">1. Gate / Loop 出發</button>
           <button type="button" data-zone="roundabout" class="zone-spawn-btn bg-slate-900 hover:bg-slate-700 border border-slate-600 rounded-lg px-2 py-1 text-[10px] font-bold text-slate-100 text-left">2. Roundabout 迴旋處</button>
           <button type="button" data-zone="scurve" class="zone-spawn-btn bg-slate-900 hover:bg-slate-700 border border-slate-600 rounded-lg px-2 py-1 text-[10px] font-bold text-slate-100 text-left">3. North S-Curve 大S彎</button>

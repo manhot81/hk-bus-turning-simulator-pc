@@ -354,6 +354,27 @@ html, body {
   color: #ffffff !important;
 }
 
+/* HKSM Bus Exam Route Turn-by-Turn Examiner Banner (top-center between mirrors) */
+#examNavBanner {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: min(420px, calc(100% - 380px));
+  min-width: 220px;
+  z-index: 12;
+  pointer-events: none;
+  background: rgba(15, 23, 42, 0.90);
+  border: 1.5px solid #38bdf8;
+  border-radius: 10px;
+  padding: 6px 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+}
+#examNavBanner.exam-complete {
+  border-color: #34d399;
+  background: rgba(6, 78, 59, 0.92);
+}
+
 /* Mobile / Narrow Portrait (< 768px) */
 @media (max-width: 767px) {
   #mainContainer { flex-direction: column; }

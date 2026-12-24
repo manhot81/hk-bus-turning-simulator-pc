@@ -50,8 +50,8 @@ jobs:
           if (-not $exes) { throw "No .exe files found in dist/" }
           if ($env:BRANCH_NAME -eq "feat/hksm-shatin-map") {
             $tag = "v1.3.0-dev"
-            $title = "HK Driving & Bus Turning Simulator 3D (v1.3 HKSM Sha Tin Driving Centre Preview)"
-            $notes = "Feature preview build on feat/hksm-shatin-map (keeps v1.0, v1.1, and v1.2 untouched). Adds the full drivable HKSM Sha Tin Safety Driving Centre (沙田安全駕駛中心 場內訓練場) 3D map with outer circuit, North S-curve, central roundabout, Give Way junctions, S/L parking bays, 3-point turn zone, 7m/12m bus bays, live minimap, and 6 quick-spawn zones."
+            $title = "HK Driving & Bus Turning Simulator 3D (v1.3 HKSM Sha Tin + 麗豪線 / 新田圍線)"
+            $notes = "Feature preview build on feat/hksm-shatin-map (keeps v1.0, v1.1, and v1.2 untouched). Includes Scenario 12: HKSM Sha Tin Safety Driving Centre (沙田安全駕駛中心 場內場), Scenario 13: Bus Exam 麗豪線 (Regal Riverside), and Scenario 14: Bus Exam 新田圍線 (Sun Tin Wai) with live Examiner turn-by-turn HUD, real Sha Tin street signs, landmarks, Shing Mun River, live route minimap, and 6 quick-jump checkpoints per route."
             $extra = "--prerelease"
           } elseif ($env:BRANCH_NAME -eq "feat/large-s-curve") {
             $tag = "v1.2.0-dev"
