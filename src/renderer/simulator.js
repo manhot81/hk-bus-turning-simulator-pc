@@ -184,7 +184,9 @@
     { name: 'Tight Estate Turn', turnDir: -1, turnDeg: -105, curbRadius: 2.2, exitLanes: 2, targetLaneIdx: 0, isSCurve: false, tip: 'Estate turn: use full steering lock cleanly and monitor the L MIRROR Min/Max curb distance.' },
     { name: 'Give Way Left (T-Junction)', turnDir: -1, turnDeg: -90, curbRadius: 2.6, exitLanes: 2, targetLaneIdx: 0, isGiveWay: true, giveWayType: 't-left', tip: 'HK Give Way Left (讓路左轉): slow down & stop at the double broken Give Way line, hold Look R (X) to check oncoming main-road traffic, then sweep cleanly into the nearside left lane.' },
     { name: 'Give Way Right (T-Junction)', turnDir: 1, turnDeg: 90, curbRadius: 2.8, exitLanes: 2, targetLaneIdx: 1, isGiveWay: true, giveWayType: 't-right', tip: 'HK Give Way Right (讓路右轉): yield at the double broken line, check BOTH Right (X) and Left (Z) for a clear gap in both lanes, pull past the centerline, then turn into the far lane.' },
-    { name: 'Give Way Left (Slip Road)', turnDir: -1, turnDeg: -52, curbRadius: 3.2, exitLanes: 2, targetLaneIdx: 0, isGiveWay: true, giveWayType: 'slip-left', tip: 'HK Give Way Slip Road (讓路左轉匯入): angle along the slip lane, yield at the double broken line while checking Right (X) for main-road traffic, and merge smoothly without clipping the kerb or splitter island.' }
+    { name: 'Give Way Left (Slip Road)', turnDir: -1, turnDeg: -52, curbRadius: 3.2, exitLanes: 2, targetLaneIdx: 0, isGiveWay: true, giveWayType: 'slip-left', tip: 'HK Give Way Slip Road (讓路左轉匯入): angle along the slip lane, yield at the double broken line while checking Right (X) for main-road traffic, and merge smoothly without clipping the kerb or splitter island.' },
+    { name: 'Large S-Curve (Left → Right)', turnDir: -1, turnDeg: -105, curbRadius: 11.0, exitLanes: 2, targetLaneIdx: 0, isLargeSCurve: true, curveRadius: 14.5, curveSweepDeg: 105, transitionLen: 10.0, tip: 'Large S-Curve (Left → Right 大S彎): hold a steady ~10–14 km/h through the sweeping left bend watching L MIRROR, let the MOZA return force unwind smoothly through the 10m straight, then feed right lock watching R MIRROR.' },
+    { name: 'Large S-Curve (Right → Left)', turnDir: 1, turnDeg: 105, curbRadius: 11.0, exitLanes: 2, targetLaneIdx: 0, isLargeSCurve: true, curveRadius: 14.5, curveSweepDeg: 105, transitionLen: 10.0, tip: 'Large S-Curve (Right → Left 大S彎): enter the sweeping right bend watching R MIRROR and oncoming lane clearance, unwind smoothly across the 10m straight, then commit into the sweeping left bend watching L MIRROR.' }
   ];
 
   const MIRROR_SIZES = ['L', 'XL', 'M', 'Off'];
@@ -1538,6 +1540,64 @@
     }
   }
 
+  function samplePathAtDist(path, dist) {
+    if (!path || path.length < 2) return { x: 0, z: 0, heading: 0 };
+    const total = path[path.length - 1].cumLen || 1;
+    let d = dist % total;
+    if (d < 0) d += total;
+    for (let i = 0; i < path.length - 1; i++) {
+      const a = path[i];
+      const b = path[i + 1];
+      if (d <= b.cumLen || i === path.length - 2) {
+        const seg = Math.max(1e-5, b.cumLen - a.cumLen);
+        const t = Math.max(0, Math.min(1, (d - a.cumLen) / seg));
+        const x = a.x + (b.x - a.x) * t;
+        const z = a.z + (b.z - a.z) * t;
+        const heading = Math.atan2(b.z - a.z, b.x - a.x);
+        return { x, z, heading };
+      }
+    }
+    return { x: path[0].x, z: path[0].z, heading: 0 };
+  }
+
+  function spawnPathTraffic(rawPts, count, speedMps) {
+    if (!trafficGroup || !rawPts || rawPts.length < 2) return;
+    const path = [];
+    let acc = 0;
+    for (let i = 0; i < rawPts.length; i++) {
+      if (i > 0) acc += Math.hypot(rawPts[i].x - rawPts[i - 1].x, rawPts[i].z - rawPts[i - 1].z);
+      path.push({ x: rawPts[i].x, z: rawPts[i].z, cumLen: acc });
+    }
+    const totalLen = acc;
+    if (totalLen < 5) return;
+
+    const palette = [
+      { color: 0xdc2626, taxi: true },   // Classic HK Urban Red Taxi
+      { color: 0xe2e8f0, taxi: false },  // Silver sedan
+      { color: 0x2563eb, taxi: false }   // Blue sedan
+    ];
+
+    for (let i = 0; i < count; i++) {
+      const style = palette[(trafficCars.length + i) % palette.length];
+      const mesh = createTrafficCarMesh(style.color, style.taxi);
+      trafficGroup.add(mesh);
+      const d0 = (i / count) * totalLen;
+      const pose = samplePathAtDist(path, d0);
+      mesh.position.set(pose.x, 0, pose.z);
+      mesh.rotation.y = -pose.heading;
+      trafficCars.push({
+        mesh,
+        path,
+        totalLen,
+        d: d0,
+        speed: speedMps,
+        heading: pose.heading,
+        x: pose.x,
+        z: pose.z
+      });
+    }
+  }
+
   function updateTraffic(dt) {
     const showTraffic = !!(toggleTraffic && toggleTraffic.checked);
     if (trafficGroup) trafficGroup.visible = showTraffic;
@@ -1553,11 +1613,21 @@
 
     for (let i = 0; i < trafficCars.length; i++) {
       const car = trafficCars[i];
-      car.d += car.speed * dt;
-      if (car.d > car.endD) car.d = car.startD + (car.d - car.endD);
-      car.x = car.originPt.x + car.dirVec.x * car.d + car.nrmVec.x * car.laneOffsetS;
-      car.z = car.originPt.z + car.dirVec.z * car.d + car.nrmVec.z * car.laneOffsetS;
-      car.mesh.position.set(car.x, 0, car.z);
+      if (car.path) {
+        car.d = (car.d + car.speed * dt) % car.totalLen;
+        const pose = samplePathAtDist(car.path, car.d);
+        car.x = pose.x;
+        car.z = pose.z;
+        car.heading = pose.heading;
+        car.mesh.position.set(car.x, 0, car.z);
+        car.mesh.rotation.y = -car.heading;
+      } else {
+        car.d += car.speed * dt;
+        if (car.d > car.endD) car.d = car.startD + (car.d - car.endD);
+        car.x = car.originPt.x + car.dirVec.x * car.d + car.nrmVec.x * car.laneOffsetS;
+        car.z = car.originPt.z + car.dirVec.z * car.d + car.nrmVec.z * car.laneOffsetS;
+        car.mesh.position.set(car.x, 0, car.z);
+      }
 
       for (let j = 0; j < spanCheckPts.length; j++) {
         const bp = spanCheckPts[j];
@@ -1877,6 +1947,355 @@
     return { sc, leftCurb, rightCurb, extraCurbs: [farSlipCurb] };
   }
 
+  function createChevronTexture(turnSign) {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 128;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(0, 0, 256, 128);
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(4, 4, 248, 120);
+
+    // Classic HK black chevron arrows pointing in curve direction
+    ctx.fillStyle = '#0f172a';
+    const isLeft = turnSign < 0;
+    [52, 134].forEach((cx) => {
+      ctx.beginPath();
+      if (isLeft) {
+        ctx.moveTo(cx + 42, 22);
+        ctx.lineTo(cx + 12, 22);
+        ctx.lineTo(cx - 22, 64);
+        ctx.lineTo(cx + 12, 106);
+        ctx.lineTo(cx + 42, 106);
+        ctx.lineTo(cx + 8, 64);
+      } else {
+        ctx.moveTo(cx - 12, 22);
+        ctx.lineTo(cx + 18, 22);
+        ctx.lineTo(cx + 52, 64);
+        ctx.lineTo(cx + 18, 106);
+        ctx.lineTo(cx - 12, 106);
+        ctx.lineTo(cx + 22, 64);
+      }
+      ctx.closePath();
+      ctx.fill();
+    });
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  function buildLargeSCurveScenario(sc) {
+    const R = sc.curveRadius || 14.5;
+    const sweepRad = ((sc.curveSweepDeg || 105) * Math.PI) / 180;
+    const transLen = sc.transitionLen || 10.0;
+    const s1 = sc.turnDir < 0 ? -1 : 1; // -1 = Left first, +1 = Right first
+    const s2 = -s1;
+    const curbH = 0.24;
+
+    // 1. Sample C1-continuous 5-segment centerline: Approach -> Arc 1 -> Transition -> Arc 2 -> Exit
+    const samples = [];
+    const pushPt = (x, z, h, segTag) => {
+      const tx = Math.cos(h);
+      const tz = Math.sin(h);
+      const rx = -tz;
+      const rz = tx;
+      let dist = 0;
+      if (samples.length > 0) {
+        const prev = samples[samples.length - 1];
+        const step = Math.hypot(x - prev.x, z - prev.z);
+        if (step < 1e-4) return;
+        dist = prev.dist + step;
+      }
+      samples.push({ x, z, h, tx, tz, rx, rz, dist, seg: segTag });
+    };
+
+    const h0 = -Math.PI / 2; // Straight North (-Z)
+    const apprStartZ = 48.0;
+    const apprEndZ = 8.0;
+
+    // Segment 1: Approach straight (40m)
+    for (let i = 0; i <= 20; i++) {
+      const z = apprStartZ + (apprEndZ - apprStartZ) * (i / 20);
+      pushPt(0, z, h0, 'approach');
+    }
+
+    // Segment 2: Arc 1 (R = 14.5m, 105 deg sweep)
+    const c1 = { x: s1 * R, z: apprEndZ };
+    const arcSteps = 40;
+    for (let i = 1; i <= arcSteps; i++) {
+      const a = (sweepRad * i) / arcSteps;
+      const h = h0 + s1 * a;
+      const rx = -Math.sin(h);
+      const rz = Math.cos(h);
+      pushPt(c1.x - s1 * R * rx, c1.z - s1 * R * rz, h, 'arc1');
+    }
+
+    // Segment 3: Transition straight (10m) — smooth unwind through 0 deg
+    const p1 = samples[samples.length - 1];
+    const h1 = h0 + s1 * sweepRad;
+    for (let i = 1; i <= 6; i++) {
+      const d = (transLen * i) / 6;
+      pushPt(p1.x + Math.cos(h1) * d, p1.z + Math.sin(h1) * d, h1, 'transition');
+    }
+
+    // Segment 4: Arc 2 (R = 14.5m, opposite 105 deg sweep back to heading -pi/2)
+    const p2 = samples[samples.length - 1];
+    const c2 = { x: p2.x + s2 * R * p2.rx, z: p2.z + s2 * R * p2.rz };
+    for (let i = 1; i <= arcSteps; i++) {
+      const a = (sweepRad * i) / arcSteps;
+      const h = h1 + s2 * a;
+      const rx = -Math.sin(h);
+      const rz = Math.cos(h);
+      pushPt(c2.x - s2 * R * rx, c2.z - s2 * R * rz, h, 'arc2');
+    }
+
+    // Segment 5: Exit straight (36m North)
+    const p3 = samples[samples.length - 1];
+    const exitLen = 36.0;
+    for (let i = 1; i <= 18; i++) {
+      const d = (exitLen * i) / 18;
+      pushPt(p3.x, p3.z - d, h0, 'exit');
+    }
+
+    // Helper: Continuous flat horizontal ribbon mesh from lateral offset sA to sB at elevation y
+    const buildFlatRibbon = (pts, sA, sB, y, mat) => {
+      const n = pts.length;
+      const pos = new Float32Array(n * 2 * 3);
+      const idx = [];
+      for (let i = 0; i < n; i++) {
+        const s = pts[i];
+        const ax = s.x + s.rx * sA;
+        const az = s.z + s.rz * sA;
+        const bx = s.x + s.rx * sB;
+        const bz = s.z + s.rz * sB;
+        const base = i * 6;
+        pos[base] = ax; pos[base + 1] = y; pos[base + 2] = az;
+        pos[base + 3] = bx; pos[base + 4] = y; pos[base + 5] = bz;
+        if (i < n - 1) {
+          const v0 = i * 2;
+          const v1 = v0 + 1;
+          const v2 = v0 + 2;
+          const v3 = v0 + 3;
+          idx.push(v0, v1, v2, v1, v3, v2);
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      return new THREE.Mesh(geo, mat);
+    };
+
+    // Helper: Continuous vertical kerb face ribbon at lateral offset sOff from y0 to y1
+    const buildVertRibbon = (pts, sOff, y0, y1, flipWinding, mat) => {
+      const n = pts.length;
+      const pos = new Float32Array(n * 2 * 3);
+      const idx = [];
+      for (let i = 0; i < n; i++) {
+        const s = pts[i];
+        const px = s.x + s.rx * sOff;
+        const pz = s.z + s.rz * sOff;
+        const base = i * 6;
+        pos[base] = px; pos[base + 1] = y0; pos[base + 2] = pz;
+        pos[base + 3] = px; pos[base + 4] = y1; pos[base + 5] = pz;
+        if (i < n - 1) {
+          const v0 = i * 2;
+          const v1 = v0 + 1;
+          const v2 = v0 + 2;
+          const v3 = v0 + 3;
+          if (flipWinding) idx.push(v0, v2, v1, v1, v2, v3);
+          else idx.push(v0, v1, v2, v1, v3, v2);
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      return new THREE.Mesh(geo, mat);
+    };
+
+    const asphaltMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
+    const whiteMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+    const yellowLineMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+    const markerMat = new THREE.MeshBasicMaterial({ color: 0xcbd5e1, transparent: true, opacity: 0.65 });
+    const curbTopMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
+    const curbWallA = new THREE.MeshLambertMaterial({ color: 0x64748b });
+    const curbWallB = new THREE.MeshLambertMaterial({ color: 0x475569 });
+    const curbFaceMat = new THREE.MeshLambertMaterial({ color: 0x64748b, side: THREE.DoubleSide });
+
+    // 2. Road Asphalt + Sidewalks + Vertical Kerb Walls
+    roadGroup.add(buildFlatRibbon(samples, -LANE_W, LANE_W, 0.004, asphaltMat));
+    roadGroup.add(buildFlatRibbon(samples, -LANE_W - 2.4, -LANE_W, curbH, curbTopMat));
+    roadGroup.add(buildFlatRibbon(samples, LANE_W, LANE_W + 2.4, curbH, curbTopMat));
+    roadGroup.add(buildVertRibbon(samples, -LANE_W, 0, curbH, false, curbFaceMat));
+    roadGroup.add(buildVertRibbon(samples, LANE_W, 0, curbH, true, curbFaceMat));
+    roadGroup.add(buildVertRibbon(samples, -LANE_W - 2.4, 0, curbH, true, curbFaceMat));
+    roadGroup.add(buildVertRibbon(samples, LANE_W + 2.4, 0, curbH, false, curbFaceMat));
+
+    // Alternating kerbstone edge strips along left & right kerbs for razor-sharp mirror depth perception
+    const leftCurb = [];
+    const rightCurb = [];
+    for (let i = 0; i < samples.length; i++) {
+      const s = samples[i];
+      leftCurb.push({ x: s.x - s.rx * LANE_W, z: s.z - s.rz * LANE_W });
+      rightCurb.push({ x: s.x + s.rx * LANE_W, z: s.z + s.rz * LANE_W });
+    }
+    const addKerbLipBlocks = (pts, sideSign) => {
+      for (let i = 0; i < pts.length - 1; i++) {
+        const a = pts[i];
+        const b = pts[i + 1];
+        const dx = b.x - a.x;
+        const dz = b.z - a.z;
+        const len = Math.hypot(dx, dz);
+        if (len < 0.05) continue;
+        const ang = Math.atan2(dz, dx);
+        const nx = sideSign * (dz / len);
+        const nz = sideSign * (-dx / len);
+        const lip = new THREE.Mesh(
+          new THREE.BoxGeometry(len + 0.03, 0.04, 0.28),
+          i % 2 === 0 ? curbWallA : curbWallB
+        );
+        lip.position.set((a.x + b.x) / 2 + nx * 0.14, curbH + 0.015, (a.z + b.z) / 2 + nz * 0.14);
+        lip.rotation.y = -ang;
+        roadGroup.add(lip);
+      }
+    };
+    addKerbLipBlocks(leftCurb, 1);
+    addKerbLipBlocks(rightCurb, -1);
+
+    // 3. Curved Centerline (solid double white through the S-curves, dashed on straights) + Curbside Yellow Guide Lines
+    roadGroup.add(buildFlatRibbon(samples, -LANE_W + 0.18, -LANE_W + 0.28, 0.02, yellowLineMat));
+    roadGroup.add(buildFlatRibbon(samples, LANE_W - 0.28, LANE_W - 0.18, 0.02, yellowLineMat));
+
+    // Sample centerline at uniform arc-length steps for crisp dashes & double-line curves
+    const totalLen = samples[samples.length - 1].dist;
+    const sampleCenter = (d) => {
+      for (let i = 0; i < samples.length - 1; i++) {
+        const a = samples[i];
+        const b = samples[i + 1];
+        if (d <= b.dist || i === samples.length - 2) {
+          const span = Math.max(1e-5, b.dist - a.dist);
+          const t = Math.max(0, Math.min(1, (d - a.dist) / span));
+          const x = a.x + (b.x - a.x) * t;
+          const z = a.z + (b.z - a.z) * t;
+          const h = Math.atan2(b.z - a.z, b.x - a.x);
+          const rx = -Math.sin(h);
+          const rz = Math.cos(h);
+          return { x, z, h, rx, rz, seg: a.seg };
+        }
+      }
+      return samples[0];
+    };
+
+    // Double white centerline through both arcs + transition
+    const curveOnlySamples = samples.filter((s) => s.seg === 'arc1' || s.seg === 'transition' || s.seg === 'arc2');
+    if (curveOnlySamples.length >= 2) {
+      roadGroup.add(buildFlatRibbon(curveOnlySamples, -0.17, -0.07, 0.025, whiteMat));
+      roadGroup.add(buildFlatRibbon(curveOnlySamples, 0.07, 0.17, 0.025, whiteMat));
+    }
+
+    // Dashed centerline on approach & exit straights
+    for (let d = 2.0; d < totalLen - 2.0; d += 3.4) {
+      const st = sampleCenter(d);
+      if (st.seg === 'approach' || st.seg === 'exit') {
+        const dash = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.15), whiteMat);
+        dash.rotation.x = -Math.PI / 2;
+        dash.rotation.z = -st.h;
+        dash.position.set(st.x, 0.025, st.z);
+        roadGroup.add(dash);
+      }
+    }
+
+    // Approach forward arrows & distance bars
+    [14, 24, 34].forEach((az) => {
+      const shaft = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 1.9), markerMat);
+      shaft.rotation.x = -Math.PI / 2;
+      shaft.position.set(-LANE_W / 2, 0.026, az);
+      roadGroup.add(shaft);
+      const hL = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.72), markerMat);
+      hL.rotation.x = -Math.PI / 2;
+      hL.rotation.z = -0.58;
+      hL.position.set(-LANE_W / 2 - 0.18, 0.026, az - 0.88);
+      roadGroup.add(hL);
+      const hR = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.72), markerMat);
+      hR.rotation.x = -Math.PI / 2;
+      hR.rotation.z = 0.58;
+      hR.position.set(-LANE_W / 2 + 0.18, 0.026, az - 0.88);
+      roadGroup.add(hR);
+    });
+
+    // Green Target Exit Zone at end of S-Curve (left HK lane)
+    const exitSamples = samples.filter((s) => s.seg === 'exit' && s.dist >= totalLen - 24 && s.dist <= totalLen - 4);
+    if (exitSamples.length >= 2) {
+      roadGroup.add(
+        buildFlatRibbon(
+          exitSamples,
+          -LANE_W + 0.18,
+          -0.18,
+          0.018,
+          new THREE.MeshBasicMaterial({ color: 0x10b981, transparent: true, opacity: 0.28 })
+        )
+      );
+    }
+
+    // 4. HK Black-and-Yellow Chevron Boards strictly OUTSIDE the outer kerb of Arc 1 & Arc 2
+    const poleMat = new THREE.MeshLambertMaterial({ color: 0x475569 });
+    const addArcChevrons = (segName, turnSign) => {
+      const segPts = samples.filter((s) => s.seg === segName);
+      if (segPts.length < 6) return;
+      const chevMat = new THREE.MeshBasicMaterial({
+        map: createChevronTexture(turnSign),
+        side: THREE.DoubleSide
+      });
+      // Outer side of a Left turn (turnSign = -1) is Right (+1); outer side of a Right turn (turnSign = +1) is Left (-1)
+      const outerSide = -turnSign;
+      const offS = outerSide * (LANE_W + 1.35); // Strictly 1.35m outside kerb
+      [0.22, 0.50, 0.78].forEach((frac) => {
+        const pt = segPts[Math.floor(frac * (segPts.length - 1))];
+        const px = pt.x + pt.rx * offS;
+        const pz = pt.z + pt.rz * offS;
+
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 1.35, 8), poleMat);
+        post.position.set(px, 0.675, pz);
+        roadGroup.add(post);
+
+        const board = new THREE.Mesh(new THREE.PlaneGeometry(1.45, 0.72), chevMat);
+        board.position.set(px, 1.28, pz);
+        // Face directly back toward approaching driver along -tangent
+        board.rotation.y = Math.atan2(-pt.tx, -pt.tz);
+        roadGroup.add(board);
+      });
+    };
+    addArcChevrons('arc1', s1);
+    addArcChevrons('arc2', s2);
+
+    // 5. Roadside Streetlamps strictly 1.55m outside left & right kerbs (never on road asphalt)
+    const lampMat = new THREE.MeshLambertMaterial({ color: 0x475569 });
+    for (let d = 12; d < totalLen - 6; d += 18) {
+      const st = sampleCenter(d);
+      [-1, 1].forEach((side) => {
+        const lx = st.x + st.rx * side * (LANE_W + 1.55);
+        const lz = st.z + st.rz * side * (LANE_W + 1.55);
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 5.2, 6), lampMat);
+        pole.position.set(lx, 2.6, lz);
+        roadGroup.add(pole);
+      });
+    }
+
+    // 6. Optional Oncoming HK Traffic cruising in the opposite lane (s = +LANE_W / 2, reverse direction)
+    const oppLanePts = [];
+    for (let i = samples.length - 1; i >= 0; i--) {
+      const s = samples[i];
+      oppLanePts.push({ x: s.x + s.rx * (LANE_W / 2), z: s.z + s.rz * (LANE_W / 2) });
+    }
+    spawnPathTraffic(oppLanePts, 2, 22 / 3.6);
+
+    return { sc, leftCurb, rightCurb, extraCurbs: [] };
+  }
+
   function buildScenario(sc) {
     try {
       while (roadGroup.children.length > 0) roadGroup.remove(roadGroup.children[0]);
@@ -1884,6 +2303,9 @@
 
       if (sc && sc.isGiveWay) {
         return buildGiveWayScenario(sc);
+      }
+      if (sc && sc.isLargeSCurve) {
+        return buildLargeSCurveScenario(sc);
       }
 
       const apprLeftX = -LANE_W;
@@ -2349,7 +2771,7 @@
         const ir = localToWorld(isLeft ? -BUS.halfWidth + 0.14 : BUS.halfWidth - 0.14, BUS.zRearAxle);
         trails.front.push(new THREE.Vector3(fo.x, 0.04, fo.z));
         trails.rear.push(new THREE.Vector3(ir.x, 0.04, ir.z));
-        if (trails.front.length > 280) { trails.front.shift(); trails.rear.shift(); }
+        if (trails.front.length > 420) { trails.front.shift(); trails.rear.shift(); }
         if (leftTrailLine) leftTrailLine.geometry.setFromPoints(trails.front);
         if (rightTrailLine) rightTrailLine.geometry.setFromPoints(trails.rear);
       }

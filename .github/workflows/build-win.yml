@@ -2,7 +2,7 @@ name: Build Windows EXE
 
 on:
   push:
-    branches: [ main, dev ]
+    branches: [ main, dev, feat/large-s-curve ]
   workflow_dispatch:
 
 permissions:
@@ -48,10 +48,15 @@ jobs:
         run: |
           $exes = Get-ChildItem -Path dist -Filter *.exe | ForEach-Object { $_.FullName }
           if (-not $exes) { throw "No .exe files found in dist/" }
-          if ($env:BRANCH_NAME -eq "dev") {
+          if ($env:BRANCH_NAME -eq "feat/large-s-curve") {
+            $tag = "v1.2.0-dev"
+            $title = "HK Driving & Bus Turning Simulator 3D (v1.2 Large S-Curve Preview)"
+            $notes = "Feature preview build on feat/large-s-curve (keeps v1.0.0 and v1.1 stable untouched). Adds Large S-Curve (Left→Right & Right→Left) practice scenarios with continuous curved asphalt, kerbs, chevron boards, and MOZA FFB."
+            $extra = "--prerelease"
+          } elseif ($env:BRANCH_NAME -eq "dev") {
             $tag = "v1.1.0-dev"
             $title = "HK Driving & Bus Turning Simulator 3D (dev) — 7m Bus, 12m Double-Deck, Van & 4-Door Car"
-            $notes = "Dev preview build (keeps v1.0.0 stable release untouched). Adds selectable 7m Bus, 12m 3-axle Double-Deck Bus, HiAce Van, and 4-Door Car with vehicle-matched real side mirrors."
+            $notes = "Dev preview build (keeps v1.0.0 stable release untouched). Adds selectable 7m Bus, 12m 3-axle Double-Deck Bus, HiAce Van, and 4-Door Car with vehicle-matched real side mirrors and MOZA FFB."
             $extra = "--prerelease"
           } else {
             $tag = "v1.0.0"
