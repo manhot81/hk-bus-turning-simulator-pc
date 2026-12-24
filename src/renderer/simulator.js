@@ -23,7 +23,7 @@
   // =========================================================================
   // 2. CONSTANTS, DOM REFS & SHARED STATE
   // =========================================================================
-  const LANE_W = 3.5;
+  const LANE_W = 3.3; // Official HK Transport Department (TPDM) standard urban traffic lane width (3.3m)
 
   const VEHICLES = {
     bus: {
@@ -3625,18 +3625,18 @@
       ],
       elevatedLegs: [11],
       corners: [
-        { x: 520, z: -420, r: 16.0, lanes: 3, laneW: 3.55, speedLimit: 50, street: '沙田圍路 (南行) Sha Tin Wai Rd', nextTurn: '↱ 燈位右轉 牛皮沙街 · Right → Ngau Pei Sha St', tip: '3線大道：出沙田駕院靠左線，提早打燈切入右線準備燈位右轉牛皮沙街 · 3 lanes · Move right for turn', action: 'R' },
-        { x: 520, z: -135, r: 14.0, lanes: 2, laneW: 3.50, speedLimit: 50, street: '牛皮沙街 Ngau Pei Sha St', nextTurn: '↱ 燈位右轉 源順圍 (巴士廠) · Right → Yuen Shun Circuit', tip: '2線單程：沿牛皮沙街留意愉翠苑死車，準備右轉入源順圍近巴士廠 · 2 lanes · Watch parked vehicles', action: 'R' },
-        { x: 255, z: -135, r: 12.0, lanes: 2, laneW: 3.35, speedLimit: 50, street: '源順圍 Yuen Shun Circuit', nextTurn: '↰ 經巴士廠左彎 · Left bend past Motor Bus Depot', tip: '2線工業區路：經九巴沙田車廠(巴士廠)，收慢準備過 S 形彎入源康街 · 2 lanes · Pass Bus Depot', action: 'L' },
-        { x: 255, z: -275, r: 11.0, lanes: 2, laneW: 3.35, speedLimit: 50, street: '源順圍 (巴士廠彎) Yuen Shun Circuit', nextTurn: '↱ 右轉 源康街 · Right → Yuen Hong St', tip: '2線窄彎：留意左尾轆內輪差及黃線，平穩右轉入源康街 · 2 lanes · Watch L rear tyre clearance', action: 'R' },
-        { x: 185, z: -275, r: 11.0, lanes: 2, laneW: 3.40, speedLimit: 50, street: '源康街 Yuen Hong St', nextTurn: '↰ 過黃格十字路口左轉 小瀝源路 · Cross & Left → Siu Lek Yuen Rd', tip: '2線：直過小瀝源路東行黃格，靠左線左轉入小瀝源路西行 · 2 lanes · Cross yellow box & turn Left', action: 'L' },
-        { x: 185, z: -454, r: 14.0, lanes: 2, endLanes: 3, laneW: 3.50, speedLimit: 50, street: '小瀝源路 (西行) Siu Lek Yuen Rd', nextTurn: '↰ 經第一城擴闊3線燈位左轉 大涌橋路 · Left → Tai Chung Kiu Rd', tip: '2線→3線路口：經沙田第一城，靠左線準備左轉大涌橋路 · 2→3 lanes · Pass City One on left', action: 'L' },
-        { x: -480, z: -454, r: 18.0, lanes: 3, endLanes: 4, laneW: 3.55, speedLimit: 50, street: '大涌橋路 (南行) Tai Chung Kiu Rd', nextTurn: '↰ 經麗豪酒店、河畔花園左轉 沙田圍路 · Left → Sha Tin Wai Rd', tip: '3線→4線大道 (約1公里)：沿城門河畔經麗豪酒店及河畔花園，保持左線 · 3→4 lanes · Keep left lane', action: 'L' },
-        { x: -480, z: 530,  r: 18.0, lanes: 3, laneW: 3.55, speedLimit: 50, street: '沙田圍路 (東行) Sha Tin Wai Rd', nextTurn: '▲ 沿沙田圍路3線過燈位往 威爾斯親王醫院 · Curve NE → PWH', tip: '3線大道：平穩保持左線駛過沙田圍，前面轉上東北彎經威院 · 3 lanes · Keep left lane steady', action: 'S' },
-        { x: 20,   z: 530,  r: 42.0, lanes: 3, laneW: 3.55, speedLimit: 50, street: '沙田圍路 (威院段) Sha Tin Wai Rd', nextTurn: '↰ 過威爾斯親王醫院燈位左轉 銀城街* · Left → Ngan Shing St', tip: '3線大道：經威爾斯親王醫院，靠左線於燈位左轉入銀城街* · 3 lanes · Pass Prince of Wales Hospital', action: 'L' },
-        { x: 265,  z: 30,   r: 14.0, lanes: 2, laneW: 3.50, speedLimit: 50, street: '銀城街* Ngan Shing St', nextTurn: '↱ 燈位右轉 插桅杆街 (第一城站) · Right → Chap Wai Kon St', tip: '2線單程：留意急症室救護車及巴士站死車，燈位右轉插桅杆街 · 2 lanes · Watch A&E ambulances', action: 'R' },
-        { x: -35,  z: 30,   r: 14.0, lanes: 2, laneW: 3.50, speedLimit: 50, street: '插桅杆街 Chap Wai Kon St', nextTurn: '↱ 經港鐵第一城站、第一城右轉 小瀝源路 · Right → Siu Lek Yuen Rd', tip: '2線：經港鐵第一城站及第一城，燈位右轉小瀝源路往廣源村方向 · 2 lanes · Pass MTR City One Stn', action: 'R' },
-        { x: -35,  z: -420, r: 14.0, lanes: 3, endLanes: 4, laneW: 3.50, speedLimit: 50, street: '小瀝源路 (往廣源村方向) Siu Lek Yuen Rd', nextTurn: '🏁 4線路口右轉 沙田圍路返學院 · Right → HKSM Gate', tip: '3線→4線路口：過源康街黃格，選定右轉線返沙田駕院！ · 3→4 lanes · Final right turn to HKSM', action: 'F' }
+        { x: 520, z: -420, r: 16.0, lanes: 3, laneW: 3.30, speedLimit: 50, street: '沙田圍路 (南行) Sha Tin Wai Rd', nextTurn: '↱ 燈位右轉 牛皮沙街 · Right → Ngau Pei Sha St', tip: '3線大道 (3.3m/線)：出沙田駕院靠左線，提早打燈切入右線準備右轉牛皮沙街 · 3 lanes (3.3m)', action: 'R' },
+        { x: 520, z: -135, r: 14.0, lanes: 2, laneW: 3.30, speedLimit: 50, street: '牛皮沙街 Ngau Pei Sha St', nextTurn: '↱ 燈位右轉 源順圍 (巴士廠) · Right → Yuen Shun Circuit', tip: '2線單程 (3.3m/線)：沿牛皮沙街留意愉翠苑死車，準備右轉入源順圍近巴士廠 · 2 lanes (3.3m)', action: 'R' },
+        { x: 255, z: -135, r: 12.0, lanes: 2, laneW: 3.20, speedLimit: 50, street: '源順圍 Yuen Shun Circuit', nextTurn: '↰ 經巴士廠左彎 · Left bend past Motor Bus Depot', tip: '2線工業區路 (3.2m/線)：經九巴沙田車廠(巴士廠)，收慢準備過 S 形彎入源康街 · 2 lanes (3.2m)', action: 'L' },
+        { x: 255, z: -275, r: 11.0, lanes: 2, laneW: 3.20, speedLimit: 50, street: '源順圍 (巴士廠彎) Yuen Shun Circuit', nextTurn: '↱ 右轉 源康街 · Right → Yuen Hong St', tip: '2線窄彎 (3.2m/線)：留意左尾轆內輪差及黃線，平穩右轉入源康街 · 2 lanes (3.2m)', action: 'R' },
+        { x: 185, z: -275, r: 11.0, lanes: 2, laneW: 3.20, speedLimit: 50, street: '源康街 Yuen Hong St', nextTurn: '↰ 過黃格十字路口左轉 小瀝源路 · Cross & Left → Siu Lek Yuen Rd', tip: '2線 (3.2m/線)：直過小瀝源路東行黃格，靠左線左轉入小瀝源路西行 · 2 lanes (3.2m)', action: 'L' },
+        { x: 185, z: -454, r: 14.0, lanes: 2, endLanes: 3, laneW: 3.30, endLaneW: 3.20, speedLimit: 50, street: '小瀝源路 (西行) Siu Lek Yuen Rd', nextTurn: '↰ 經第一城擴闊3線燈位左轉 大涌橋路 · Left → Tai Chung Kiu Rd', tip: '2線→3線路口 (3.3→3.2m/線)：經沙田第一城，靠左線準備左轉大涌橋路 · 2→3 lanes', action: 'L' },
+        { x: -480, z: -454, r: 18.0, lanes: 3, endLanes: 4, laneW: 3.30, endLaneW: 3.15, speedLimit: 50, street: '大涌橋路 (南行) Tai Chung Kiu Rd', nextTurn: '↰ 經麗豪酒店、河畔花園左轉 沙田圍路 · Left → Sha Tin Wai Rd', tip: '3線→4線大道 (3.3→3.15m/線 · 約1km)：沿城門河畔經麗豪酒店及河畔花園，保持左線 · 3→4 lanes', action: 'L' },
+        { x: -480, z: 530,  r: 18.0, lanes: 3, laneW: 3.30, speedLimit: 50, street: '沙田圍路 (東行) Sha Tin Wai Rd', nextTurn: '▲ 沿沙田圍路3線過燈位往 威爾斯親王醫院 · Curve NE → PWH', tip: '3線大道 (3.3m/線)：平穩保持左線駛過沙田圍，前面轉上東北彎經威院 · 3 lanes (3.3m)', action: 'S' },
+        { x: 20,   z: 530,  r: 42.0, lanes: 3, laneW: 3.30, speedLimit: 50, street: '沙田圍路 (威院段) Sha Tin Wai Rd', nextTurn: '↰ 過威爾斯親王醫院燈位左轉 銀城街* · Left → Ngan Shing St', tip: '3線大道 (3.3m/線)：經威爾斯親王醫院，靠左線於燈位左轉入銀城街* · 3 lanes (3.3m)', action: 'L' },
+        { x: 265,  z: 30,   r: 14.0, lanes: 2, laneW: 3.30, speedLimit: 50, street: '銀城街* Ngan Shing St', nextTurn: '↱ 燈位右轉 插桅杆街 (第一城站) · Right → Chap Wai Kon St', tip: '2線單程 (3.3m/線)：留意急症室救護車及巴士站死車，燈位右轉插桅杆街 · 2 lanes (3.3m)', action: 'R' },
+        { x: -35,  z: 30,   r: 14.0, lanes: 2, laneW: 3.30, speedLimit: 50, street: '插桅杆街 Chap Wai Kon St', nextTurn: '↱ 經港鐵第一城站、第一城右轉 小瀝源路 · Right → Siu Lek Yuen Rd', tip: '2線 (3.3m/線)：經港鐵第一城站及第一城，燈位右轉小瀝源路往廣源村方向 · 2 lanes (3.3m)', action: 'R' },
+        { x: -35,  z: -420, r: 14.0, lanes: 3, endLanes: 4, laneW: 3.25, endLaneW: 3.15, speedLimit: 50, street: '小瀝源路 (往廣源村方向) Siu Lek Yuen Rd', nextTurn: '🏁 4線路口右轉 沙田圍路返學院 · Right → HKSM Gate', tip: '3線→4線路口 (3.25→3.15m/線)：過源康街黃格，選定右轉線返沙田駕院！ · 3→4 lanes', action: 'F' }
       ],
       quickJumps: [
         { label: '1. 出學院 沙田圍路(3線)', legIdx: 0 },
@@ -3668,25 +3668,22 @@
       bounds: { minX: -675, maxX: 635, minZ: -520, maxZ: 1065 },
       riverRect: { x: -615, z: 390, w: 96, d: 1120, label: '城門河 SHING MUN RIVER' },
       roundabout: { x: -150, z: 971, r: 19.0, label: '新田圍迴旋處' },
-      // Official HKSM Apr 2025 新田圍線 projected to real 1:1 Google Maps Sha Tin road lengths (~5.9 km) & OSM/HK lane counts (2–4 lanes)
-      // HKSM -> 沙田圍路西行(3→4線, 威院/沙角邨) -> 大涌橋路南行(3線, 乙明邨) -> 沙田頭路(2線) -> 新田圍迴旋處(2線順時針)
-      // -> 沙田頭路(2→3線) -> 大涌橋路北行(3→4線) -> 沙田圍路東行(3線, 威院) -> 銀城街*(2線)
-      // -> 插桅杆街(2線, 第一城) -> 小瀝源路東行(3→4線, 往廣源村) -> 沙田圍路(3線)返學院
+      // Official HKSM Apr 2025 新田圍線 projected to real 1:1 Google Maps Sha Tin road lengths (~5.9 km) & official HK TPDM lane widths (3.15–3.55 m)
       corners: [
-        { x: 515, z: -430, r: 16.0, lanes: 3, laneW: 3.55, speedLimit: 50, street: '沙田圍路 (南行) Sha Tin Wai Rd', nextTurn: '↱ 沿沙田圍路3線過燈位往西行 · Follow Sha Tin Wai Rd W', tip: '3線大道：出沙田駕院靠左線沿沙田圍路南行過威院彎位 · 3 lanes · Exit HKSM Gate south', action: 'R' },
-        { x: 515, z: 145,  r: 48.0, lanes: 3, endLanes: 4, laneW: 3.55, speedLimit: 50, street: '沙田圍路 (西行 · 沙角邨) Sha Tin Wai Rd', nextTurn: '↰ 經沙角邨4線路口左轉 大涌橋路 · Left → Tai Chung Kiu Rd', tip: '3線→4線大道 (約1公里)：靠左線經沙田圍及沙角邨，準備左轉大涌橋路 · 3→4 lanes · Pass Sha Kok', action: 'L' },
-        { x: -465, z: 145, r: 18.0, lanes: 3, laneW: 3.55, speedLimit: 50, street: '大涌橋路 (南行 · 乙明邨) Tai Chung Kiu Rd', nextTurn: '↰ 經乙明邨3線大道左轉 沙田頭路 · Left → Sha Tin Tau Rd', tip: '3線大道：經沙角邨及乙明邨，靠左線留意巴士站死車 · 3 lanes · Pass Jat Min Chuen on left', action: 'L' },
-        { x: -465, z: 835, r: 16.0, lanes: 2, laneW: 3.50, speedLimit: 50, street: '沙田頭路 (東行) Sha Tin Tau Rd', nextTurn: '⟳ 準備進入2線 新田圍迴旋處 · Enter Roundabout (Give Way)', tip: '2線：轉入沙田頭路收慢車速，準備讓右車駛入新田圍迴旋處 · 2 lanes · Approach roundabout slowly', action: 'R' },
-        { x: -178, z: 944, r: 16.0, lanes: 2, laneW: 3.90, speedLimit: 50, street: '新田圍迴旋處 (入口) Roundabout', nextTurn: '⟳ 順時針沿2線迴旋處繞行掉頭 · Go Clockwise ~280°', tip: '2線迴旋處：留意右方車輛，保持穩定車速及左右鏡內輪差 · 2-lane clockwise roundabout', action: 'R' },
-        { x: -122, z: 944, r: 19.0, lanes: 2, laneW: 3.90, speedLimit: 50, street: '新田圍迴旋處 (東側) Roundabout', nextTurn: '⟳ 繼續順時針繞行迴旋處 · Continue Clockwise', tip: '2線迴旋處：巴士車身長，控制軚盤保持在行車線內勿壓黃線 · Watch inner rear wheel', action: 'R' },
-        { x: -122, z: 998, r: 19.0, lanes: 2, laneW: 3.90, speedLimit: 50, street: '新田圍迴旋處 (南側) Roundabout', nextTurn: '↱ 準備駛出迴旋處返 沙田頭路 · Prepare Exit → Sha Tin Tau Rd', tip: '2線迴旋處：打左燈望左鏡，準備駛離迴旋處返回沙田頭路 · Signal left to exit roundabout', action: 'R' },
-        { x: -178, z: 998, r: 18.0, lanes: 2, endLanes: 3, laneW: 3.50, speedLimit: 50, street: '沙田頭路 (西行回程) Sha Tin Tau Rd', nextTurn: '↱ 3線路口燈位右轉 大涌橋路北行 · Right → Tai Chung Kiu Rd N', tip: '2線→3線路口：駛回沙田頭路直去，切入右線準備右轉大涌橋路北行 · 2→3 lanes · Right turn ahead', action: 'R' },
-        { x: -505, z: 870, r: 18.0, lanes: 3, endLanes: 4, laneW: 3.55, speedLimit: 50, street: '大涌橋路 (北行) Tai Chung Kiu Rd', nextTurn: '↱ 沿城門河4線路口右轉 沙田圍路 · Right → Sha Tin Wai Rd E', tip: '3線→4線大道：沿城門河畔大涌橋路北行，準備右轉入沙田圍路東行 · 3→4 lanes · Northbound', action: 'R' },
-        { x: -505, z: 105, r: 18.0, lanes: 3, laneW: 3.55, speedLimit: 50, street: '沙田圍路 (東行) Sha Tin Wai Rd', nextTurn: '▲ 沿沙田圍路3線彎上 威爾斯親王醫院 · Curve N → PWH', tip: '3線大道：沙田圍路東行經過多組交通燈，前面彎向北經威院 · 3 lanes · Steady speed', action: 'S' },
-        { x: 215,  z: 105, r: 44.0, lanes: 3, laneW: 3.55, speedLimit: 50, street: '沙田圍路 (威院段) Sha Tin Wai Rd', nextTurn: '↰ 過威爾斯親王醫院燈位左轉 銀城街* · Left → Ngan Shing St', tip: '3線大道：經威爾斯親王醫院靠左線，燈位左轉入銀城街* · 3 lanes · Pass Prince of Wales Hospital', action: 'L' },
-        { x: 275,  z: -80, r: 14.0, lanes: 2, laneW: 3.50, speedLimit: 50, street: '銀城街* Ngan Shing St', nextTurn: '↱ 燈位右轉 插桅杆街 (第一城) · Right → Chap Wai Kon St', tip: '2線單程：留意急症室救護車及路邊車輛，燈位右轉插桅杆街 · 2 lanes · Watch A&E ambulances', action: 'R' },
-        { x: -35,  z: -80, r: 14.0, lanes: 2, laneW: 3.50, speedLimit: 50, street: '插桅杆街 Chap Wai Kon St', nextTurn: '↱ 經港鐵第一城站右轉 小瀝源路 · Right → Siu Lek Yuen Rd', tip: '2線：經第一城站及第一城，於燈位右轉小瀝源路往廣源村方向 · 2 lanes · Pass City One', action: 'R' },
-        { x: -35,  z: -430, r: 14.0, lanes: 3, endLanes: 4, laneW: 3.50, speedLimit: 50, street: '小瀝源路 (往廣源村方向) Siu Lek Yuen Rd', nextTurn: '🏁 4線路口右轉 沙田圍路返學院 · Right → HKSM Gate', tip: '3線→4線路口：沿小瀝源路往廣源村方向，右轉沙田圍路返沙田駕院！ · 3→4 lanes · Final turn', action: 'F' }
+        { x: 515, z: -430, r: 16.0, lanes: 3, laneW: 3.30, speedLimit: 50, street: '沙田圍路 (南行) Sha Tin Wai Rd', nextTurn: '↱ 沿沙田圍路3線過燈位往西行 · Follow Sha Tin Wai Rd W', tip: '3線大道 (3.3m/線)：出沙田駕院靠左線沿沙田圍路南行過威院彎位 · 3 lanes (3.3m)', action: 'R' },
+        { x: 515, z: 145,  r: 48.0, lanes: 3, endLanes: 4, laneW: 3.30, endLaneW: 3.15, speedLimit: 50, street: '沙田圍路 (西行 · 沙角邨) Sha Tin Wai Rd', nextTurn: '↰ 經沙角邨4線路口左轉 大涌橋路 · Left → Tai Chung Kiu Rd', tip: '3線→4線大道 (3.3→3.15m/線 · 約1km)：靠左線經沙田圍及沙角邨，準備左轉大涌橋路 · 3→4 lanes', action: 'L' },
+        { x: -465, z: 145, r: 18.0, lanes: 3, laneW: 3.30, speedLimit: 50, street: '大涌橋路 (南行 · 乙明邨) Tai Chung Kiu Rd', nextTurn: '↰ 經乙明邨3線大道左轉 沙田頭路 · Left → Sha Tin Tau Rd', tip: '3線大道 (3.3m/線)：經沙角邨及乙明邨，靠左線留意巴士站死車 · 3 lanes (3.3m)', action: 'L' },
+        { x: -465, z: 835, r: 16.0, lanes: 2, laneW: 3.30, speedLimit: 50, street: '沙田頭路 (東行) Sha Tin Tau Rd', nextTurn: '⟳ 準備進入2線 新田圍迴旋處 · Enter Roundabout (Give Way)', tip: '2線 (3.3m/線)：轉入沙田頭路收慢車速，準備讓右車駛入新田圍迴旋處 · 2 lanes (3.3m)', action: 'R' },
+        { x: -178, z: 944, r: 16.0, lanes: 2, laneW: 3.55, speedLimit: 50, street: '新田圍迴旋處 (入口) Roundabout', nextTurn: '⟳ 順時針沿2線迴旋處繞行掉頭 · Go Clockwise ~280°', tip: '2線迴旋處 (3.55m/線)：留意右方車輛，保持穩定車速及左右鏡內輪差 · 2-lane roundabout', action: 'R' },
+        { x: -122, z: 944, r: 19.0, lanes: 2, laneW: 3.55, speedLimit: 50, street: '新田圍迴旋處 (東側) Roundabout', nextTurn: '⟳ 繼續順時針繞行迴旋處 · Continue Clockwise', tip: '2線迴旋處 (3.55m/線)：巴士車身長，控制軚盤保持在行車線內勿壓黃線 · Watch inner rear wheel', action: 'R' },
+        { x: -122, z: 998, r: 19.0, lanes: 2, laneW: 3.55, speedLimit: 50, street: '新田圍迴旋處 (南側) Roundabout', nextTurn: '↱ 準備駛出迴旋處返 沙田頭路 · Prepare Exit → Sha Tin Tau Rd', tip: '2線迴旋處 (3.55m/線)：打左燈望左鏡，準備駛離迴旋處返回沙田頭路 · Signal left to exit', action: 'R' },
+        { x: -178, z: 998, r: 18.0, lanes: 2, endLanes: 3, laneW: 3.30, endLaneW: 3.20, speedLimit: 50, street: '沙田頭路 (西行回程) Sha Tin Tau Rd', nextTurn: '↱ 3線路口燈位右轉 大涌橋路北行 · Right → Tai Chung Kiu Rd N', tip: '2線→3線路口 (3.3→3.2m/線)：駛回沙田頭路直去，切入右線準備右轉大涌橋路北行 · 2→3 lanes', action: 'R' },
+        { x: -505, z: 870, r: 18.0, lanes: 3, endLanes: 4, laneW: 3.30, endLaneW: 3.15, speedLimit: 50, street: '大涌橋路 (北行) Tai Chung Kiu Rd', nextTurn: '↱ 沿城門河4線路口右轉 沙田圍路 · Right → Sha Tin Wai Rd E', tip: '3線→4線大道 (3.3→3.15m/線)：沿城門河畔大涌橋路北行，準備右轉入沙田圍路東行 · 3→4 lanes', action: 'R' },
+        { x: -505, z: 105, r: 18.0, lanes: 3, laneW: 3.30, speedLimit: 50, street: '沙田圍路 (東行) Sha Tin Wai Rd', nextTurn: '▲ 沿沙田圍路3線彎上 威爾斯親王醫院 · Curve N → PWH', tip: '3線大道 (3.3m/線)：沙田圍路東行經過多組交通燈，前面彎向北經威院 · 3 lanes (3.3m)', action: 'S' },
+        { x: 215,  z: 105, r: 44.0, lanes: 3, laneW: 3.30, speedLimit: 50, street: '沙田圍路 (威院段) Sha Tin Wai Rd', nextTurn: '↰ 過威爾斯親王醫院燈位左轉 銀城街* · Left → Ngan Shing St', tip: '3線大道 (3.3m/線)：經威爾斯親王醫院靠左線，燈位左轉入銀城街* · 3 lanes (3.3m)', action: 'L' },
+        { x: 275,  z: -80, r: 14.0, lanes: 2, laneW: 3.30, speedLimit: 50, street: '銀城街* Ngan Shing St', nextTurn: '↱ 燈位右轉 插桅杆街 (第一城) · Right → Chap Wai Kon St', tip: '2線單程 (3.3m/線)：留意急症室救護車及路邊車輛，燈位右轉插桅杆街 · 2 lanes (3.3m)', action: 'R' },
+        { x: -35,  z: -80, r: 14.0, lanes: 2, laneW: 3.30, speedLimit: 50, street: '插桅杆街 Chap Wai Kon St', nextTurn: '↱ 經港鐵第一城站右轉 小瀝源路 · Right → Siu Lek Yuen Rd', tip: '2線 (3.3m/線)：經第一城站及第一城，於燈位右轉小瀝源路往廣源村方向 · 2 lanes (3.3m)', action: 'R' },
+        { x: -35,  z: -430, r: 14.0, lanes: 3, endLanes: 4, laneW: 3.25, endLaneW: 3.15, speedLimit: 50, street: '小瀝源路 (往廣源村方向) Siu Lek Yuen Rd', nextTurn: '🏁 4線路口右轉 沙田圍路返學院 · Right → HKSM Gate', tip: '3線→4線路口 (3.25→3.15m/線)：沿小瀝源路往廣源村方向，右轉沙田圍路返沙田駕院！ · 3→4 lanes', action: 'F' }
       ],
       quickJumps: [
         { label: '1. 出學院 沙田圍路(3線)', legIdx: 0 },
@@ -3805,7 +3802,7 @@
       return chunks;
     };
 
-    // 1. Build closed C1-smooth filleted loop from cfg.corners with per-road lane counts & smooth junction widening tapers
+    // 1. Build closed C1-smooth filleted loop from cfg.corners with official HK TPDM per-road lane widths
     const corners = cfg.corners;
     const nC = corners.length;
     const rawPts = [];
@@ -3817,7 +3814,10 @@
       const next = corners[(i + 1) % nC];
       const baseLanes = curr.lanes || 2;
       const endLanes = curr.endLanes || baseLanes;
-      const laneW = curr.laneW || 3.5;
+      const laneW = curr.laneW || 3.30;
+      const endLaneW = curr.endLaneW || laneW;
+      const baseHalfW = (baseLanes * laneW) / 2;
+      const endHalfW = (endLanes * endLaneW) / 2;
 
       const v1x = prev.x - curr.x;
       const v1z = prev.z - curr.z;
@@ -3837,7 +3837,8 @@
       const t2 = { x: curr.x + u2x * tanLen, z: curr.z + u2z * tanLen };
 
       const prevEndLanes = prev.endLanes || prev.lanes || 2;
-      const prevLaneW = prev.laneW || 3.5;
+      const prevEndLaneW = prev.endLaneW || prev.laneW || 3.30;
+      const prevEndHalfW = (prevEndLanes * prevEndLaneW) / 2;
       const cornerStartIdx = rawPts.length;
       const steps = 16;
       for (let s = 0; s <= steps; s++) {
@@ -3846,16 +3847,18 @@
         const px = mt * mt * t1.x + 2 * mt * t * curr.x + t * t * t2.x;
         const pz = mt * mt * t1.z + 2 * mt * t * curr.z + t * t * t2.z;
         if (rawPts.length === 0 || Math.hypot(px - rawPts[rawPts.length - 1].x, pz - rawPts[rawPts.length - 1].z) > 0.3) {
-          // Smoothly blend lane count & lane width across the corner fillet from previous leg's exit into current leg's start
-          const blendLanes = prevEndLanes + (baseLanes - prevEndLanes) * t;
-          const blendLaneW = prevLaneW + (laneW - prevLaneW) * t;
+          // Kerb transitions smoothly across the junction mouth while interior lane markings strictly start on the receiving road's true lane width
+          const smoothT = t * t * (3 - 2 * t);
+          const cornerHalfW = prevEndHalfW + (baseHalfW - prevEndHalfW) * smoothT;
           rawPts.push({
             x: px,
             z: pz,
             isCorner: true,
             legIdx: i,
-            lanes: blendLanes,
-            laneW: blendLaneW,
+            nLanes: baseLanes,
+            laneW,
+            targetHalfW: cornerHalfW,
+            isJunctionMouth: prevEndLanes !== baseLanes && t < 0.82,
             remToTurn: 0
           });
         }
@@ -3879,19 +3882,36 @@
       for (let k = 1; k < straightSteps; k++) {
         const f = k / straightSteps;
         const rem = (1 - f) * straightLen;
-        let effLanes = baseLanes;
-        // Realistic HK junction approach flaring (e.g. 2->3 or 3->4 lanes opening smoothly ~110m before traffic lights)
-        if (endLanes > baseLanes && rem < 110) {
-          const ramp = Math.max(0, Math.min(1, (110 - rem) / 35));
-          effLanes = baseLanes + (endLanes - baseLanes) * ramp;
+        let sampleHalfW = baseHalfW;
+        let sampleLanes = baseLanes;
+        let sampleLaneW = laneW;
+        let isTaper = false;
+        // Realistic HK junction approach pocket flare (crisp 24m taper opening ~104m before stop line -> full uniform lanes from 75m to stop line!)
+        if (endLanes > baseLanes && rem < 104) {
+          if (rem > 80) {
+            const ramp = (104 - rem) / 24;
+            const smoothR = ramp * ramp * (3 - 2 * ramp);
+            sampleHalfW = baseHalfW + (endHalfW - baseHalfW) * smoothR;
+            sampleLanes = baseLanes;
+            sampleLaneW = laneW;
+            isTaper = true;
+          } else {
+            sampleHalfW = endHalfW;
+            sampleLanes = endLanes;
+            sampleLaneW = endLaneW;
+            if (rem > 74) isTaper = true;
+          }
         }
         rawPts.push({
           x: t2.x + (nextT1.x - t2.x) * f,
           z: t2.z + (nextT1.z - t2.z) * f,
           isCorner: false,
           legIdx: i,
-          lanes: effLanes,
-          laneW,
+          nLanes: sampleLanes,
+          laneW: sampleLaneW,
+          targetHalfW: sampleHalfW,
+          isTaper,
+          isJunctionMouth: false,
           remToTurn: rem
         });
       }
@@ -3924,17 +3944,16 @@
     }
     samples.push(Object.assign({}, samples[0]));
 
-    // Smooth per-sample halfW across lane transitions (9-tap circular moving average -> silky smooth kerbs & yellow lines!)
+    // Light 3-tap smooth on halfW only (keeps kerbs smooth without distorting straight road lane widths!)
     const nS = samples.length;
     const nLoop = nS - 1;
     const rawHalfW = new Float32Array(nLoop);
+    for (let i = 0; i < nLoop; i++) rawHalfW[i] = samples[i].targetHalfW;
     for (let i = 0; i < nLoop; i++) {
-      rawHalfW[i] = (samples[i].lanes * samples[i].laneW) / 2;
-    }
-    for (let i = 0; i < nLoop; i++) {
-      let sum = 0;
-      for (let k = -4; k <= 4; k++) sum += rawHalfW[(i + k + nLoop) % nLoop];
-      samples[i].halfW = sum / 9;
+      const p = rawHalfW[(i - 1 + nLoop) % nLoop];
+      const c = rawHalfW[i];
+      const nx = rawHalfW[(i + 1) % nLoop];
+      samples[i].halfW = 0.25 * p + 0.50 * c + 0.25 * nx;
     }
     samples[nS - 1].halfW = samples[0].halfW;
 
@@ -4074,11 +4093,12 @@
     for (let i = 1; i < leftCurbChunks.length; i++) extraCurbs.push(leftCurbChunks[i]);
     for (let i = 1; i < rightCurbChunks.length; i++) extraCurbs.push(rightCurbChunks[i]);
 
-    // 3. HK Multi-Lane Road Markings: Yellow Kerbside Guide Lines + 1/2/3 Interior Lane Dividers (Batched!)
+    // 3. HK Multi-Lane Road Markings: Yellow Kerbside Guide Lines + Exact Equal-Width Interior Lane Dividers (Batched!)
+    // HK TPDM Vol. 3 kerbside yellow line sits ~0.15–0.24m inside the kerb face
     const sampleChunks = splitOutsideCutouts(samples, -0.5);
     sampleChunks.forEach((ch) => {
-      const yL = buildVariableRibbon(ch, (s) => -s.halfW + 0.18, (s) => -s.halfW + 0.28, 0.015, yellowMat, true);
-      const yR = buildVariableRibbon(ch, (s) => s.halfW - 0.28, (s) => s.halfW - 0.18, 0.015, yellowMat, true);
+      const yL = buildVariableRibbon(ch, (s) => -s.halfW + 0.14, (s) => -s.halfW + 0.24, 0.015, yellowMat, true);
+      const yR = buildVariableRibbon(ch, (s) => s.halfW - 0.24, (s) => s.halfW - 0.14, 0.015, yellowMat, true);
       if (yL) roadGroup.add(yL);
       if (yR) roadGroup.add(yR);
     });
@@ -4100,6 +4120,19 @@
       ]);
     };
 
+    // Exact HK lane divider offset helper: guarantees uniform lane widths on straights & corners, zero skinny slivers on tapers!
+    const getDividerOffset = (s, k) => {
+      if (s.isJunctionMouth) return null;
+      if (s.isTaper) {
+        // Keep base through-lanes at exact laneW from left kerb while the extra pocket lane opens cleanly on the right
+        if (k >= s.nLanes) return null;
+        return -s.halfW + k * s.laneW;
+      }
+      if (k >= s.nLanes) return null;
+      const effLaneW = (s.halfW * 2) / s.nLanes;
+      return -s.halfW + k * effLaneW;
+    };
+
     for (let i = 0; i < nS - 1; i++) {
       const a = samples[i];
       const b = samples[i + 1];
@@ -4108,19 +4141,17 @@
       const inCut = isInsideCutout(mx, mz, 0);
       const yMark = 0.017 + (elevatedLegs.includes(a.legIdx) ? 0.002 : 0);
       const isDashOn = Math.floor(a.dist / 4.8) % 2 === 0;
+      const sameLaneLayout = (a.nLanes === b.nLanes) && (!!a.isTaper === !!b.isTaper);
 
-      // Interior lane dividers anchored cleanly from left kerb: Lane 1 stays parallel to left kerb during flares!
       for (let k = 1; k <= 3; k++) {
-        const offA = -a.halfW + k * a.laneW;
-        const offB = -b.halfW + k * b.laneW;
-        const fitsA = offA < a.halfW - 1.25;
-        const fitsB = offB < b.halfW - 1.25;
-        const valid = !inCut && fitsA && fitsB;
+        const offA = getDividerOffset(a, k);
+        const offB = getDividerOffset(b, k);
+        const valid = !inCut && sameLaneLayout && offA !== null && offB !== null;
 
         if (valid && a.isCorner) {
           // Solid Double White Line (雙白線) across corner / junction approach
-          pushSegQuad(a, b, offA - 0.12, offB - 0.12, 0.055, yMark);
-          pushSegQuad(a, b, offA + 0.12, offB + 0.12, 0.055, yMark);
+          pushSegQuad(a, b, offA - 0.11, offB - 0.11, 0.052, yMark);
+          pushSegQuad(a, b, offA + 0.11, offB + 0.11, 0.052, yMark);
           if (!activeDWPolys[k - 1]) {
             activeDWPolys[k - 1] = [{ x: a.x + a.rx * offA, z: a.z + a.rz * offA }];
           }
@@ -4131,7 +4162,7 @@
             activeDWPolys[k - 1] = null;
           }
           if (valid && isDashOn) {
-            pushSegQuad(a, b, offA, offB, 0.075, yMark);
+            pushSegQuad(a, b, offA, offB, 0.070, yMark);
           }
         }
       }
@@ -4141,15 +4172,15 @@
     }
     addMergedQuadsMesh(whiteMarkingQuads, whiteMat);
 
-    // 3.5 Painted HK Lane Direction Arrows (↰ / ▲ / ↱) 28m & 68m before every turn junction on every lane!
+    // 3.5 Painted HK Lane Direction Arrows (↰ / ▲ / ↱) 28m & 64m before every turn junction on every lane!
     for (let l = 0; l < nC; l++) {
       const meta = legMeta[l];
       const legSamples = [];
       for (let i = 0; i < nS - 1; i++) {
-        if (samples[i].legIdx === l && !samples[i].isCorner) legSamples.push(samples[i]);
+        if (samples[i].legIdx === l && !samples[i].isCorner && !samples[i].isTaper) legSamples.push(samples[i]);
       }
       if (legSamples.length < 4) continue;
-      [28, 68].forEach((targetRem) => {
+      [28, 64].forEach((targetRem) => {
         let best = null;
         let bestDiff = Infinity;
         for (let j = 0; j < legSamples.length; j++) {
@@ -4157,11 +4188,11 @@
           if (diff < bestDiff) { bestDiff = diff; best = legSamples[j]; }
         }
         if (!best || bestDiff > 10 || isInsideCutout(best.x, best.z, 3.0)) return;
-        const laneCount = Math.max(2, Math.min(4, Math.round((best.halfW * 2) / best.laneW)));
+        const laneCount = best.nLanes;
+        const effLaneW = (best.halfW * 2) / laneCount;
         const yArrow = 0.020 + (elevatedLegs.includes(l) ? 0.002 : 0);
         for (let ln = 0; ln < laneCount; ln++) {
-          const off = -best.halfW + (ln + 0.5) * best.laneW;
-          if (off > best.halfW - 1.1) continue;
+          const off = -best.halfW + (ln + 0.5) * effLaneW;
           let kind = 'S';
           if (meta.action === 'L') {
             if (ln === 0) kind = 'L';
@@ -4172,7 +4203,7 @@
             else if (ln === laneCount - 2 && laneCount >= 4) kind = 'SR';
             else kind = 'S';
           }
-          const arrowMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.75, 4.4), getLaneArrowMaterial(kind));
+          const arrowMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.45, 4.0), getLaneArrowMaterial(kind));
           arrowMesh.rotation.x = -Math.PI / 2;
           arrowMesh.rotation.z = -(best.h + Math.PI / 2);
           arrowMesh.position.set(best.x + best.rx * off, yArrow, best.z + best.rz * off);
@@ -4460,8 +4491,9 @@
     const outerLanePts = [];
     for (let i = 0; i < nS; i++) {
       const s = samples[i];
-      const offL2 = Math.min(s.halfW - 1.5, -s.halfW + s.laneW * 1.5);
-      const offOuter = s.halfW - s.laneW * 0.5;
+      const effW = (s.halfW * 2) / (s.nLanes || 2);
+      const offL2 = Math.min(s.halfW - effW * 0.5, -s.halfW + effW * 1.5);
+      const offOuter = s.halfW - effW * 0.5;
       lane2Pts.push({ x: s.x + s.rx * offL2, z: s.z + s.rz * offL2 });
       outerLanePts.push({ x: s.x + s.rx * offOuter, z: s.z + s.rz * offOuter });
     }
@@ -4472,8 +4504,8 @@
     const examYellowLines = [];
     sampleChunks.forEach((ch) => {
       examYellowLines.push(
-        ch.map((s) => ({ x: s.x - s.rx * (s.halfW - 0.23), z: s.z - s.rz * (s.halfW - 0.23) })),
-        ch.map((s) => ({ x: s.x + s.rx * (s.halfW - 0.23), z: s.z + s.rz * (s.halfW - 0.23) }))
+        ch.map((s) => ({ x: s.x - s.rx * (s.halfW - 0.19), z: s.z - s.rz * (s.halfW - 0.19) })),
+        ch.map((s) => ({ x: s.x + s.rx * (s.halfW - 0.19), z: s.z + s.rz * (s.halfW - 0.19) }))
       );
     });
 
@@ -4521,7 +4553,8 @@
     const legIdx = st.legIdx;
     const meta = er.legMeta[legIdx] || er.legMeta[0];
     const pct = Math.min(100, Math.round((st.dist / Math.max(1, er.totalLen)) * 100));
-    const curLanes = Math.max(2, Math.min(4, Math.round((st.halfW * 2) / (st.laneW || 3.5))));
+    const curLanes = st.nLanes || 2;
+    const curLaneW = (st.laneW || 3.30).toFixed(2).replace(/0$/, '');
     const kmNow = (st.dist / 1000).toFixed(2);
     const kmTotal = (er.totalLen / 1000).toFixed(1);
 
@@ -4551,7 +4584,7 @@
       let remainM = Math.round(turnDist - st.dist);
       if (remainM < 0) remainM = Math.max(0, Math.round(er.totalLen - st.dist));
       if (examProgressText) {
-        examProgressText.textContent = `Leg ${legIdx + 1}/${er.legMeta.length} · ${curLanes} Lanes · ${kmNow}/${kmTotal} km (${pct}%)`;
+        examProgressText.textContent = `Leg ${legIdx + 1}/${er.legMeta.length} · ${curLanes}L (${curLaneW}m) · ${kmNow}/${kmTotal} km (${pct}%)`;
       }
       if (examNextTurn) {
         examNextTurn.textContent = remainM > 12
@@ -4561,7 +4594,7 @@
       if (examRoadTip) examRoadTip.textContent = `${meta.street} [${meta.laneBadge} · ${meta.speedLimit} km/h] · ${meta.tip}`;
     }
 
-    if (compoundZoneLabel) compoundZoneLabel.textContent = `${meta.street} (${curLanes}L)`;
+    if (compoundZoneLabel) compoundZoneLabel.textContent = `${meta.street} (${curLanes}L · ${curLaneW}m)`;
   }
 
   function drawExamRouteMinimap() {
@@ -4682,7 +4715,8 @@
     const sampleIdx = er.legSpawnSamples[safeLeg] || 0;
     const s = er.samples[sampleIdx];
     // Place vehicle dead-center in HK Lane 1 (leftmost slow/bus lane) for any 2, 3, or 4 lane road!
-    const lane1Off = -s.halfW + (s.laneW || 3.5) * 0.5;
+    const effLaneW = (s.halfW * 2) / (s.nLanes || 2);
+    const lane1Off = -s.halfW + effLaneW * 0.5;
     const cx = s.x + s.rx * lane1Off;
     const cz = s.z + s.rz * lane1Off;
     const h = s.h;
