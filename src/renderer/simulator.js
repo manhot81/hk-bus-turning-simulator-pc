@@ -188,8 +188,10 @@
     { name: 'Large S-Curve (Left → Right)', turnDir: -1, turnDeg: -105, curbRadius: 11.0, exitLanes: 2, targetLaneIdx: 0, isLargeSCurve: true, curveRadius: 14.5, curveSweepDeg: 105, transitionLen: 10.0, tip: 'Large S-Curve (Left → Right 大S彎): hold a steady ~10–14 km/h through the sweeping left bend watching L MIRROR, let the MOZA return force unwind smoothly through the 10m straight, then feed right lock watching R MIRROR.' },
     { name: 'Large S-Curve (Right → Left)', turnDir: 1, turnDeg: 105, curbRadius: 11.0, exitLanes: 2, targetLaneIdx: 0, isLargeSCurve: true, curveRadius: 14.5, curveSweepDeg: 105, transitionLen: 10.0, tip: 'Large S-Curve (Right → Left 大S彎): enter the sweeping right bend watching R MIRROR and oncoming lane clearance, unwind smoothly across the 10m straight, then commit into the sweeping left bend watching L MIRROR.' },
     { name: 'HKSM Sha Tin Driving Centre (沙田駕院)', turnDir: -1, turnDeg: -90, curbRadius: 8.0, exitLanes: 2, targetLaneIdx: 0, isHksmShatin: true, tip: 'HKSM Sha Tin Safety Driving Centre (沙田安全駕駛中心 · 138 Sha Tin Wai Rd): Free-drive the 440m outer circuit, North S-Curve, Central Roundabout, Give Way junctions, S/L Parking Bays, Narrow 3-Point Turn, and 7m/12m Bus Bays — or click any Zone button to jump directly there.' },
-    { name: 'HKSM Bus Exam — 麗豪線 (Regal Riverside)', turnDir: -1, turnDeg: -90, curbRadius: 10.0, exitLanes: 3, targetLaneIdx: 0, isBusExamRoute: true, examRouteId: 'laiho', tip: 'Official HKSM Apr 2025 麗豪線 · Real Sha Tin Scale (4.9 km, 2–4 Lanes, 50 km/h): HKSM → 沙田圍路(3線) → 牛皮沙街(2線) → 源順圍巴士廠(2線) → 源康街(2線) → 小瀝源路西行(2→3線) → 大涌橋路南行(3→4線 · 麗豪酒店/河畔花園) → 沙田圍路東行(3線 · 威院) → 銀城街*(2線) → 插桅杆街(2線 · 第一城站) → 小瀝源路東行(3→4線 · 往廣源村) → 沙田圍路返學院！' },
-    { name: 'HKSM Bus Exam — 新田圍線 (Sun Tin Wai)', turnDir: -1, turnDeg: -90, curbRadius: 10.0, exitLanes: 3, targetLaneIdx: 0, isBusExamRoute: true, examRouteId: 'suntinwai', tip: 'Official HKSM Apr 2025 新田圍線 · Real Sha Tin Scale (5.9 km, 2–4 Lanes, 50 km/h): HKSM → 沙田圍路西行(3→4線 · 威院/沙角邨) → 大涌橋路南行(3線 · 乙明邨) → 沙田頭路(2線) → 新田圍迴旋處(2線順時針) → 沙田頭路(2→3線) → 大涌橋路北行(3→4線) → 沙田圍路東行(3線 · 威院) → 銀城街*(2線) → 插桅杆街(2線 · 第一城) → 小瀝源路東行(3→4線 · 往廣源村) → 沙田圍路返學院！' }
+    { name: 'HKSM Bus Exam — 麗豪線 (Regal Riverside)', turnDir: -1, turnDeg: -90, curbRadius: 10.0, exitLanes: 3, targetLaneIdx: 0, isBusExamRoute: true, examRouteId: 'laiho', tip: 'Official HKSM Apr 2025 麗豪線 · Real Sha Tin OSM Map (5.7 km, 2–5 Lanes, 50 km/h): Real GPS curves, slip roads, 1+1/2+2 two-way depot streets & OSM turn:lanes.' },
+    { name: 'HKSM Bus Exam — 新田圍線 (Sun Tin Wai)', turnDir: -1, turnDeg: -90, curbRadius: 10.0, exitLanes: 3, targetLaneIdx: 0, isBusExamRoute: true, examRouteId: 'suntinwai', tip: 'Official HKSM Apr 2025 新田圍線 · Real Sha Tin OSM Map (7.5 km, 2–5 Lanes, 50 km/h): Real GPS curves, slip roads, Ø20.7m Sun Tin Wai Roundabout & OSM turn:lanes.' },
+    { name: 'Turning Practice — 麗豪線 (1-Lane Real Map)', turnDir: -1, turnDeg: -90, curbRadius: 6.2, exitLanes: 1, targetLaneIdx: 0, isBusExamRoute: true, examRouteId: 'laiho_1lane', tip: '1-Lane Real-Map Turning Practice (麗豪線 · 單線轉彎專練): Keeps every real Sha Tin OSM corner, slip road & true HK kerb radius (6.2m local / 7.8m arterial) in a focused 1-lane corridor (3.5m straight, curve-widened corners, zero traffic). Click any checkpoint to jump 38m before that corner!' },
+    { name: 'Turning Practice — 新田圍線 (1-Lane Real Map)', turnDir: -1, turnDeg: -90, curbRadius: 6.2, exitLanes: 1, targetLaneIdx: 0, isBusExamRoute: true, examRouteId: 'suntinwai_1lane', tip: '1-Lane Real-Map Turning Practice (新田圍線 · 單線轉彎專練): Keeps every real Sha Tin OSM corner, slip road & exact Ø20.7m Sun Tin Wai Roundabout in a focused 1-lane corridor (3.5m straight, curve-widened corners, zero traffic). Click any checkpoint to jump 38m before that corner!' }
   ];
 
   // Quick-spawn points inside the HKSM Sha Tin Safety Driving Centre compound
@@ -3719,6 +3721,41 @@
     }
   };
 
+  BUS_EXAM_ROUTES.laiho_1lane = Object.assign({}, BUS_EXAM_ROUTES.laiho, {
+    id: 'laiho_1lane',
+    osmRouteId: 'laiho',
+    singleLane: true,
+    badge: '麗豪線 單線專練',
+    tag: '麗豪線 · 1-LANE TURNING PRACTICE (REAL SHA TIN CORNERS & RADII)',
+    panelTitle: '麗豪線 轉彎專練 Jump (38m前)',
+    quickJumps: [
+      { label: '1. 駕院起點 沙田圍路', legIdx: 0 },
+      { label: '2. 沙田圍→牛皮沙 右彎', legIdx: 1 },
+      { label: '3. 源順圍 巴士廠真實彎', legIdx: 2 },
+      { label: '4. 小瀝源 左轉支路彎', legIdx: 5 },
+      { label: '5. 大涌橋 1線支路彎', legIdx: 7 },
+      { label: '6. 威院→銀城→插桅杆', legIdx: 9 }
+    ]
+  });
+
+  BUS_EXAM_ROUTES.suntinwai_1lane = Object.assign({}, BUS_EXAM_ROUTES.suntinwai, {
+    id: 'suntinwai_1lane',
+    osmRouteId: 'suntinwai',
+    singleLane: true,
+    badge: '新田圍線 單線專練',
+    tag: '新田圍線 · 1-LANE TURNING PRACTICE (REAL SHA TIN CORNERS & Ø20.7m ROUNDABOUT)',
+    panelTitle: '新田圍線 轉彎專練 Jump (38m前)',
+    roundabout: { x: -2450.0, z: 1204.4, r: 7.45, ringR: 10.35, laneW: 2.30, isSingleLaneRing: true, label: '新田圍迴旋處 (單線)' },
+    quickJumps: [
+      { label: '1. 駕院起點 沙田圍路', legIdx: 0 },
+      { label: '2. 沙角邨 左轉支路彎', legIdx: 1 },
+      { label: '3. 車公廟→沙田頭 左彎', legIdx: 4 },
+      { label: '4. 新田圍 Ø20.7m迴旋處', legIdx: 5 },
+      { label: '5. 沙田頭→車公廟 右彎', legIdx: 7 },
+      { label: '6. 大涌橋→沙田圍 右彎', legIdx: 9 }
+    ]
+  });
+
   const cachedLaneArrowMats = {};
   function getLaneArrowMaterial(kind) {
     if (cachedLaneArrowMats[kind]) return cachedLaneArrowMats[kind];
@@ -3806,7 +3843,8 @@
 
   function buildBusExamRouteScenario(sc) {
     const cfg = BUS_EXAM_ROUTES[sc.examRouteId] || BUS_EXAM_ROUTES.laiho;
-    const osmWays = (window.SHATIN_OSM_ROUTES && window.SHATIN_OSM_ROUTES[cfg.id]) || [];
+    const isSingleLane = !!cfg.singleLane;
+    const osmWays = (window.SHATIN_OSM_ROUTES && window.SHATIN_OSM_ROUTES[cfg.osmRouteId || cfg.id]) || [];
     const curbH = 0.22;
 
     const asphaltMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
@@ -3850,6 +3888,11 @@
       return nm.includes(matchStr);
     };
     const getLaneWidthForWay = (way) => {
+      if (isSingleLane) {
+        if (way.j === 'roundabout') return 4.60;
+        if (way.hw === 'primary_link') return 4.20;
+        return 3.50;
+      }
       const fl = way.fl || 2;
       const ol = way.ol || 0;
       const tot = fl + ol;
@@ -3881,8 +3924,8 @@
     let rawCumDist = 0;
     for (let wi = 0; wi < osmWays.length; wi++) {
       const way = osmWays[wi];
-      const fl = way.fl || 2;
-      const ol = way.ol || 0;
+      const fl = isSingleLane ? 1 : (way.fl || 2);
+      const ol = isSingleLane ? 0 : (way.ol || 0);
       const tot = fl + ol;
       const laneW = getLaneWidthForWay(way);
       const halfW = (tot * laneW) / 2;
@@ -4025,7 +4068,8 @@
         reqR = 10.35;
       } else if (defl > 0.65) {
         // True HK TPDM urban kerb corner radius: ~6.2m local/industrial, ~7.8m arterial
-        reqR = pCurr.maxHalfW + (pCurr.isLocal ? 6.2 : 7.8);
+        const effHalfW = isSingleLane ? Math.max(pCurr.maxHalfW, 2.325) : pCurr.maxHalfW;
+        reqR = effHalfW + (pCurr.isLocal ? 6.2 : 7.8);
       } else {
         // Gentle road bend or slip road curve
         reqR = pCurr.maxHalfW + 12.0;
@@ -4057,6 +4101,8 @@
         return;
       }
       const sp = lookupWayAtDist(rawD);
+      const cornerHalfW = (isSingleLane && isSharpCorner) ? Math.max(sp.halfW, 2.325) : sp.halfW;
+      const cornerLaneW = (isSingleLane && isSharpCorner) ? Math.max(sp.laneW, 4.65) : sp.laneW;
       samples.push({
         x: px,
         z: pz,
@@ -4071,9 +4117,9 @@
         fwdLanes: sp.fl,
         oppLanes: sp.ol,
         nLanes: sp.nLanes,
-        laneW: sp.laneW,
-        targetHalfW: sp.halfW,
-        halfW: sp.halfW,
+        laneW: cornerLaneW,
+        targetHalfW: cornerHalfW,
+        halfW: cornerHalfW,
         isTaper: false,
         isJunctionMouth: false,
         narrowRightMedian: false
@@ -4253,9 +4299,11 @@
       const maxF = legWays.length ? Math.max(...legWays.map((w) => w.fl)) : 2;
       const maxO = legWays.length ? Math.max(...legWays.map((w) => w.ol)) : 0;
       const streetName = legWays.length ? legWays[0].nm : spec.match;
-      const laneBadge = maxO > 0
-        ? `${maxF}+${maxO} Two-Way`
-        : (maxF > minF ? `${minF}→${maxF}L One-Way` : `${minF}L One-Way`);
+      const laneBadge = isSingleLane
+        ? '1-Lane Turning (3.5m)'
+        : (maxO > 0
+          ? `${maxF}+${maxO} Two-Way`
+          : (maxF > minF ? `${minF}→${maxF}L One-Way` : `${minF}L One-Way`));
 
       legMeta.push({
         legIdx: l,
@@ -4269,26 +4317,41 @@
       });
 
       // Pick first clean non-corner, non-taper sample on this leg for checkpoint spawn
-      let spawnIdx = -1;
+      let firstLegSample = -1;
       for (let i = 0; i < nLoop; i++) {
-        const s = samples[i];
-        if (s.legIdx === l && !s.isCorner && !s.isTaper && !isInsideCutout(s.x, s.z, 3.0)) {
-          spawnIdx = i;
-          break;
-        }
+        if (samples[i].legIdx === l) { firstLegSample = i; break; }
       }
-      if (spawnIdx < 0) {
+      let spawnIdx = -1;
+      if (isSingleLane && l > 0 && firstLegSample > 0) {
+        // In 1-Lane Turning Practice mode, jump 38m BEFORE entering this corner / slip road / roundabout!
+        const targetDist = Math.max(0, samples[firstLegSample].dist - 38);
+        let bestIdx = firstLegSample;
+        let bestDiff = Infinity;
+        for (let i = 0; i < firstLegSample; i++) {
+          const s = samples[i];
+          if (s.isCorner || isInsideCutout(s.x, s.z, 3.0)) continue;
+          const diff = Math.abs(s.dist - targetDist);
+          if (diff < bestDiff) { bestDiff = diff; bestIdx = i; }
+        }
+        spawnIdx = bestIdx;
+      } else {
         for (let i = 0; i < nLoop; i++) {
-          if (samples[i].legIdx === l) { spawnIdx = i; break; }
+          const s = samples[i];
+          if (s.legIdx === l && !s.isCorner && !s.isTaper && !isInsideCutout(s.x, s.z, 3.0)) {
+            spawnIdx = i;
+            break;
+          }
         }
       }
-      legSpawnSamples[l] = spawnIdx >= 0 ? spawnIdx : 0;
+      if (spawnIdx < 0) spawnIdx = firstLegSample >= 0 ? firstLegSample : 0;
+      legSpawnSamples[l] = spawnIdx;
 
       // Turn distance = start of next leg
       const nextL = (l + 1) % nL;
+      const legStartDist = firstLegSample >= 0 ? samples[firstLegSample].dist : 0;
       let turnDist = totalLen;
       for (let i = 0; i < nLoop; i++) {
-        if (samples[i].legIdx === nextL && samples[i].dist > samples[legSpawnSamples[l]].dist + 10) {
+        if (samples[i].legIdx === nextL && samples[i].dist > legStartDist + 10) {
           turnDist = samples[i].dist;
           break;
         }
@@ -4484,43 +4547,74 @@
     }
     addMergedQuadsMesh(whiteMarkingQuads, whiteMat);
 
-    // 9. Exact Per-Way OSM Painted Lane Direction Arrows (Forward turn:lanes + Reversed Oncoming Arrows!)
-    const waySampleBuckets = {};
-    for (let i = 0; i < nLoop; i++) {
-      const s = samples[i];
-      if (s.isTaper || s.isCorner || isInsideCutout(s.x, s.z, 3.0)) continue;
-      if (!waySampleBuckets[s.wayIdx]) waySampleBuckets[s.wayIdx] = [];
-      waySampleBuckets[s.wayIdx].push(s);
-    }
-    for (let wi = 0; wi < waySpans.length; wi++) {
-      const sp = waySpans[wi];
-      const bucket = waySampleBuckets[wi];
-      if (!bucket || bucket.length < 2) continue;
-      const parsedArrows = parseOsmTurnLanes(sp.tl);
-      if (!parsedArrows && sp.ol === 0) continue;
-      const spanLen = sp.endDist - sp.startDist;
-      if (spanLen < 9) continue;
-      const pickFracs = spanLen >= 52 ? [0.35, 0.78] : [0.58];
-      pickFracs.forEach((f) => {
-        const best = bucket[Math.min(bucket.length - 1, Math.floor(f * bucket.length))];
-        if (!best) return;
-        const laneCount = best.nLanes;
-        const fwdCount = best.fwdLanes || laneCount;
-        const effLaneW = (best.halfW * 2) / laneCount;
-        for (let ln = 0; ln < laneCount; ln++) {
-          const off = -best.halfW + (ln + 0.5) * effLaneW;
-          const isOncoming = ln >= fwdCount;
-          let kind = 'S';
-          if (!isOncoming && parsedArrows && parsedArrows.length > 0) {
-            kind = parsedArrows[Math.min(parsedArrows.length - 1, ln)] || 'S';
-          }
-          const arrowMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.42, 3.9), getLaneArrowMaterial(kind));
+    // 9. Exact Per-Way OSM Painted Lane Direction Arrows (or Single-Lane Corner Turn Arrows in 1-Lane Practice Mode!)
+    if (isSingleLane) {
+      let ai = 0;
+      while (ai < nLoop) {
+        if (!samples[ai].isCorner) { ai++; continue; }
+        const startI = ai;
+        while (ai < nLoop && samples[ai].isCorner) ai++;
+        const endI = ai - 1;
+        if (endI - startI < 3) continue;
+        const entry = samples[startI];
+        const exit = samples[endI];
+        const cross = entry.tx * exit.tz - entry.tz * exit.tx;
+        const turnKind = cross >= 0 ? 'R' : 'L';
+        const targetDist = entry.dist - 20;
+        let best = null;
+        let bestDiff = Infinity;
+        for (let k = Math.max(0, startI - 12); k < startI; k++) {
+          const s = samples[k];
+          if (s.isCorner || isInsideCutout(s.x, s.z, 3.0)) continue;
+          const diff = Math.abs(s.dist - targetDist);
+          if (diff < bestDiff) { bestDiff = diff; best = s; }
+        }
+        if (best && bestDiff < 12) {
+          const arrowMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.42, 3.9), getLaneArrowMaterial(turnKind));
           arrowMesh.rotation.x = -Math.PI / 2;
-          arrowMesh.rotation.z = -(best.h + Math.PI / 2) + (isOncoming ? Math.PI : 0);
-          arrowMesh.position.set(best.x + best.rx * off, 0.020, best.z + best.rz * off);
+          arrowMesh.rotation.z = -(best.h + Math.PI / 2);
+          arrowMesh.position.set(best.x, 0.020, best.z);
           roadGroup.add(arrowMesh);
         }
-      });
+      }
+    } else {
+      const waySampleBuckets = {};
+      for (let i = 0; i < nLoop; i++) {
+        const s = samples[i];
+        if (s.isTaper || s.isCorner || isInsideCutout(s.x, s.z, 3.0)) continue;
+        if (!waySampleBuckets[s.wayIdx]) waySampleBuckets[s.wayIdx] = [];
+        waySampleBuckets[s.wayIdx].push(s);
+      }
+      for (let wi = 0; wi < waySpans.length; wi++) {
+        const sp = waySpans[wi];
+        const bucket = waySampleBuckets[wi];
+        if (!bucket || bucket.length < 2) continue;
+        const parsedArrows = parseOsmTurnLanes(sp.tl);
+        if (!parsedArrows && sp.ol === 0) continue;
+        const spanLen = sp.endDist - sp.startDist;
+        if (spanLen < 9) continue;
+        const pickFracs = spanLen >= 52 ? [0.35, 0.78] : [0.58];
+        pickFracs.forEach((f) => {
+          const best = bucket[Math.min(bucket.length - 1, Math.floor(f * bucket.length))];
+          if (!best) return;
+          const laneCount = best.nLanes;
+          const fwdCount = best.fwdLanes || laneCount;
+          const effLaneW = (best.halfW * 2) / laneCount;
+          for (let ln = 0; ln < laneCount; ln++) {
+            const off = -best.halfW + (ln + 0.5) * effLaneW;
+            const isOncoming = ln >= fwdCount;
+            let kind = 'S';
+            if (!isOncoming && parsedArrows && parsedArrows.length > 0) {
+              kind = parsedArrows[Math.min(parsedArrows.length - 1, ln)] || 'S';
+            }
+            const arrowMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.42, 3.9), getLaneArrowMaterial(kind));
+            arrowMesh.rotation.x = -Math.PI / 2;
+            arrowMesh.rotation.z = -(best.h + Math.PI / 2) + (isOncoming ? Math.PI : 0);
+            arrowMesh.position.set(best.x + best.rx * off, 0.020, best.z + best.rz * off);
+            roadGroup.add(arrowMesh);
+          }
+        });
+      }
     }
 
     // 10. Open Crossroads HK Yellow Box Junctions (黃格)
@@ -4569,16 +4663,18 @@
       rbInnerYellow.position.set(rb.x, 0.014, rb.z);
       roadGroup.add(rbInnerYellow);
 
-      const dashCount = 16;
-      for (let d = 0; d < dashCount; d++) {
-        const aStart = (d / dashCount) * Math.PI * 2;
-        const dashArc = new THREE.Mesh(
-          new THREE.RingGeometry(ringR - 0.07, ringR + 0.07, 4, 1, aStart, (Math.PI * 2) / (dashCount * 2)),
-          whiteMat
-        );
-        dashArc.rotation.x = -Math.PI / 2;
-        dashArc.position.set(rb.x, 0.013, rb.z);
-        roadGroup.add(dashArc);
+      if (!rb.isSingleLaneRing) {
+        const dashCount = 16;
+        for (let d = 0; d < dashCount; d++) {
+          const aStart = (d / dashCount) * Math.PI * 2;
+          const dashArc = new THREE.Mesh(
+            new THREE.RingGeometry(ringR - 0.07, ringR + 0.07, 4, 1, aStart, (Math.PI * 2) / (dashCount * 2)),
+            whiteMat
+          );
+          dashArc.rotation.x = -Math.PI / 2;
+          dashArc.position.set(rb.x, 0.013, rb.z);
+          roadGroup.add(dashArc);
+        }
       }
 
       const islandKerbs = [];
@@ -4814,69 +4910,71 @@
       roadGroup.add(pole);
     }
 
-    // 17. Direction-Accurate HK Traffic: Forward ONLY in forward lanes >= 2, Oncoming in reverse on two-way streets!
-    const buildTrafficStretches = (predicate, laneOffFn, reverseDir) => {
-      const stretches = [];
-      let cur = [];
-      for (let i = 0; i < nS; i++) {
-        const s = samples[i];
-        if (predicate(s) && !s.isTaper) {
-          const effW = (s.halfW * 2) / (s.nLanes || 2);
-          const off = laneOffFn(s, effW);
-          cur.push({ x: s.x + s.rx * off, z: s.z + s.rz * off });
-        } else {
-          if (cur.length >= 6) stretches.push(reverseDir ? cur.reverse() : cur);
-          cur = [];
+    // 17. Direction-Accurate HK Traffic: Forward ONLY in forward lanes >= 2, Oncoming in reverse on two-way streets! (Disabled in 1-Lane Turning Practice)
+    if (!isSingleLane) {
+      const buildTrafficStretches = (predicate, laneOffFn, reverseDir) => {
+        const stretches = [];
+        let cur = [];
+        for (let i = 0; i < nS; i++) {
+          const s = samples[i];
+          if (predicate(s) && !s.isTaper) {
+            const effW = (s.halfW * 2) / (s.nLanes || 2);
+            const off = laneOffFn(s, effW);
+            cur.push({ x: s.x + s.rx * off, z: s.z + s.rz * off });
+          } else {
+            if (cur.length >= 6) stretches.push(reverseDir ? cur.reverse() : cur);
+            cur = [];
+          }
         }
-      }
-      if (cur.length >= 6) stretches.push(reverseDir ? cur.reverse() : cur);
-      return stretches;
-    };
+        if (cur.length >= 6) stretches.push(reverseDir ? cur.reverse() : cur);
+        return stretches;
+      };
 
-    const polyLength = (pts) => {
-      let acc = 0;
-      for (let i = 1; i < pts.length; i++) acc += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z);
-      return acc;
-    };
+      const polyLength = (pts) => {
+        let acc = 0;
+        for (let i = 1; i < pts.length; i++) acc += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z);
+        return acc;
+      };
 
-    const fwdL2Stretches = buildTrafficStretches(
-      (s) => (s.fwdLanes || s.nLanes || 2) >= 2,
-      (s, effW) => -s.halfW + effW * 1.5,
-      false
-    );
-    fwdL2Stretches.forEach((pts) => {
-      const len = polyLength(pts);
-      if (len >= 95) {
-        const cnt = Math.max(1, Math.min(6, Math.round(len / 750)));
-        spawnPathTraffic(pts, cnt, 32 / 3.6);
-      }
-    });
+      const fwdL2Stretches = buildTrafficStretches(
+        (s) => (s.fwdLanes || s.nLanes || 2) >= 2,
+        (s, effW) => -s.halfW + effW * 1.5,
+        false
+      );
+      fwdL2Stretches.forEach((pts) => {
+        const len = polyLength(pts);
+        if (len >= 95) {
+          const cnt = Math.max(1, Math.min(6, Math.round(len / 750)));
+          spawnPathTraffic(pts, cnt, 32 / 3.6);
+        }
+      });
 
-    const fwdL3Stretches = buildTrafficStretches(
-      (s) => (s.fwdLanes || s.nLanes || 2) >= 3,
-      (s, effW) => -s.halfW + effW * 2.5,
-      false
-    );
-    fwdL3Stretches.forEach((pts) => {
-      const len = polyLength(pts);
-      if (len >= 150) {
-        const cnt = Math.max(1, Math.min(5, Math.round(len / 950)));
-        spawnPathTraffic(pts, cnt, 39 / 3.6);
-      }
-    });
+      const fwdL3Stretches = buildTrafficStretches(
+        (s) => (s.fwdLanes || s.nLanes || 2) >= 3,
+        (s, effW) => -s.halfW + effW * 2.5,
+        false
+      );
+      fwdL3Stretches.forEach((pts) => {
+        const len = polyLength(pts);
+        if (len >= 150) {
+          const cnt = Math.max(1, Math.min(5, Math.round(len / 950)));
+          spawnPathTraffic(pts, cnt, 39 / 3.6);
+        }
+      });
 
-    const oppStretches = buildTrafficStretches(
-      (s) => (s.oppLanes || 0) >= 1,
-      (s, effW) => -s.halfW + ((s.fwdLanes || 1) + 0.5) * effW,
-      true
-    );
-    oppStretches.forEach((pts) => {
-      const len = polyLength(pts);
-      if (len >= 55) {
-        const cnt = Math.max(2, Math.min(4, Math.round(len / 140)));
-        spawnPathTraffic(pts, cnt, 25 / 3.6);
-      }
-    });
+      const oppStretches = buildTrafficStretches(
+        (s) => (s.oppLanes || 0) >= 1,
+        (s, effW) => -s.halfW + ((s.fwdLanes || 1) + 0.5) * effW,
+        true
+      );
+      oppStretches.forEach((pts) => {
+        const len = polyLength(pts);
+        if (len >= 55) {
+          const cnt = Math.max(2, Math.min(4, Math.round(len / 140)));
+          spawnPathTraffic(pts, cnt, 25 / 3.6);
+        }
+      });
+    }
 
     // Split yellow lines around open crossroads cutouts
     const examYellowLines = [];
@@ -4933,7 +5031,9 @@
     const pct = Math.min(100, Math.round((st.dist / Math.max(1, er.totalLen)) * 100));
     const curFwd = st.fwdLanes || st.nLanes || 2;
     const curOpp = st.oppLanes || 0;
-    const laneModeStr = curOpp > 0 ? `${curFwd}+${curOpp} Two-Way` : `${curFwd}L One-Way`;
+    const laneModeStr = er.cfg.singleLane
+      ? '1L Practice'
+      : (curOpp > 0 ? `${curFwd}+${curOpp} Two-Way` : `${curFwd}L One-Way`);
     const curLaneW = (st.laneW || 3.30).toFixed(2).replace(/0$/, '');
     const kmNow = (st.dist / 1000).toFixed(2);
     const kmTotal = (er.totalLen / 1000).toFixed(1);
