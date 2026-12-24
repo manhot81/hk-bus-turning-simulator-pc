@@ -1682,6 +1682,161 @@
     roadGroup.add(signBoard);
   }
 
+  let cachedKerbStoneMat = null;
+  function getKerbStoneMaterial() {
+    if (cachedKerbStoneMat) return cachedKerbStoneMat;
+    const c = document.createElement('canvas');
+    c.width = 64;
+    c.height = 128;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#64748b';
+    ctx.fillRect(0, 0, 64, 64);
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(0, 64, 64, 64);
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(0, 62, 64, 3);
+    ctx.fillRect(0, 125, 64, 3);
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.needsUpdate = true;
+    cachedKerbStoneMat = new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide });
+    return cachedKerbStoneMat;
+  }
+
+  // Zero-z-fighting continuous ribbon builder for kerbs + sidewalks along any polyline
+  function addCleanCurbAndSidewalk(rawPts, sideSign, curbH) {
+    if (!rawPts || rawPts.length < 2) return;
+    // Deduplicate near-identical consecutive points so segment normals never collapse
+    const pts = [rawPts[0]];
+    for (let i = 1; i < rawPts.length; i++) {
+      const prev = pts[pts.length - 1];
+      if (Math.hypot(rawPts[i].x - prev.x, rawPts[i].z - prev.z) > 0.04) {
+        pts.push(rawPts[i]);
+      }
+    }
+    if (pts.length < 2) return;
+
+    const n = pts.length;
+    const norms = [];
+    const cumDists = [0];
+    for (let i = 0; i < n; i++) {
+      if (i > 0) {
+        cumDists.push(cumDists[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z));
+      }
+      const segNorm = (a, b) => {
+        const dx = b.x - a.x;
+        const dz = b.z - a.z;
+        const len = Math.hypot(dx, dz) || 1;
+        return { x: sideSign * (dz / len), z: sideSign * (-dx / len) };
+      };
+      let nx = 0;
+      let nz = 0;
+      if (i === 0) {
+        const sn = segNorm(pts[0], pts[1]);
+        nx = sn.x; nz = sn.z;
+      } else if (i === n - 1) {
+        const sn = segNorm(pts[n - 2], pts[n - 1]);
+        nx = sn.x; nz = sn.z;
+      } else {
+        const nPrev = segNorm(pts[i - 1], pts[i]);
+        const nNext = segNorm(pts[i], pts[i + 1]);
+        const bx = nPrev.x + nNext.x;
+        const bz = nPrev.z + nNext.z;
+        const bl = Math.hypot(bx, bz);
+        if (bl > 1e-4) {
+          const ux = bx / bl;
+          const uz = bz / bl;
+          const dot = Math.max(0.72, ux * nNext.x + uz * nNext.z);
+          const miter = Math.min(1.35, 1 / dot);
+          nx = ux * miter;
+          nz = uz * miter;
+        } else {
+          nx = nNext.x; nz = nNext.z;
+        }
+      }
+      norms.push({ x: nx, z: nz });
+    }
+
+    const buildHorizontalStrip = (offA, offB, y, mat, withUv) => {
+      const pos = new Float32Array(n * 2 * 3);
+      const uvs = withUv ? new Float32Array(n * 2 * 2) : null;
+      const idx = [];
+      const flip = sideSign > 0;
+      for (let i = 0; i < n; i++) {
+        const p = pts[i];
+        const nm = norms[i];
+        const base = i * 6;
+        pos[base] = p.x + nm.x * offA;
+        pos[base + 1] = y;
+        pos[base + 2] = p.z + nm.z * offA;
+        pos[base + 3] = p.x + nm.x * offB;
+        pos[base + 4] = y;
+        pos[base + 5] = p.z + nm.z * offB;
+        if (uvs) {
+          const ub = i * 4;
+          const vCoord = cumDists[i] / 2.2;
+          uvs[ub] = 0; uvs[ub + 1] = vCoord;
+          uvs[ub + 2] = 1; uvs[ub + 3] = vCoord;
+        }
+        if (i < n - 1) {
+          const v0 = i * 2;
+          const v1 = v0 + 1;
+          const v2 = v0 + 2;
+          const v3 = v0 + 3;
+          if (flip) idx.push(v0, v2, v1, v1, v2, v3);
+          else idx.push(v0, v1, v2, v1, v3, v2);
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      if (uvs) geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      return new THREE.Mesh(geo, mat);
+    };
+
+    const buildVerticalStrip = (off, y0, y1, mat) => {
+      const pos = new Float32Array(n * 2 * 3);
+      const idx = [];
+      const flip = sideSign > 0;
+      for (let i = 0; i < n; i++) {
+        const p = pts[i];
+        const nm = norms[i];
+        const px = p.x + nm.x * off;
+        const pz = p.z + nm.z * off;
+        const base = i * 6;
+        pos[base] = px; pos[base + 1] = y0; pos[base + 2] = pz;
+        pos[base + 3] = px; pos[base + 4] = y1; pos[base + 5] = pz;
+        if (i < n - 1) {
+          const v0 = i * 2;
+          const v1 = v0 + 1;
+          const v2 = v0 + 2;
+          const v3 = v0 + 3;
+          if (flip) idx.push(v0, v1, v2, v1, v3, v2);
+          else idx.push(v0, v2, v1, v1, v2, v3);
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      return new THREE.Mesh(geo, mat);
+    };
+
+    const kerbMat = getKerbStoneMaterial();
+    const walkMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8, side: THREE.DoubleSide });
+    const faceMat = new THREE.MeshLambertMaterial({ color: 0x64748b, side: THREE.DoubleSide });
+    const kerbLipY = curbH + 0.012;
+
+    // Non-overlapping kerbstone cap [0..0.30m] + sidewalk top [0.30..2.40m] + vertical faces
+    roadGroup.add(buildHorizontalStrip(0.0, 0.30, kerbLipY, kerbMat, true));
+    roadGroup.add(buildHorizontalStrip(0.30, 2.40, curbH, walkMat, false));
+    roadGroup.add(buildVerticalStrip(0.0, 0.0, kerbLipY, faceMat));
+    roadGroup.add(buildVerticalStrip(0.30, curbH, kerbLipY, faceMat));
+    roadGroup.add(buildVerticalStrip(2.40, 0.0, curbH, faceMat));
+  }
+
   function buildGiveWayScenario(sc) {
     const apprLeftX = -LANE_W;
     const apprRightX = LANE_W;
@@ -1691,9 +1846,6 @@
     const asphaltMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
     const whiteMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
     const markerMat = new THREE.MeshBasicMaterial({ color: 0xcbd5e1, transparent: true, opacity: 0.65 });
-    const curbTopMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
-    const curbWallA = new THREE.MeshLambertMaterial({ color: 0x64748b });
-    const curbWallB = new THREE.MeshLambertMaterial({ color: 0x475569 });
     const curbH = 0.24;
 
     const buildCurbArc = (pStart, corner, pEnd, radius) => {
@@ -1721,29 +1873,7 @@
     };
 
     const addCurbMesh = (pts, sideSign) => {
-      for (let i = 0; i < pts.length - 1; i++) {
-        const a = pts[i];
-        const b = pts[i + 1];
-        const dx = b.x - a.x;
-        const dz = b.z - a.z;
-        const len = Math.hypot(dx, dz);
-        if (len < 0.05) continue;
-        const ang = Math.atan2(dz, dx);
-        const wall = new THREE.Mesh(
-          new THREE.BoxGeometry(len + 0.04, curbH, 0.35),
-          i % 2 === 0 ? curbWallA : curbWallB
-        );
-        wall.position.set((a.x + b.x) / 2, curbH / 2, (a.z + b.z) / 2);
-        wall.rotation.y = -ang;
-        roadGroup.add(wall);
-
-        const walk = new THREE.Mesh(new THREE.BoxGeometry(len + 0.05, curbH, 2.2), curbTopMat);
-        const nx = sideSign * (dz / len);
-        const nz = sideSign * (-dx / len);
-        walk.position.set((a.x + b.x) / 2 + nx * 1.15, curbH / 2, (a.z + b.z) / 2 + nz * 1.15);
-        walk.rotation.y = -ang;
-        roadGroup.add(walk);
-      }
+      addCleanCurbAndSidewalk(pts, sideSign, curbH);
     };
 
     // Common Approach Road markings (centerline, distance bars, arrows)
@@ -1923,7 +2053,8 @@
     addCurbMesh(rightCurb, -1);
     addCurbMesh(farSlipCurb, -1);
 
-    // Outward sidewalk bisector at right gore corner so bollard sits cleanly behind the curb
+    // Outward sidewalk bisector from actual rounded gore kerb apex so bollard sits cleanly behind the curb
+    const goreArcMid = rightCurb[Math.floor(rightCurb.length / 2)];
     const gBx = 1 - nrm.x;
     const gBz = -nrm.z;
     const gBl = Math.hypot(gBx, gBz) || 1;
@@ -1931,7 +2062,7 @@
       new THREE.CylinderGeometry(0.14, 0.16, 0.9, 10),
       new THREE.MeshLambertMaterial({ color: 0xfbbf24 })
     );
-    goreBollard.position.set(rightGore.x + (gBx / gBl) * 1.4, 0.45, rightGore.z + (gBz / gBl) * 1.4);
+    goreBollard.position.set(goreArcMid.x + (gBx / gBl) * 1.15, 0.45, goreArcMid.z + (gBz / gBl) * 1.15);
     roadGroup.add(goreBollard);
 
     // Place Give Way sign strictly on left sidewalk south of leftCorner (never on slip-road asphalt)
@@ -2121,21 +2252,10 @@
     const whiteMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
     const yellowLineMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
     const markerMat = new THREE.MeshBasicMaterial({ color: 0xcbd5e1, transparent: true, opacity: 0.65 });
-    const curbTopMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
-    const curbWallA = new THREE.MeshLambertMaterial({ color: 0x64748b });
-    const curbWallB = new THREE.MeshLambertMaterial({ color: 0x475569 });
-    const curbFaceMat = new THREE.MeshLambertMaterial({ color: 0x64748b, side: THREE.DoubleSide });
 
-    // 2. Road Asphalt + Sidewalks + Vertical Kerb Walls
+    // 2. Continuous Road Asphalt + Zero-Z-Fighting Kerbstones & Sidewalks
     roadGroup.add(buildFlatRibbon(samples, -LANE_W, LANE_W, 0.004, asphaltMat));
-    roadGroup.add(buildFlatRibbon(samples, -LANE_W - 2.4, -LANE_W, curbH, curbTopMat));
-    roadGroup.add(buildFlatRibbon(samples, LANE_W, LANE_W + 2.4, curbH, curbTopMat));
-    roadGroup.add(buildVertRibbon(samples, -LANE_W, 0, curbH, false, curbFaceMat));
-    roadGroup.add(buildVertRibbon(samples, LANE_W, 0, curbH, true, curbFaceMat));
-    roadGroup.add(buildVertRibbon(samples, -LANE_W - 2.4, 0, curbH, true, curbFaceMat));
-    roadGroup.add(buildVertRibbon(samples, LANE_W + 2.4, 0, curbH, false, curbFaceMat));
 
-    // Alternating kerbstone edge strips along left & right kerbs for razor-sharp mirror depth perception
     const leftCurb = [];
     const rightCurb = [];
     for (let i = 0; i < samples.length; i++) {
@@ -2143,28 +2263,8 @@
       leftCurb.push({ x: s.x - s.rx * LANE_W, z: s.z - s.rz * LANE_W });
       rightCurb.push({ x: s.x + s.rx * LANE_W, z: s.z + s.rz * LANE_W });
     }
-    const addKerbLipBlocks = (pts, sideSign) => {
-      for (let i = 0; i < pts.length - 1; i++) {
-        const a = pts[i];
-        const b = pts[i + 1];
-        const dx = b.x - a.x;
-        const dz = b.z - a.z;
-        const len = Math.hypot(dx, dz);
-        if (len < 0.05) continue;
-        const ang = Math.atan2(dz, dx);
-        const nx = sideSign * (dz / len);
-        const nz = sideSign * (-dx / len);
-        const lip = new THREE.Mesh(
-          new THREE.BoxGeometry(len + 0.03, 0.04, 0.28),
-          i % 2 === 0 ? curbWallA : curbWallB
-        );
-        lip.position.set((a.x + b.x) / 2 + nx * 0.14, curbH + 0.015, (a.z + b.z) / 2 + nz * 0.14);
-        lip.rotation.y = -ang;
-        roadGroup.add(lip);
-      }
-    };
-    addKerbLipBlocks(leftCurb, 1);
-    addKerbLipBlocks(rightCurb, -1);
+    addCleanCurbAndSidewalk(leftCurb, 1, curbH);
+    addCleanCurbAndSidewalk(rightCurb, -1, curbH);
 
     // 3. Curved Centerline (solid double white through the S-curves, dashed on straights) + Curbside Yellow Guide Lines
     roadGroup.add(buildFlatRibbon(samples, -LANE_W + 0.18, -LANE_W + 0.28, 0.02, yellowLineMat));
@@ -2456,36 +2556,13 @@
       }
 
       const curbH = 0.24;
-      const addCurbMesh = (pts, sideSign) => {
-        for (let i = 0; i < pts.length - 1; i++) {
-          const a = pts[i];
-          const b = pts[i + 1];
-          const dx = b.x - a.x;
-          const dz = b.z - a.z;
-          const len = Math.hypot(dx, dz);
-          if (len < 0.05) continue;
-          const ang = Math.atan2(dz, dx);
-          const wall = new THREE.Mesh(
-            new THREE.BoxGeometry(len + 0.04, curbH, 0.35),
-            i % 2 === 0 ? curbWallA : curbWallB
-          );
-          wall.position.set((a.x + b.x) / 2, curbH / 2, (a.z + b.z) / 2);
-          wall.rotation.y = -ang;
-          roadGroup.add(wall);
+      addCleanCurbAndSidewalk(leftCurb, 1, curbH);
+      addCleanCurbAndSidewalk(rightCurb, -1, curbH);
 
-          const walk = new THREE.Mesh(new THREE.BoxGeometry(len + 0.05, curbH, 2.2), curbTopMat);
-          const nx = sideSign * (dz / len);
-          const nz = sideSign * (-dx / len);
-          walk.position.set((a.x + b.x) / 2 + nx * 1.15, curbH / 2, (a.z + b.z) / 2 + nz * 1.15);
-          walk.rotation.y = -ang;
-          roadGroup.add(walk);
-        }
-      };
-      addCurbMesh(leftCurb, 1);
-      addCurbMesh(rightCurb, -1);
-
-      const corner = sc.turnDir === -1 ? leftCorner : rightCorner;
-      // True outward sidewalk bisector guarantees corner bollard & lamp never sit on road asphalt
+      // Anchor corner bollard & lamp strictly behind the ACTUAL rounded kerb arc apex
+      // (using the sharp corner intersection put the yellow bollard inside wide-radius left turns!)
+      const targetCurb = sc.turnDir === -1 ? leftCurb : rightCurb;
+      const arcMid = targetCurb[Math.floor(targetCurb.length / 2)];
       const outApprX = sc.turnDir === -1 ? -1 : 1;
       const outExitX = sc.turnDir === -1 ? -nrm.x : nrm.x;
       const outExitZ = sc.turnDir === -1 ? -nrm.z : nrm.z;
@@ -2497,7 +2574,7 @@
         new THREE.CylinderGeometry(0.16, 0.18, 0.9, 10),
         new THREE.MeshLambertMaterial({ color: 0xfbbf24 })
       );
-      bollard.position.set(corner.x + bisX * 0.9, 0.45, corner.z + bisZ * 0.9);
+      bollard.position.set(arcMid.x + bisX * 1.15, 0.45, arcMid.z + bisZ * 1.15);
       roadGroup.add(bollard);
 
       const lampMat = new THREE.MeshLambertMaterial({ color: 0x475569 });
@@ -2505,7 +2582,7 @@
         { x: apprLeftX - 1.2, z: 14 }, { x: apprRightX + 1.2, z: 14 },
         { x: apprLeftX - 1.2, z: 28 }, { x: apprRightX + 1.2, z: 28 },
         { x: apprLeftX - 1.2, z: 42 }, { x: apprRightX + 1.2, z: 42 },
-        { x: corner.x + bisX * 2.0, z: corner.z + bisZ * 2.0 }
+        { x: arcMid.x + bisX * 2.1, z: arcMid.z + bisZ * 2.1 }
       ].forEach((lp) => {
         const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 5.2, 6), lampMat);
         pole.position.set(lp.x, 2.6, lp.z);
