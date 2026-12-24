@@ -320,6 +320,40 @@ html, body {
   50% { box-shadow: 0 0 0 6px rgba(249, 115, 22, 0); }
 }
 
+/* HKSM Sha Tin Compound Minimap & Zone Buttons */
+#compoundMinimapWrap {
+  position: absolute;
+  bottom: 42px;
+  right: 8px;
+  width: 224px;
+  z-index: 12;
+  background: rgba(15, 23, 42, 0.90);
+  border: 1.5px solid #475569;
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+}
+#compoundMinimapWrap.minimap-collapsed #compoundMinimapCanvas {
+  display: none;
+}
+#compoundMinimapCanvas {
+  display: block;
+  width: 222px;
+  height: 158px;
+}
+.zone-spawn-btn {
+  min-height: 30px;
+  transition: background 0.12s ease, border-color 0.12s ease, transform 0.08s ease;
+}
+.zone-spawn-btn:active {
+  transform: scale(0.96);
+}
+.zone-spawn-btn.zone-active {
+  background: #0284c7 !important;
+  border-color: #7dd3fc !important;
+  color: #ffffff !important;
+}
+
 /* Mobile / Narrow Portrait (< 768px) */
 @media (max-width: 767px) {
   #mainContainer { flex-direction: column; }

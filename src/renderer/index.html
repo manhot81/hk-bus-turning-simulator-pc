@@ -36,6 +36,7 @@
         <option value="8">9. Give Way Left (Slip Road 讓路匯入)</option>
         <option value="9">10. Large S-Curve (Left → Right 大S彎左轉右)</option>
         <option value="10">11. Large S-Curve (Right → Left 大S彎右轉左)</option>
+        <option value="11">12. HKSM Sha Tin Driving Centre (沙田安全駕駛中心 場內場)</option>
       </select>
 
       <div class="flex items-center gap-1 shrink-0" role="group" aria-label="Camera views">
@@ -117,6 +118,18 @@
           <span class="text-slate-500">|</span>
           <span id="inputSourceBadge" class="text-[10px] font-semibold text-slate-300">KB / Mouse</span>
         </div>
+      </div>
+
+      <!-- Live HKSM Sha Tin Compound Minimap (shown only on HKSM Sha Tin map) -->
+      <div id="compoundMinimapWrap" class="hidden">
+        <div class="flex items-center justify-between px-2 py-1 bg-slate-900/95 border-b border-slate-700 text-[10px]">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <span class="font-extrabold text-amber-300 shrink-0">HKSM 沙田</span>
+            <span id="compoundZoneLabel" class="text-sky-300 font-semibold truncate">Main Gate</span>
+          </div>
+          <button id="toggleMinimapBtn" type="button" class="text-slate-300 hover:text-white font-bold px-1 rounded">▾</button>
+        </div>
+        <canvas id="compoundMinimapCanvas" width="222" height="158"></canvas>
       </div>
 
       <!-- Look Left / Look Right Quick-Peek Controls (Driver View / Give Way check) -->
@@ -207,6 +220,22 @@
           <span>Hold 9 km/h</span>
           <span class="text-[10px] font-medium text-slate-300/90">Cruise · OFF</span>
         </button>
+      </div>
+
+      <!-- HKSM Sha Tin Quick-Spawn Zones (shown only on HKSM Sha Tin map) -->
+      <div id="compoundZonesPanel" class="hidden bg-slate-800/90 border border-amber-500/40 rounded-xl p-2.5 text-xs w-full shrink-0 space-y-1.5">
+        <div class="flex items-center justify-between">
+          <span class="font-bold text-amber-300 uppercase tracking-wide text-[11px]">HKSM Sha Tin Zones</span>
+          <span class="text-[10px] text-slate-400">Free-drive or Jump</span>
+        </div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button type="button" data-zone="gate" class="zone-spawn-btn zone-active bg-slate-900 hover:bg-slate-700 border border-slate-600 rounded-lg px-2 py-1 text-[10px] font-bold text-slate-100 text-left">1. Gate / Loop 出發</button>
+          <button type="button" data-zone="roundabout" class="zone-spawn-btn bg-slate-900 hover:bg-slate-700 border border-slate-600 rounded-lg px-2 py-1 text-[10px] font-bold text-slate-100 text-left">2. Roundabout 迴旋處</button>
+          <button type="button" data-zone="scurve" class="zone-spawn-btn bg-slate-900 hover:bg-slate-700 border border-slate-600 rounded-lg px-2 py-1 text-[10px] font-bold text-slate-100 text-left">3. North S-Curve 大S彎</button>
+          <button type="button" data-zone="parking" class="zone-spawn-btn bg-slate-900 hover:bg-slate-700 border border-slate-600 rounded-lg px-2 py-1 text-[10px] font-bold text-slate-100 text-left">4. S &amp; L Parking 泊位</button>
+          <button type="button" data-zone="turn3pt" class="zone-spawn-btn bg-slate-900 hover:bg-slate-700 border border-slate-600 rounded-lg px-2 py-1 text-[10px] font-bold text-slate-100 text-left">5. 3-Point Turn 掉頭</button>
+          <button type="button" data-zone="busbay" class="zone-spawn-btn bg-slate-900 hover:bg-slate-700 border border-slate-600 rounded-lg px-2 py-1 text-[10px] font-bold text-slate-100 text-left">6. Bus Bay 巴士訓練區</button>
+        </div>
       </div>
 
       <!-- Collapsible Road Edge Telemetry -->

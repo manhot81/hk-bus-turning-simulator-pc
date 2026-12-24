@@ -186,8 +186,19 @@
     { name: 'Give Way Right (T-Junction)', turnDir: 1, turnDeg: 90, curbRadius: 2.8, exitLanes: 2, targetLaneIdx: 1, isGiveWay: true, giveWayType: 't-right', tip: 'HK Give Way Right (讓路右轉): yield at the double broken line, check BOTH Right (X) and Left (Z) for a clear gap in both lanes, pull past the centerline, then turn into the far lane.' },
     { name: 'Give Way Left (Slip Road)', turnDir: -1, turnDeg: -52, curbRadius: 3.2, exitLanes: 2, targetLaneIdx: 0, isGiveWay: true, giveWayType: 'slip-left', tip: 'HK Give Way Slip Road (讓路左轉匯入): angle along the slip lane, yield at the double broken line while checking Right (X) for main-road traffic, and merge smoothly without clipping the kerb or splitter island.' },
     { name: 'Large S-Curve (Left → Right)', turnDir: -1, turnDeg: -105, curbRadius: 11.0, exitLanes: 2, targetLaneIdx: 0, isLargeSCurve: true, curveRadius: 14.5, curveSweepDeg: 105, transitionLen: 10.0, tip: 'Large S-Curve (Left → Right 大S彎): hold a steady ~10–14 km/h through the sweeping left bend watching L MIRROR, let the MOZA return force unwind smoothly through the 10m straight, then feed right lock watching R MIRROR.' },
-    { name: 'Large S-Curve (Right → Left)', turnDir: 1, turnDeg: 105, curbRadius: 11.0, exitLanes: 2, targetLaneIdx: 0, isLargeSCurve: true, curveRadius: 14.5, curveSweepDeg: 105, transitionLen: 10.0, tip: 'Large S-Curve (Right → Left 大S彎): enter the sweeping right bend watching R MIRROR and oncoming lane clearance, unwind smoothly across the 10m straight, then commit into the sweeping left bend watching L MIRROR.' }
+    { name: 'Large S-Curve (Right → Left)', turnDir: 1, turnDeg: 105, curbRadius: 11.0, exitLanes: 2, targetLaneIdx: 0, isLargeSCurve: true, curveRadius: 14.5, curveSweepDeg: 105, transitionLen: 10.0, tip: 'Large S-Curve (Right → Left 大S彎): enter the sweeping right bend watching R MIRROR and oncoming lane clearance, unwind smoothly across the 10m straight, then commit into the sweeping left bend watching L MIRROR.' },
+    { name: 'HKSM Sha Tin Driving Centre (沙田駕院)', turnDir: -1, turnDeg: -90, curbRadius: 8.0, exitLanes: 2, targetLaneIdx: 0, isHksmShatin: true, tip: 'HKSM Sha Tin Safety Driving Centre (沙田安全駕駛中心 · 138 Sha Tin Wai Rd): Free-drive the 440m outer circuit, North S-Curve, Central Roundabout, Give Way junctions, S/L Parking Bays, Narrow 3-Point Turn, and 7m/12m Bus Bays — or click any Zone button to jump directly there.' }
   ];
+
+  // Quick-spawn points inside the HKSM Sha Tin Safety Driving Centre compound
+  const SHATIN_ZONES = {
+    gate: { id: 'gate', label: 'Main Gate / South Blvd', x: 24.0, z: 43.85, heading: Math.PI },
+    roundabout: { id: 'roundabout', label: 'Central Roundabout', x: -1.85, z: 24.5, heading: -Math.PI / 2 },
+    scurve: { id: 'scurve', label: 'North S-Curve', x: -65.85, z: -22.0, heading: -Math.PI / 2 },
+    parking: { id: 'parking', label: 'S & L Parking Arena', x: -25.0, z: 23.0, heading: Math.PI },
+    turn3pt: { id: 'turn3pt', label: '3-Point Turn Zone', x: -49.0, z: -22.0, heading: 0, busX: -28.0, busZ: -19.0 },
+    busbay: { id: 'busbay', label: 'Bus & Heavy Vehicle Bay', x: 42.0, z: -12.5, heading: Math.PI }
+  };
 
   const MIRROR_SIZES = ['L', 'XL', 'M', 'Off'];
   const GEARS = ['R', 'N', 'D'];
@@ -209,6 +220,14 @@
   const fullscreenBtn = document.getElementById('fullscreenBtn');
   const btnLookLeft = document.getElementById('btnLookLeft');
   const btnLookRight = document.getElementById('btnLookRight');
+
+  const compoundMinimapWrap = document.getElementById('compoundMinimapWrap');
+  const compoundMinimapCanvas = document.getElementById('compoundMinimapCanvas');
+  const compoundMinimapCtx = compoundMinimapCanvas ? compoundMinimapCanvas.getContext('2d') : null;
+  const compoundZoneLabel = document.getElementById('compoundZoneLabel');
+  const toggleMinimapBtn = document.getElementById('toggleMinimapBtn');
+  const compoundZonesPanel = document.getElementById('compoundZonesPanel');
+  const zoneSpawnBtns = document.querySelectorAll('.zone-spawn-btn');
 
   const wheelSetupBtn = document.getElementById('wheelSetupBtn');
   const wheelStatusDot = document.getElementById('wheelStatusDot');
@@ -264,6 +283,8 @@
   const mirrorUpDownSlider = document.getElementById('mirrorUpDownSlider');
   const mirrorUpDownVal = document.getElementById('mirrorUpDownVal');
   const resetMirrorAimBtn = document.getElementById('resetMirrorAimBtn');
+
+  let activeShatinZone = 'gate';
 
   // Wheel Modal Elements
   const wheelModal = document.getElementById('wheelModal');
@@ -2396,6 +2417,1026 @@
     return { sc, leftCurb, rightCurb, extraCurbs: [] };
   }
 
+  // =========================================================================
+  // 7.5 HKSM SHA TIN SAFETY DRIVING CENTRE (沙田安全駕駛中心 場內訓練場)
+  // =========================================================================
+  function createCanvasSignTexture(lines, opts) {
+    const cfg = opts || {};
+    const c = document.createElement('canvas');
+    c.width = cfg.w || 512;
+    c.height = cfg.h || 160;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = cfg.bg || '#0f2f6b';
+    ctx.fillRect(0, 0, c.width, c.height);
+    if (cfg.border) {
+      ctx.strokeStyle = cfg.border;
+      ctx.lineWidth = cfg.borderW || 8;
+      ctx.strokeRect(6, 6, c.width - 12, c.height - 12);
+    }
+    if (cfg.accentBar) {
+      ctx.fillStyle = cfg.accentBar;
+      ctx.fillRect(0, c.height - 18, c.width, 18);
+    }
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const count = lines.length;
+    for (let i = 0; i < count; i++) {
+      const ln = typeof lines[i] === 'string' ? { text: lines[i] } : lines[i];
+      ctx.fillStyle = ln.color || '#ffffff';
+      ctx.font = ln.font || 'bold 42px "Segoe UI", "Microsoft JhengHei", Arial, sans-serif';
+      const y = ((i + 0.5) / count) * (cfg.accentBar ? c.height - 18 : c.height);
+      ctx.fillText(ln.text, c.width / 2, y);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  function createGroundLabelTexture(mainText, subText, color) {
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 192;
+    const ctx = c.getContext('2d');
+    ctx.clearRect(0, 0, c.width, c.height);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = color || '#f8fafc';
+    ctx.font = '900 62px "Segoe UI", "Microsoft JhengHei", Arial, sans-serif';
+    ctx.fillText(mainText, 256, subText ? 68 : 96);
+    if (subText) {
+      ctx.font = '800 44px "Segoe UI", "Microsoft JhengHei", Arial, sans-serif';
+      ctx.fillStyle = '#fde047';
+      ctx.fillText(subText, 256, 138);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  function createRoundaboutSignTexture() {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 256;
+    const ctx = c.getContext('2d');
+    ctx.clearRect(0, 0, 256, 256);
+    ctx.beginPath();
+    ctx.arc(128, 128, 114, 0, Math.PI * 2);
+    ctx.fillStyle = '#1d4ed8';
+    ctx.fill();
+    ctx.lineWidth = 10;
+    ctx.strokeStyle = '#ffffff';
+    ctx.stroke();
+
+    // Three clockwise HK roundabout arrows
+    ctx.strokeStyle = '#ffffff';
+    ctx.fillStyle = '#ffffff';
+    ctx.lineWidth = 16;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 3; i++) {
+      const a0 = (i * Math.PI * 2) / 3 - Math.PI / 2 + 0.22;
+      const a1 = a0 + 1.32;
+      ctx.beginPath();
+      ctx.arc(128, 128, 62, a0, a1, false);
+      ctx.stroke();
+      const tipX = 128 + Math.cos(a1 + 0.16) * 62;
+      const tipY = 128 + Math.sin(a1 + 0.16) * 62;
+      const tx = -Math.sin(a1);
+      const ty = Math.cos(a1);
+      const rx = Math.cos(a1);
+      const ry = Math.sin(a1);
+      ctx.beginPath();
+      ctx.moveTo(tipX + tx * 16, tipY + ty * 16);
+      ctx.lineTo(tipX - tx * 12 + rx * 16, tipY - ty * 12 + ry * 16);
+      ctx.lineTo(tipX - tx * 12 - rx * 16, tipY - ty * 12 - ry * 16);
+      ctx.closePath();
+      ctx.fill();
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  let cachedHazardKerbMat = null;
+  function getHazardKerbMaterial() {
+    if (cachedHazardKerbMat) return cachedHazardKerbMat;
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 64;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(0, 0, 64, 64);
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(64, 0, 64, 64);
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(8, 1);
+    tex.needsUpdate = true;
+    cachedHazardKerbMat = new THREE.MeshLambertMaterial({ map: tex });
+    return cachedHazardKerbMat;
+  }
+
+  function buildHksmShatinScenario(sc) {
+    const roadHalf = 3.7; // 7.4m wide two-way compound road (fits 12m double-deck bus comfortably)
+    const curbH = 0.22;
+    const extraCurbs = [];
+
+    const asphaltMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
+    const whiteMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+    const yellowMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+    const kerbConcreteMat = new THREE.MeshLambertMaterial({ color: 0x64748b });
+    const turfMat = new THREE.MeshLambertMaterial({ color: 0x2f6f44 });
+    const poleMat = new THREE.MeshLambertMaterial({ color: 0x475569 });
+    const redMat = new THREE.MeshLambertMaterial({ color: 0xdc2626 });
+    const hksmBlueMat = new THREE.MeshLambertMaterial({ color: 0x1e3a8a });
+    const wallMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
+    const hazardMat = getHazardKerbMaterial();
+
+    // 1. Unified single compound tarmac yard (zero overlapping asphalt strips -> zero z-fighting!)
+    const yard = new THREE.Mesh(new THREE.PlaneGeometry(148, 108), asphaltMat);
+    yard.rotation.x = -Math.PI / 2;
+    yard.position.set(0, 0.002, -2.0); // x: -74..+74, z: -56..+52
+    roadGroup.add(yard);
+
+    // Subtle colored zone tarmac tints at y = 0.008 (non-overlapping inside the 4 quadrants)
+    const addZoneTint = (cx, cz, w, d, hex) => {
+      const m = new THREE.Mesh(
+        new THREE.PlaneGeometry(w, d),
+        new THREE.MeshBasicMaterial({ color: hex, transparent: true, opacity: 0.14 })
+      );
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(cx, 0.008, cz);
+      roadGroup.add(m);
+    };
+    addZoneTint(-34.0, 21.5, 48.0, 28.5, 0x38bdf8);  // SW: S & L Parking
+    addZoneTint(-34.0, -20.5, 48.0, 27.0, 0xf59e0b); // NW: 3-Point Turn
+    addZoneTint(34.0, -20.5, 48.0, 27.0, 0x10b981);  // NE: Bus & Heavy Bays
+    addZoneTint(34.0, 21.5, 48.0, 28.5, 0x818cf8);   // SE: Staging & Hill/Stop
+
+    // Helper: Flat painted line / strip at y = 0.016
+    const addPaintRect = (cx, cz, w, d, mat, rotY, y) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat);
+      m.rotation.x = -Math.PI / 2;
+      if (rotY) m.rotation.z = rotY;
+      m.position.set(cx, y || 0.016, cz);
+      roadGroup.add(m);
+    };
+
+    // Helper: Painted ground label at y = 0.022
+    const addGroundLabel = (cx, cz, w, d, mainTxt, subTxt, rotY, color) => {
+      const m = new THREE.Mesh(
+        new THREE.PlaneGeometry(w, d),
+        new THREE.MeshBasicMaterial({
+          map: createGroundLabelTexture(mainTxt, subTxt, color),
+          transparent: true,
+          depthWrite: false
+        })
+      );
+      m.rotation.x = -Math.PI / 2;
+      if (rotY) m.rotation.z = rotY;
+      m.position.set(cx, 0.022, cz);
+      roadGroup.add(m);
+    };
+
+    // Helper: Clean non-overlapping raised kerb bar (with optional inset green turf top) + curb telemetry
+    const addCurbBar = (x1, z1, x2, z2, halfThick, height, withTurf, isHazard) => {
+      const dx = x2 - x1;
+      const dz = z2 - z1;
+      const len = Math.hypot(dx, dz);
+      if (len < 0.2) return;
+      const ang = Math.atan2(dz, dx);
+      const cx = (x1 + x2) / 2;
+      const cz = (z1 + z2) / 2;
+      const h = height || curbH;
+      const ht = halfThick || 0.5;
+      const mat = isHazard ? hazardMat : kerbConcreteMat;
+
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(len, h, ht * 2), mat);
+      bar.position.set(cx, h / 2, cz);
+      bar.rotation.y = -ang;
+      roadGroup.add(bar);
+
+      if (withTurf && len > 0.8 && ht >= 0.4) {
+        const turf = new THREE.Mesh(new THREE.BoxGeometry(len - 0.3, 0.02, Math.max(0.2, ht * 2 - 0.28)), turfMat);
+        turf.position.set(cx, h + 0.012, cz);
+        turf.rotation.y = -ang;
+        roadGroup.add(turf);
+      }
+
+      // Register both long kerb edges for live Left/Right mirror clearance & FFB jolt
+      const nx = -dz / len;
+      const nz = dx / len;
+      extraCurbs.push([
+        { x: x1 + nx * ht, z: z1 + nz * ht },
+        { x: x2 + nx * ht, z: z2 + nz * ht }
+      ]);
+      extraCurbs.push([
+        { x: x1 - nx * ht, z: z1 - nz * ht },
+        { x: x2 - nx * ht, z: z2 - nz * ht }
+      ]);
+    };
+
+    // Helper: Thin HKSM red-and-white parking sight pole (1.55m tall, placed strictly outside bay lines)
+    const addSightPole = (px, pz) => {
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.10, 0.14, 8), poleMat);
+      base.position.set(px, 0.07, pz);
+      roadGroup.add(base);
+      for (let k = 0; k < 5; k++) {
+        const seg = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.028, 0.028, 0.28, 8),
+          k % 2 === 0 ? redMat : whiteMat
+        );
+        seg.position.set(px, 0.28 + k * 0.28, pz);
+        roadGroup.add(seg);
+      }
+    };
+
+    // Helper: 3D HK Give Way markings + sign at an arbitrary position & heading (heading = direction vehicle drives toward Give Way line)
+    const addDirectionalGiveWay = (lineX, lineZ, heading, laneHalf) => {
+      const tx = Math.cos(heading);
+      const tz = Math.sin(heading);
+      const rx = -tz;
+      const rz = tx;
+      // HK left lane spans lateral offset [-laneHalf, 0] along r
+      const dashCount = 4;
+      for (let r = 0; r < 2; r++) {
+        const along = r === 0 ? -0.17 : 0.17;
+        for (let i = 0; i < dashCount; i++) {
+          const lat = -laneHalf + 0.45 + (i / (dashCount - 1)) * (laneHalf - 0.9);
+          addPaintRect(
+            lineX + tx * along + rx * lat,
+            lineZ + tz * along + rz * lat,
+            0.14,
+            0.54,
+            whiteMat,
+            -heading,
+            0.017
+          );
+        }
+      }
+      // Inverted white Give Way triangle 3.4m upstream of the Give Way line
+      const triMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.5, 2.15),
+        new THREE.MeshBasicMaterial({ map: createGiveWayRoadTexture(), transparent: true, depthWrite: false })
+      );
+      triMesh.rotation.x = -Math.PI / 2;
+      triMesh.rotation.z = -(heading + Math.PI / 2);
+      triMesh.position.set(
+        lineX - tx * 3.4 - rx * (laneHalf / 2),
+        0.020,
+        lineZ - tz * 3.4 - rz * (laneHalf / 2)
+      );
+      roadGroup.add(triMesh);
+
+      // 3D Give Way sign 1.35m left of kerb (strictly off the asphalt!)
+      const sx = lineX - tx * 1.4 - rx * (laneHalf + 1.35);
+      const sz = lineZ - tz * 1.4 - rz * (laneHalf + 1.35);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 2.4, 8), poleMat);
+      pole.position.set(sx, 1.2, sz);
+      roadGroup.add(pole);
+      const signBoard = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.88, 0.88),
+        new THREE.MeshBasicMaterial({ map: createGiveWaySignTexture(), transparent: true, side: THREE.DoubleSide })
+      );
+      signBoard.position.set(sx, 2.25, sz);
+      signBoard.rotation.y = Math.atan2(-tx, -tz);
+      roadGroup.add(signBoard);
+    };
+
+    // =========================================================================
+    // 2. CLOSED C1-CONTINUOUS OUTER PERIMETER LOOP (Clockwise, 440m circuit)
+    // =========================================================================
+    const loopPts = [];
+    const pushLoop = (x, z, segTag) => {
+      if (loopPts.length > 0) {
+        const p = loopPts[loopPts.length - 1];
+        if (Math.hypot(x - p.x, z - p.z) < 0.05) return;
+      }
+      loopPts.push({ x, z, seg: segTag });
+    };
+
+    // South Straight: (+54, +42) -> (-54, +42)
+    for (let i = 0; i <= 54; i++) pushLoop(54 - (108 * i) / 54, 42.0, 'south');
+    // SW Quarter-Arc (R = 10, center (-54, +32))
+    for (let i = 1; i <= 14; i++) {
+      const a = Math.PI / 2 + (Math.PI / 2) * (i / 14);
+      pushLoop(-54 + 10 * Math.cos(a), 32 + 10 * Math.sin(a), 'sw');
+    }
+    // West Straight: (-64, +32) -> (-64, -33.0)
+    for (let i = 1; i <= 32; i++) pushLoop(-64.0, 32.0 - (65.0 * i) / 32, 'west');
+    // NW Quarter-Arc (R = 12, center (-52, -33.0))
+    for (let i = 1; i <= 16; i++) {
+      const a = Math.PI + (Math.PI / 2) * (i / 16);
+      pushLoop(-52 + 12 * Math.cos(a), -33.0 + 12 * Math.sin(a), 'nw');
+    }
+    // North Sweeping S-Curve: x from -52 to +52, C1-zero-slope at both ends!
+    for (let i = 1; i <= 64; i++) {
+      const u = i / 64;
+      const x = -52 + 104 * u;
+      const z = -45.0 - 4.8 * Math.sin(Math.PI * u) * Math.sin(2 * Math.PI * u);
+      pushLoop(x, z, 'north-scurve');
+    }
+    // NE Quarter-Arc (R = 12, center (+52, -33.0))
+    for (let i = 1; i <= 16; i++) {
+      const a = -Math.PI / 2 + (Math.PI / 2) * (i / 16);
+      pushLoop(52 + 12 * Math.cos(a), -33.0 + 12 * Math.sin(a), 'ne');
+    }
+    // East Straight: (+64, -33.0) -> (+64, +32)
+    for (let i = 1; i <= 32; i++) pushLoop(64.0, -33.0 + (65.0 * i) / 32, 'east');
+    // SE Quarter-Arc (R = 10, center (+54, +32))
+    for (let i = 1; i <= 14; i++) {
+      const a = (Math.PI / 2) * (i / 14);
+      pushLoop(54 + 10 * Math.cos(a), 32 + 10 * Math.sin(a), 'se');
+    }
+
+    // Compute smooth tangents, outward normals, and cumulative distance on loopPts
+    let loopLen = 0;
+    for (let i = 0; i < loopPts.length; i++) {
+      const prev = loopPts[(i - 1 + loopPts.length) % loopPts.length];
+      const next = loopPts[(i + 1) % loopPts.length];
+      const dx = next.x - prev.x;
+      const dz = next.z - prev.z;
+      const l = Math.hypot(dx, dz) || 1;
+      loopPts[i].tx = dx / l;
+      loopPts[i].tz = dz / l;
+      loopPts[i].h = Math.atan2(dz, dx);
+      // Clockwise loop -> outward normal = (tz, -tx) (to the LEFT of clockwise travel!)
+      loopPts[i].outX = loopPts[i].tz;
+      loopPts[i].outZ = -loopPts[i].tx;
+      if (i > 0) loopLen += Math.hypot(loopPts[i].x - loopPts[i - 1].x, loopPts[i].z - loopPts[i - 1].z);
+      loopPts[i].dist = loopLen;
+    }
+
+    // Build ONE continuous outer perimeter kerb with a 14m Main Gate opening at x in [12, 26] on South Straight
+    const outerKerbOpen = [];
+    // Find first index west of gate (x <= 12 on south) and wrap around to last index east of gate (x >= 26 on south)
+    let startIdx = 0;
+    for (let i = 0; i < loopPts.length; i++) {
+      if (loopPts[i].seg === 'south' && loopPts[i].x <= 12.01) { startIdx = i; break; }
+    }
+    for (let k = 0; k < loopPts.length; k++) {
+      const p = loopPts[(startIdx + k) % loopPts.length];
+      if (p.seg === 'south' && p.x > 12.1 && p.x < 25.9) break;
+      outerKerbOpen.push({
+        x: p.x + p.outX * roadHalf,
+        z: p.z + p.outZ * roadHalf
+      });
+    }
+    addCleanCurbAndSidewalk(outerKerbOpen, 1, curbH);
+    extraCurbs.push(outerKerbOpen);
+
+    // Centerline markings along outer perimeter loop (double solid white on North S-Curve, dashed elsewhere)
+    for (let i = 0; i < loopPts.length - 1; i++) {
+      const a = loopPts[i];
+      const b = loopPts[i + 1];
+      const mx = (a.x + b.x) / 2;
+      const mz = (a.z + b.z) / 2;
+      const segL = Math.hypot(b.x - a.x, b.z - a.z);
+      const h = Math.atan2(b.z - a.z, b.x - a.x);
+      // Skip T-junction center overlaps
+      const nearNS = Math.abs(mx) < 4.5 && (mz > 37 || mz < -37);
+      const nearEW = Math.abs(mz) < 4.5 && Math.abs(mx) > 58;
+      if (nearNS || nearEW) continue;
+
+      if (a.seg === 'north-scurve') {
+        // Double solid white along North S-Curve
+        [-0.12, 0.12].forEach((off) => {
+          addPaintRect(mx + a.outX * off, mz + a.outZ * off, segL + 0.05, 0.11, whiteMat, -h, 0.016);
+        });
+      } else if (Math.floor(a.dist / 3.4) % 2 === 0) {
+        addPaintRect(mx, mz, segL * 0.9, 0.14, whiteMat, -h, 0.016);
+      }
+
+      // Outer yellow edge guide line (skip Main Gate)
+      const inGate = a.seg === 'south' && mx > 11.5 && mx < 26.5;
+      if (!inGate) {
+        addPaintRect(mx + a.outX * (roadHalf - 0.22), mz + a.outZ * (roadHalf - 0.22), segL + 0.05, 0.10, yellowMat, -h, 0.015);
+      }
+    }
+
+    // HK Black-and-Yellow Chevron Boards strictly OUTSIDE outer kerb of NW, North S-Curve, NE bends
+    const addOuterChevron = (pt, turnSign, sideMult) => {
+      const off = sideMult * (roadHalf + 1.45);
+      const px = pt.x + pt.outX * off;
+      const pz = pt.z + pt.outZ * off;
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 1.35, 8), poleMat);
+      post.position.set(px, 0.675, pz);
+      roadGroup.add(post);
+      const board = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.35, 0.68),
+        new THREE.MeshBasicMaterial({ map: createChevronTexture(turnSign), side: THREE.DoubleSide })
+      );
+      board.position.set(px, 1.25, pz);
+      board.rotation.y = Math.atan2(-pt.tx, -pt.tz);
+      roadGroup.add(board);
+    };
+    const nwPts = loopPts.filter((p) => p.seg === 'nw');
+    const nePts = loopPts.filter((p) => p.seg === 'ne');
+    const scPts = loopPts.filter((p) => p.seg === 'north-scurve');
+    if (nwPts.length > 6) {
+      addOuterChevron(nwPts[Math.floor(nwPts.length * 0.35)], 1, 1);
+      addOuterChevron(nwPts[Math.floor(nwPts.length * 0.72)], 1, 1);
+    }
+    if (nePts.length > 6) {
+      addOuterChevron(nePts[Math.floor(nePts.length * 0.35)], 1, 1);
+      addOuterChevron(nePts[Math.floor(nePts.length * 0.72)], 1, 1);
+    }
+    if (scPts.length > 10) {
+      addOuterChevron(scPts[Math.floor(scPts.length * 0.25)], 1, 1);
+      addOuterChevron(scPts[Math.floor(scPts.length * 0.50)], 1, 1);
+      addOuterChevron(scPts[Math.floor(scPts.length * 0.75)], -1, 1);
+    }
+
+    // =========================================================================
+    // 3. CENTRAL ROUNDABOUT (0, 0) & INTERNAL CROSS ROADS + GIVE WAYS
+    // =========================================================================
+    const rIsland = 5.0;
+    const rOuter = 13.0;
+
+    // Raised circular central island (zero z-fighting: turf top sits cleanly above concrete cylinder)
+    const islandBase = new THREE.Mesh(new THREE.CylinderGeometry(rIsland, rIsland, 0.24, 36), kerbConcreteMat);
+    islandBase.position.set(0, 0.12, 0);
+    roadGroup.add(islandBase);
+
+    const islandTurf = new THREE.Mesh(new THREE.CylinderGeometry(rIsland - 0.32, rIsland - 0.32, 0.03, 36), turfMat);
+    islandTurf.position.set(0, 0.255, 0);
+    roadGroup.add(islandTurf);
+
+    // Register roundabout island kerb ring in extraCurbs
+    const islandCurbRing = [];
+    for (let i = 0; i <= 36; i++) {
+      const a = (i / 36) * Math.PI * 2;
+      islandCurbRing.push({ x: Math.cos(a) * rIsland, z: Math.sin(a) * rIsland });
+    }
+    extraCurbs.push(islandCurbRing);
+
+    // Central ornamental tree + 4 blue HK clockwise roundabout signs inside the island (r = 3.5m)
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.30, 2.2, 8), new THREE.MeshLambertMaterial({ color: 0x78350f }));
+    trunk.position.set(0, 1.35, 0);
+    roadGroup.add(trunk);
+    const canopy = new THREE.Mesh(new THREE.DodecahedronGeometry(1.75, 1), new THREE.MeshLambertMaterial({ color: 0x15803d }));
+    canopy.position.set(0, 3.1, 0);
+    roadGroup.add(canopy);
+
+    const rSignMat = new THREE.MeshBasicMaterial({ map: createRoundaboutSignTexture(), transparent: true, side: THREE.DoubleSide });
+    [0, Math.PI / 2, Math.PI, -Math.PI / 2].forEach((ang) => {
+      const sx = Math.cos(ang) * 3.85;
+      const sz = Math.sin(ang) * 3.85;
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 1.55, 8), poleMat);
+      post.position.set(sx, 0.24 + 0.775, sz);
+      roadGroup.add(post);
+      const disc = new THREE.Mesh(new THREE.PlaneGeometry(0.76, 0.76), rSignMat);
+      disc.position.set(sx, 1.72, sz);
+      disc.rotation.y = Math.atan2(sx, sz);
+      roadGroup.add(disc);
+    });
+
+    // Circulating dashed lane ring (r = 9.0m) & clockwise directional dashes
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      const x = Math.cos(a) * 9.0;
+      const z = Math.sin(a) * 9.0;
+      const tangH = a + Math.PI / 2;
+      addPaintRect(x, z, 1.25, 0.14, whiteMat, -tangH, 0.016);
+    }
+
+    // Internal Cross Road center dashes (N-S Spine & E-W Avenue)
+    for (let z = 17.0; z <= 36.0; z += 3.4) addPaintRect(0, z, 0.14, 1.6, whiteMat, 0, 0.016);
+    for (let z = -36.5; z <= -17.0; z += 3.4) addPaintRect(0, z, 0.14, 1.6, whiteMat, 0, 0.016);
+    for (let x = 17.0; x <= 57.0; x += 3.4) addPaintRect(x, 0, 1.6, 0.14, whiteMat, 0, 0.016);
+    for (let x = -57.0; x <= -17.0; x += 3.4) addPaintRect(x, 0, 1.6, 0.14, whiteMat, 0, 0.016);
+
+    // 4 Give Way approaches entering the Central Roundabout (all 4 directions!)
+    addDirectionalGiveWay(0, 13.6, -Math.PI / 2, roadHalf);  // From South heading North
+    addDirectionalGiveWay(0, -13.6, Math.PI / 2, roadHalf);  // From North heading South
+    addDirectionalGiveWay(13.6, 0, Math.PI, roadHalf);       // From East heading West
+    addDirectionalGiveWay(-13.6, 0, 0, roadHalf);            // From West heading East
+
+    // 4 Give Way junctions where internal cross roads meet the outer perimeter loop
+    addDirectionalGiveWay(0, 38.0, Math.PI / 2, roadHalf);   // Central Spine -> South Blvd
+    addDirectionalGiveWay(0, -40.7, -Math.PI / 2, roadHalf); // Central Spine -> North S-Curve
+    addDirectionalGiveWay(-59.8, 0, Math.PI, roadHalf);      // Central Ave -> West Road
+    addDirectionalGiveWay(59.8, 0, 0, roadHalf);             // Central Ave -> East Road
+
+    // =========================================================================
+    // 4. QUADRANT DIVIDER KERB ISLANDS (Wide 13-14m Drive-In Openings!)
+    // =========================================================================
+    // Helper: Quarter-arc kerb chamfer hugging the roundabout outer circle (r = 13.5m)
+    const addRoundaboutCornerArc = (aStart, aEnd) => {
+      const arcPts = [];
+      for (let i = 0; i <= 10; i++) {
+        const a = aStart + (aEnd - aStart) * (i / 10);
+        arcPts.push({ x: Math.cos(a) * 13.5, z: Math.sin(a) * 13.5 });
+      }
+      for (let i = 0; i < arcPts.length - 1; i++) {
+        addCurbBar(arcPts[i].x, arcPts[i].z, arcPts[i + 1].x, arcPts[i + 1].z, 0.42, curbH, false, false);
+      }
+    };
+    // 4 corner arcs around roundabout (between +-3.9m road edges -> angles ~17deg..73deg in each quadrant)
+    addRoundaboutCornerArc(0.32, 1.25);                  // SE
+    addRoundaboutCornerArc(Math.PI / 2 + 0.32, Math.PI - 0.32); // SW
+    addRoundaboutCornerArc(Math.PI + 0.32, 1.5 * Math.PI - 0.32); // NW
+    addRoundaboutCornerArc(-Math.PI / 2 + 0.32, -0.32);  // NE
+
+    // --- SW QUADRANT DIVIDERS (S & L Parking Arena: x in [-59.5, -4.3], z in [4.3, 37.8]) ---
+    // North border along z = +4.4 (13m entrance gap at x in [-41, -28])
+    addCurbBar(-59.5, 4.4, -41.0, 4.4, 0.55, curbH, true, false);
+    addCurbBar(-28.0, 4.4, -12.9, 4.4, 0.55, curbH, true, false);
+    // East border along x = -4.4 (continuous from roundabout corner to South Blvd)
+    addCurbBar(-4.4, 12.9, -4.4, 37.6, 0.55, curbH, true, false);
+    // South border along z = +37.6 (13m entrance gap at x in [-26, -13])
+    addCurbBar(-54.5, 37.6, -26.0, 37.6, 0.55, curbH, true, false);
+    addCurbBar(-13.0, 37.6, -4.4, 37.6, 0.55, curbH, true, false);
+    // West border along x = -59.5 (continuous from NW-of-SW down to SW arc)
+    addCurbBar(-59.5, 4.4, -59.5, 32.5, 0.55, curbH, true, false);
+
+    // --- NW QUADRANT DIVIDERS (3-Point Turn Arena: x in [-59.5, -4.3], z in [-35.5, -4.3]) ---
+    // South border along z = -4.4 (13m entrance gap at x in [-40, -27])
+    addCurbBar(-59.5, -4.4, -40.0, -4.4, 0.55, curbH, true, false);
+    addCurbBar(-27.0, -4.4, -12.9, -4.4, 0.55, curbH, true, false);
+    // East border along x = -4.4
+    addCurbBar(-4.4, -35.5, -4.4, -12.9, 0.55, curbH, true, false);
+    // North border along z = -35.5 (stays cleanly south of North S-Curve!)
+    addCurbBar(-52.5, -35.5, -4.4, -35.5, 0.55, curbH, true, false);
+    // West border along x = -59.5 (13m entrance gap at z in [-28.5, -15.5] directly aligned with 3-Point Turn lane!)
+    addCurbBar(-59.5, -15.5, -59.5, -4.4, 0.55, curbH, true, false);
+    addCurbBar(-59.5, -31.0, -59.5, -28.5, 0.55, curbH, true, false);
+
+    // --- NE QUADRANT DIVIDERS (Bus & Heavy Vehicle Bays: x in [4.3, 59.5], z in [-35.5, -4.3]) ---
+    // South border along z = -4.4 (15m wide Bus Entrance gap at x in [28, 43]!)
+    addCurbBar(12.9, -4.4, 28.0, -4.4, 0.55, curbH, true, false);
+    addCurbBar(43.0, -4.4, 59.5, -4.4, 0.55, curbH, true, false);
+    // West border along x = +4.4
+    addCurbBar(4.4, -35.5, 4.4, -12.9, 0.55, curbH, true, false);
+    // North border along z = -35.5
+    addCurbBar(4.4, -35.5, 52.5, -35.5, 0.55, curbH, true, false);
+    // East border along x = +59.5 (15m Bus Lay-By / Entrance gap at z in [-24, -9])
+    addCurbBar(59.5, -9.0, 59.5, -4.4, 0.55, curbH, true, false);
+    addCurbBar(59.5, -31.5, 59.5, -24.0, 0.55, curbH, true, false);
+
+    // --- SE QUADRANT DIVIDERS (Test Staging & Stop/Hill-Start: x in [4.3, 59.5], z in [4.3, 37.8]) ---
+    // North border along z = +4.4 (13m gap at x in [28, 41])
+    addCurbBar(12.9, 4.4, 28.0, 4.4, 0.55, curbH, true, false);
+    addCurbBar(41.0, 4.4, 59.5, 4.4, 0.55, curbH, true, false);
+    // West border along x = +4.4 (12m gap at z in [16, 28])
+    addCurbBar(4.4, 12.9, 4.4, 16.0, 0.55, curbH, true, false);
+    addCurbBar(4.4, 28.0, 4.4, 37.6, 0.55, curbH, true, false);
+    // South border along z = +37.6 (14m Gate Exit gap at x in [28, 42])
+    addCurbBar(4.4, 37.6, 28.0, 37.6, 0.55, curbH, true, false);
+    addCurbBar(42.0, 37.6, 54.5, 37.6, 0.55, curbH, true, false);
+    // East border along x = +59.5
+    addCurbBar(59.5, 4.4, 59.5, 32.5, 0.55, curbH, true, false);
+
+    // =========================================================================
+    // 5. AUTHENTIC HKSM PART B PRACTICE ZONES INSIDE THE 4 QUADRANTS
+    // =========================================================================
+
+    // --- 5A. SW QUADRANT: 3x Parallel S-Parking Bays (S1-S3) + 4x Reverse L-Parking Bays (L1-L4) ---
+    addGroundLabel(-22.0, 21.5, 11.5, 4.2, 'S / L PARKING', '乙部泊車區', 0, '#f8fafc');
+
+    // 3 Parallel S-Parking Bays along south edge (z in [32.4, 35.2], each 7.0m x 2.8m)
+    addCurbBar(-56.0, 35.6, -34.0, 35.6, 0.24, 0.20, false, true); // Rear hazard kerb
+    addCurbBar(-56.2, 32.5, -56.2, 35.6, 0.20, 0.18, false, true); // West end stopper
+    addCurbBar(-33.8, 32.5, -33.8, 35.6, 0.20, 0.18, false, true); // East end stopper
+    for (let i = 0; i < 3; i++) {
+      const bx0 = -55.8 + i * 7.2;
+      const bx1 = bx0 + 6.9;
+      addPaintRect((bx0 + bx1) / 2, 32.5, 6.9, 0.14, whiteMat, 0, 0.016); // Front dashed/solid bay edge
+      addPaintRect(bx0, 33.95, 0.14, 2.9, whiteMat, 0, 0.016);
+      addPaintRect(bx1, 33.95, 0.14, 2.9, whiteMat, 0, 0.016);
+      addGroundLabel((bx0 + bx1) / 2, 33.9, 4.2, 1.6, `S${i + 1}`, '', 0, '#fde047');
+      addSightPole(bx0, 35.7);
+      addSightPole(bx1, 35.7);
+    }
+
+    // 4 Perpendicular L-Parking Bays along north edge (z in [7.2, 13.4], each 3.4m x 6.2m, opening South)
+    addCurbBar(-56.0, 6.9, -41.4, 6.9, 0.24, 0.20, false, true); // Rear wheel-stop kerb
+    addCurbBar(-56.2, 6.9, -56.2, 13.3, 0.20, 0.18, false, true); // West side kerb
+    addCurbBar(-41.2, 6.9, -41.2, 13.3, 0.20, 0.18, false, true); // East side kerb
+    for (let i = 0; i < 4; i++) {
+      const lx = -55.9 + i * 3.6;
+      addPaintRect(lx, 10.2, 0.14, 6.4, whiteMat, 0, 0.016);
+      addPaintRect(lx + 3.6, 10.2, 0.14, 6.4, whiteMat, 0, 0.016);
+      addGroundLabel(lx + 1.8, 10.8, 2.8, 1.5, `L${i + 1}`, '', 0, '#38bdf8');
+      addSightPole(lx, 6.8);
+    }
+    addSightPole(-41.5, 6.8);
+
+    // --- 5B. NW QUADRANT: Narrow-Road 3-Point Turn Zone (Car/Van 7.8m + 7m Bus 11.6m) ---
+    // Car/Van 7.8m-wide 3-Point Turn corridor: x in [-54, -33], z in [-25.9, -18.1]
+    addCurbBar(-54.0, -26.2, -33.0, -26.2, 0.25, 0.20, false, true);
+    addCurbBar(-54.0, -17.8, -33.0, -17.8, 0.25, 0.20, false, true);
+    addPaintRect(-43.5, -25.8, 21.0, 0.12, yellowMat, 0, 0.016);
+    addPaintRect(-43.5, -18.2, 21.0, 0.12, yellowMat, 0, 0.016);
+    addGroundLabel(-43.5, -22.0, 12.0, 3.8, '3-POINT TURN', '窄路掉頭 7.8m', 0, '#fde047');
+
+    // Bus 11.6m-wide Tight Turning Box: x in [-30, -8.5], z in [-24.8, -13.2]
+    addCurbBar(-30.0, -25.1, -8.5, -25.1, 0.25, 0.20, false, true);
+    addCurbBar(-30.0, -12.9, -8.5, -12.9, 0.25, 0.20, false, true);
+    addPaintRect(-19.25, -24.7, 21.5, 0.12, yellowMat, 0, 0.016);
+    addPaintRect(-19.25, -13.3, 21.5, 0.12, yellowMat, 0, 0.016);
+    addGroundLabel(-19.25, -19.0, 12.0, 4.0, 'BUS 3-PT TURN', '巴士掉頭 11.6m', 0, '#f8fafc');
+
+    // --- 5C. NE QUADRANT: 7m & 12m Bus Reverse Bays (B1-B3) + HK Bus Stop Lay-By ---
+    // Rear hazard kerb at z = -33.6
+    addCurbBar(13.5, -33.8, 35.5, -33.8, 0.26, 0.22, false, true);
+    addCurbBar(13.3, -33.8, 13.3, -19.2, 0.22, 0.20, false, true); // West wall of B1
+
+    // 2x 12m Double-Deck Bus Bays (B1, B2: 4.0m wide x 14.5m deep)
+    for (let i = 0; i < 2; i++) {
+      const bx = 13.6 + i * 4.4;
+      addPaintRect(bx, -26.3, 0.16, 14.5, yellowMat, 0, 0.016);
+      addPaintRect(bx + 4.0, -26.3, 0.16, 14.5, yellowMat, 0, 0.016);
+      addGroundLabel(bx + 2.0, -26.0, 3.4, 2.2, `B${i + 1}`, '12m BUS', 0, '#fde047');
+      addSightPole(bx, -33.9);
+      addSightPole(bx + 4.0, -33.9);
+    }
+    // 1x 7m Bus Bay (B3: 3.5m wide x 10.2m deep)
+    addPaintRect(23.5, -28.4, 0.16, 10.2, whiteMat, 0, 0.016);
+    addPaintRect(27.0, -28.4, 0.16, 10.2, whiteMat, 0, 0.016);
+    addGroundLabel(25.25, -28.5, 3.0, 2.0, 'B3', '7m BUS', 0, '#34d399');
+    addSightPole(23.5, -33.9);
+    addSightPole(27.0, -33.9);
+
+    addGroundLabel(40.0, -20.0, 12.0, 4.2, 'BUS TRAINING PAD', '巴士泊位及轉彎區', 0, '#a7f3d0');
+
+    // HK Bus Stop Lay-By on East Road Southbound Left Lane (x in [64.2, 67.5], z in [-22, -10])
+    addPaintRect(65.85, -22.0, 3.1, 0.16, yellowMat, 0, 0.016);
+    addPaintRect(65.85, -10.0, 3.1, 0.16, yellowMat, 0, 0.016);
+    addPaintRect(64.3, -16.0, 0.14, 12.0, yellowMat, 0, 0.016);
+    addGroundLabel(65.85, -16.0, 8.8, 2.4, 'BUS STOP', '巴士站', Math.PI / 2, '#fde047');
+    // Bus shelter canopy strictly outside East Road kerb on the outer sidewalk (x = 69.6)
+    const shelterRoof = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.14, 5.2), hksmBlueMat);
+    shelterRoof.position.set(69.6, 2.65, -16.0);
+    roadGroup.add(shelterRoof);
+    [-18.2, -13.8].forEach((sz) => {
+      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.65, 8), poleMat);
+      p.position.set(70.1, 1.325, sz);
+      roadGroup.add(p);
+    });
+
+    // --- 5D. SE QUADRANT: Test Staging Bays, Hill/Stop Practice & Examiner Kiosk ---
+    addGroundLabel(46.0, 21.0, 12.0, 4.2, 'STOP / HILL TEST', '停車起步測試區', 0, '#f8fafc');
+    // Painted STOP bar & lane
+    addPaintRect(46.0, 14.0, 8.0, 0.36, whiteMat, 0, 0.017);
+    addGroundLabel(46.0, 16.4, 5.0, 2.0, 'STOP 停', '', 0, '#f8fafc');
+    addPaintRect(42.0, 21.5, 0.14, 20.0, whiteMat, 0, 0.016);
+    addPaintRect(50.0, 21.5, 0.14, 20.0, whiteMat, 0, 0.016);
+
+    // 4 Staging Departure Bays (z in [28.0, 34.5], x in [12.0, 26.0])
+    for (let i = 0; i < 4; i++) {
+      const sx = 12.0 + i * 3.5;
+      addPaintRect(sx, 31.2, 0.12, 6.2, whiteMat, 0, 0.016);
+      addPaintRect(sx + 3.5, 31.2, 0.12, 6.2, whiteMat, 0, 0.016);
+      addGroundLabel(sx + 1.75, 31.8, 2.4, 1.3, `T${i + 1}`, '', 0, '#e2e8f0');
+    }
+    addGroundLabel(19.0, 25.5, 10.5, 2.8, 'TEST STAGING', '考試候命區', 0, '#93c5fd');
+
+    // Examiner Control Kiosk & Waiting Canopy inside SE corner (x in [10..22], z in [11..18], clear of lanes)
+    const kiosk = new THREE.Mesh(new THREE.BoxGeometry(5.5, 3.0, 3.6), new THREE.MeshLambertMaterial({ color: 0xe2e8f0 }));
+    kiosk.position.set(15.0, 1.5, 14.0);
+    roadGroup.add(kiosk);
+    const kioskRoof = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.25, 4.6), hksmBlueMat);
+    kioskRoof.position.set(15.0, 3.12, 14.0);
+    roadGroup.add(kioskRoof);
+    const kioskSign = new THREE.Mesh(
+      new THREE.PlaneGeometry(5.8, 0.9),
+      new THREE.MeshBasicMaterial({
+        map: createCanvasSignTexture([
+          { text: '運輸署考試中心 · 沙田駕院', font: 'bold 34px "Microsoft JhengHei", Arial, sans-serif', color: '#fde047' },
+          { text: 'DRIVING TEST CONTROL KIOSK', font: 'bold 24px Arial, sans-serif', color: '#ffffff' }
+        ], { w: 512, h: 112, bg: '#1e3a8a', border: '#60a5fa' }),
+        side: THREE.DoubleSide
+      })
+    );
+    kioskSign.position.set(15.0, 3.55, 16.35);
+    roadGroup.add(kioskSign);
+
+    // =========================================================================
+    // 6. HKSM SHA TIN MAIN BUILDING, GATEHOUSE, PERIMETER WALL & SHA TIN HILLS
+    // =========================================================================
+    // 3-Storey HKSM Sha Tin Main Building along South edge (x: -28..+8, z: +54..+66)
+    const bldg = new THREE.Mesh(new THREE.BoxGeometry(36, 10.5, 12), new THREE.MeshLambertMaterial({ color: 0xf1f5f9 }));
+    bldg.position.set(-10, 5.25, 60.0);
+    roadGroup.add(bldg);
+    const bldgStripe = new THREE.Mesh(new THREE.BoxGeometry(36.2, 1.2, 12.2), hksmBlueMat);
+    bldgStripe.position.set(-10, 9.4, 60.0);
+    roadGroup.add(bldgStripe);
+    const bldgRedTrim = new THREE.Mesh(new THREE.BoxGeometry(36.2, 0.35, 12.2), redMat);
+    bldgRedTrim.position.set(-10, 8.6, 60.0);
+    roadGroup.add(bldgRedTrim);
+
+    // Building windows facing North (into compound)
+    const winMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+    for (let floor = 0; floor < 2; floor++) {
+      for (let wx = -24; wx <= 4; wx += 4.6) {
+        const w = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 1.8), winMat);
+        w.position.set(wx, 2.8 + floor * 3.1, 53.95);
+        w.rotation.y = Math.PI;
+        roadGroup.add(w);
+      }
+    }
+
+    // Main HKSM Building Signboard facing the compound (-Z)
+    const mainBanner = new THREE.Mesh(
+      new THREE.PlaneGeometry(24.0, 3.0),
+      new THREE.MeshBasicMaterial({
+        map: createCanvasSignTexture([
+          { text: '香港駕駛學院 · 沙田安全駕駛中心', font: 'bold 46px "Microsoft JhengHei", Arial, sans-serif', color: '#ffffff' },
+          { text: 'THE HONG KONG SCHOOL OF MOTORING — SHA TIN', font: 'bold 26px Arial, sans-serif', color: '#fde047' }
+        ], { w: 1024, h: 160, bg: '#1e3a8a', border: '#f8fafc', accentBar: '#dc2626' }),
+        side: THREE.DoubleSide
+      })
+    );
+    mainBanner.position.set(-10, 11.4, 53.92);
+    mainBanner.rotation.y = Math.PI;
+    roadGroup.add(mainBanner);
+
+    // Main Entrance Gantry at Gate cutout (x in [12, 26], z = 50.5, beam clearance 5.6m > 4.4m double-decker!)
+    [11.6, 26.4].forEach((gx) => {
+      const col = new THREE.Mesh(new THREE.BoxGeometry(0.65, 5.8, 0.65), hksmBlueMat);
+      col.position.set(gx, 2.9, 50.5);
+      roadGroup.add(col);
+    });
+    const gantryBeam = new THREE.Mesh(new THREE.BoxGeometry(15.6, 1.25, 0.7), hksmBlueMat);
+    gantryBeam.position.set(19.0, 5.95, 50.5);
+    roadGroup.add(gantryBeam);
+    const gantrySign = new THREE.Mesh(
+      new THREE.PlaneGeometry(14.6, 1.05),
+      new THREE.MeshBasicMaterial({
+        map: createCanvasSignTexture([
+          { text: '沙田圍路 138 號 · 138 SHA TIN WAI RD (出入口 GATE)', font: 'bold 34px "Microsoft JhengHei", Arial, sans-serif', color: '#fde047' }
+        ], { w: 1024, h: 96, bg: '#0f172a', border: '#facc15' }),
+        side: THREE.DoubleSide
+      })
+    );
+    gantrySign.position.set(19.0, 5.95, 50.12);
+    gantrySign.rotation.y = Math.PI;
+    roadGroup.add(gantrySign);
+
+    // Perimeter Boundary Walls strictly outside compound tarmac (x = +-74.5, z = -56.5)
+    const addPerimWall = (cx, cz, w, d) => {
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(w, 2.0, d), wallMat);
+      wall.position.set(cx, 1.0, cz);
+      roadGroup.add(wall);
+    };
+    addPerimWall(0, -56.5, 149, 0.45);    // North wall
+    addPerimWall(-74.5, -2.0, 0.45, 109); // West wall
+    addPerimWall(74.5, -2.0, 0.45, 109);  // East wall
+    addPerimWall(-51.5, 52.5, 46, 0.45);  // SW wall
+    addPerimWall(51.0, 52.5, 47, 0.45);   // SE wall
+
+    // Stadium floodlight poles strictly outside perimeter walls (never on asphalt!)
+    [
+      { x: -75.5, z: -48 }, { x: -75.5, z: 0 }, { x: -75.5, z: 46 },
+      { x: 75.5, z: -48 }, { x: 75.5, z: 0 }, { x: 75.5, z: 46 },
+      { x: -35, z: -57.5 }, { x: 35, z: -57.5 }
+    ].forEach((lp) => {
+      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.20, 10.5, 8), poleMat);
+      p.position.set(lp.x, 5.25, lp.z);
+      roadGroup.add(p);
+      const head = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.45, 0.6), whiteMat);
+      head.position.set(lp.x, 10.5, lp.z);
+      roadGroup.add(head);
+    });
+
+    // Green Siu Lek Yuen / Sha Tin backdrop hills & trees strictly outside campus (|x| > 86 or |z| > 68)
+    const hillMat = new THREE.MeshLambertMaterial({ color: 0x2d5a3c });
+    const treeTopMat = new THREE.MeshLambertMaterial({ color: 0x166534 });
+    const treeTrunkMat = new THREE.MeshLambertMaterial({ color: 0x713f12 });
+    [
+      { x: -118, z: -85, r: 44, h: 28 },
+      { x: -35, z: -102, r: 52, h: 36 },
+      { x: 65, z: -98, r: 48, h: 32 },
+      { x: 122, z: -60, r: 42, h: 25 },
+      { x: 124, z: 22, r: 40, h: 22 },
+      { x: -120, z: 18, r: 42, h: 24 }
+    ].forEach((hl) => {
+      const m = new THREE.Mesh(new THREE.ConeGeometry(hl.r, hl.h, 7), hillMat);
+      m.position.set(hl.x, hl.h * 0.45, hl.z);
+      roadGroup.add(m);
+    });
+    for (let i = 0; i < 16; i++) {
+      const tx = -68 + i * 9.0;
+      const tz = -61.5 - (i % 3) * 2.2;
+      const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 2.2, 6), treeTrunkMat);
+      tr.position.set(tx, 1.1, tz);
+      roadGroup.add(tr);
+      const lf = new THREE.Mesh(new THREE.DodecahedronGeometry(1.9 + (i % 2) * 0.4, 0), treeTopMat);
+      lf.position.set(tx, 3.2, tz);
+      roadGroup.add(lf);
+    }
+
+    // =========================================================================
+    // 7. OPTIONAL COMPOUND LEARNER TRAFFIC (2 slow HK cars on counter-clockwise inner lane)
+    // =========================================================================
+    const innerTrafficPts = [];
+    for (let i = loopPts.length - 1; i >= 0; i--) {
+      const p = loopPts[i];
+      innerTrafficPts.push({
+        x: p.x - p.outX * (roadHalf / 2),
+        z: p.z - p.outZ * (roadHalf / 2)
+      });
+    }
+    if (innerTrafficPts.length > 2) {
+      innerTrafficPts.push({ x: innerTrafficPts[0].x, z: innerTrafficPts[0].z });
+      spawnPathTraffic(innerTrafficPts, 2, 15 / 3.6);
+      // Add HK yellow "學 / L" roof plates to compound learner traffic cars!
+      const lPlateTex = createCanvasSignTexture([
+        { text: '學  L', font: 'bold 46px "Microsoft JhengHei", Arial, sans-serif', color: '#0f172a' }
+      ], { w: 128, h: 72, bg: '#facc15', border: '#0f172a', borderW: 5 });
+      const lPlateMat = new THREE.MeshBasicMaterial({ map: lPlateTex, side: THREE.DoubleSide });
+      trafficCars.forEach((tc) => {
+        if (!tc || !tc.mesh) return;
+        const sign = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.28, 0.46), lPlateMat);
+        sign.position.set(0, 1.56, 0);
+        tc.mesh.add(sign);
+      });
+    }
+
+    return {
+      sc,
+      leftCurb: outerKerbOpen,
+      rightCurb: islandCurbRing,
+      extraCurbs,
+      shatinLoopPts: loopPts
+    };
+  }
+
+  function getShatinZoneLabel(x, z) {
+    if (Math.hypot(x, z) <= 16.5) return 'Central Roundabout 迴旋處';
+    if (z <= -35.5) return 'North S-Curve 大S彎';
+    if (z >= 37.5) return (x >= 10 && x <= 28) ? 'Main Gate 主出入口' : 'South Blvd 南直路';
+    if (x <= -59.5) return 'West Circuit 西直路';
+    if (x >= 59.5) return 'East Circuit 東直路';
+    if (Math.abs(x) <= 5.5) return 'Central Spine 中軸路';
+    if (Math.abs(z) <= 5.5) return 'Central Ave 橫貫路';
+    if (x < 0 && z > 0) return 'S & L Parking 乙部泊位';
+    if (x < 0 && z < 0) return '3-Point Turn 窄路掉頭';
+    if (x > 0 && z < 0) return 'Bus Bay 巴士訓練區';
+    return 'Test Staging 考試候命區';
+  }
+
+  function drawCompoundMinimap() {
+    if (!compoundMinimapCtx || !compoundMinimapCanvas || !roadData || !roadData.sc || !roadData.sc.isHksmShatin) return;
+    const ctx = compoundMinimapCtx;
+    const w = compoundMinimapCanvas.width;
+    const h = compoundMinimapCanvas.height;
+
+    // World bounds: x in [-78, 78], z in [-58, 56]
+    const mapX = (wx) => ((wx + 78) / 156) * w;
+    const mapY = (wz) => ((wz + 58) / 114) * h;
+
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(0, 0, w, h);
+
+    // Compound tarmac outline
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(mapX(-73), mapY(-54), mapX(73) - mapX(-73), mapY(50) - mapY(-54));
+
+    // 4 colored training quadrant pads
+    const drawPad = (x0, z0, x1, z1, fill, lbl) => {
+      const px = mapX(x0);
+      const py = mapY(z0);
+      const pw = mapX(x1) - px;
+      const ph = mapY(z1) - py;
+      ctx.fillStyle = fill;
+      ctx.fillRect(px, py, pw, ph);
+      ctx.strokeStyle = 'rgba(148,163,184,0.35)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(px, py, pw, ph);
+      ctx.fillStyle = 'rgba(241,245,249,0.85)';
+      ctx.font = 'bold 8px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(lbl, px + pw / 2, py + ph / 2);
+    };
+    drawPad(-58, 6, -6, 36, 'rgba(56,189,248,0.18)', 'S / L PARK');
+    drawPad(-58, -34, -6, -6, 'rgba(245,158,11,0.18)', '3-PT TURN');
+    drawPad(6, -34, 58, -6, 'rgba(16,185,129,0.18)', 'BUS BAY');
+    drawPad(6, 6, 58, 36, 'rgba(129,140,248,0.18)', 'STAGE/STOP');
+
+    // Outer perimeter circuit road
+    if (roadData.shatinLoopPts && roadData.shatinLoopPts.length > 2) {
+      ctx.beginPath();
+      roadData.shatinLoopPts.forEach((p, idx) => {
+        if (idx === 0) ctx.moveTo(mapX(p.x), mapY(p.z));
+        else ctx.lineTo(mapX(p.x), mapY(p.z));
+      });
+      ctx.closePath();
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 8;
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(248,250,252,0.45)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([3, 3]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Internal Cross Roads
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.moveTo(mapX(0), mapY(-42));
+    ctx.lineTo(mapX(0), mapY(42));
+    ctx.moveTo(mapX(-64), mapY(0));
+    ctx.lineTo(mapX(64), mapY(0));
+    ctx.stroke();
+
+    // Central Roundabout ring & green island
+    const rx = mapX(0);
+    const ry = mapY(0);
+    const rOutPx = (13.0 / 156) * w;
+    const rInPx = (5.0 / 156) * w;
+    ctx.beginPath();
+    ctx.arc(rx, ry, rOutPx, 0, Math.PI * 2);
+    ctx.fillStyle = '#64748b';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(rx, ry, rInPx, 0, Math.PI * 2);
+    ctx.fillStyle = '#22c55e';
+    ctx.fill();
+
+    // HKSM Building & Gate marker at South
+    ctx.fillStyle = '#2563eb';
+    ctx.fillRect(mapX(-28), mapY(51), mapX(8) - mapX(-28), 6);
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(mapX(13), mapY(48.5), mapX(25) - mapX(13), 4);
+
+    // Learner traffic cars (yellow dots)
+    if (toggleTraffic && toggleTraffic.checked && trafficCars.length > 0) {
+      ctx.fillStyle = '#facc15';
+      for (let i = 0; i < trafficCars.length; i++) {
+        ctx.beginPath();
+        ctx.arc(mapX(trafficCars[i].x), mapY(trafficCars[i].z), 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Player Vehicle directional arrow
+    const c = getBusCenter();
+    const px = mapX(c.x);
+    const py = mapY(c.z);
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(busState.heading);
+    ctx.fillStyle = '#f97316';
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(7.5, 0);
+    ctx.lineTo(-5.0, -4.5);
+    ctx.lineTo(-2.5, 0);
+    ctx.lineTo(-5.0, 4.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    if (compoundZoneLabel) {
+      compoundZoneLabel.textContent = getShatinZoneLabel(c.x, c.z);
+    }
+  }
+
+  function spawnAtCompoundZone(zoneId) {
+    const zCfg = SHATIN_ZONES[zoneId] || SHATIN_ZONES.gate;
+    activeShatinZone = zCfg.id;
+
+    // For 3-Point Turn, place buses inside the wider 11.6m Bus Turning Box automatically
+    const isLargeBus = currentVehicleId === 'bus' || currentVehicleId === 'dd12';
+    const cx = (zCfg.id === 'turn3pt' && isLargeBus && typeof zCfg.busX === 'number') ? zCfg.busX : zCfg.x;
+    const cz = (zCfg.id === 'turn3pt' && isLargeBus && typeof zCfg.busZ === 'number') ? zCfg.busZ : zCfg.z;
+    const h = zCfg.heading;
+
+    busState.heading = h;
+    busState.rx = cx - Math.cos(h) * BUS.zRearAxle;
+    busState.rz = cz - Math.sin(h) * BUS.zRearAxle;
+    busState.speed = 0;
+    busState.steerDeg = 0;
+    busState.targetSteerDeg = null;
+    busState.wheelSpin = 0;
+    setGear('D');
+
+    trails.front = [];
+    trails.rear = [];
+    if (leftTrailLine) leftTrailLine.geometry.setFromPoints([]);
+    if (rightTrailLine) rightTrailLine.geometry.setFromPoints([]);
+    lastTrailPos = { x: busState.rx, z: busState.rz };
+
+    resetTelemetry();
+    if (ffb && !ffb.testing) ffb.setZero('zone-spawn');
+    syncBusVisuals();
+    updateCamera();
+    updateSteerBtns();
+    drawCompoundMinimap();
+
+    zoneSpawnBtns.forEach((btn) => {
+      btn.classList.toggle('zone-active', btn.dataset.zone === activeShatinZone);
+    });
+  }
+
   function buildScenario(sc) {
     try {
       while (roadGroup.children.length > 0) roadGroup.remove(roadGroup.children[0]);
@@ -2406,6 +3447,9 @@
       }
       if (sc && sc.isLargeSCurve) {
         return buildLargeSCurveScenario(sc);
+      }
+      if (sc && sc.isHksmShatin) {
+        return buildHksmShatinScenario(sc);
       }
 
       const apprLeftX = -LANE_W;
@@ -2636,7 +3680,7 @@
     if (driverDashGroup) driverDashGroup.visible = (cameraMode === 'driver');
     if (mainCam) {
       mainCam.near = cameraMode === 'driver' ? 0.25 : 0.4;
-      mainCam.far = 400;
+      mainCam.far = 520;
       mainCam.updateProjectionMatrix();
     }
     camModeBtns.forEach((btn) => {
@@ -2661,6 +3705,19 @@
     const sc = SCENARIOS[currentScenarioId];
     roadData = buildScenario(sc);
     if (tipText) tipText.textContent = sc.tip;
+
+    const isShatin = !!(sc && sc.isHksmShatin);
+    if (compoundMinimapWrap) compoundMinimapWrap.classList.toggle('hidden', !isShatin);
+    if (compoundZonesPanel) compoundZonesPanel.classList.toggle('hidden', !isShatin);
+    if (scene && scene.fog) {
+      scene.fog.near = isShatin ? 125 : 75;
+      scene.fog.far = isShatin ? 340 : 190;
+    }
+
+    if (isShatin) {
+      spawnAtCompoundZone(activeShatinZone || 'gate');
+      return;
+    }
 
     busState.rx = -LANE_W / 2;
     busState.rz = 31.0 + BUS.zRearAxle;
@@ -2839,6 +3896,9 @@
       syncBusVisuals();
       updateCamera();
       updateTraffic(dt);
+      if (roadData && roadData.sc && roadData.sc.isHksmShatin) {
+        drawCompoundMinimap();
+      }
 
       // 4. Wheel Trails
       if (Math.hypot(busState.rx - lastTrailPos.x, busState.rz - lastTrailPos.z) > 0.4) {
@@ -3087,6 +4147,19 @@
       });
     }
     if (resetBtn) resetBtn.addEventListener('click', resetScenario);
+    zoneSpawnBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (roadData && roadData.sc && roadData.sc.isHksmShatin) {
+          spawnAtCompoundZone(btn.dataset.zone);
+        }
+      });
+    });
+    if (toggleMinimapBtn && compoundMinimapWrap) {
+      toggleMinimapBtn.addEventListener('click', () => {
+        const collapsed = compoundMinimapWrap.classList.toggle('minimap-collapsed');
+        toggleMinimapBtn.textContent = collapsed ? '▸' : '▾';
+      });
+    }
     if (fullscreenBtn) {
       fullscreenBtn.addEventListener('click', () => {
         if (window.busSimDesktop && window.busSimDesktop.toggleFullscreen) {
@@ -3520,7 +4593,7 @@
       scene.background = new THREE.Color(0x87b8e0);
       scene.fog = new THREE.Fog(0x87b8e0, 75, 190);
 
-      mainCam = new THREE.PerspectiveCamera(56, 16 / 9, 0.4, 400);
+      mainCam = new THREE.PerspectiveCamera(56, 16 / 9, 0.4, 520);
 
       scene.add(new THREE.HemisphereLight(0xffffff, 0x334155, 0.95));
       const sun = new THREE.DirectionalLight(0xfff8e7, 0.85);
@@ -3528,7 +4601,7 @@
       scene.add(sun);
 
       const grass = new THREE.Mesh(
-        new THREE.PlaneGeometry(260, 260),
+        new THREE.PlaneGeometry(520, 520),
         new THREE.MeshLambertMaterial({ color: 0x3a6b48 })
       );
       grass.rotation.x = -Math.PI / 2;
