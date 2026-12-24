@@ -263,6 +263,8 @@
   const statusText = document.getElementById('statusText');
   const speedText = document.getElementById('speedText');
   const clearText = document.getElementById('clearText');
+  const hudYellowBadge = document.getElementById('hudYellowBadge');
+  const hudDoubleWhiteBadge = document.getElementById('hudDoubleWhiteBadge');
   const tipText = document.getElementById('tipText');
 
   const wheelWrap = document.getElementById('wheelWrap');
@@ -290,6 +292,10 @@
   const rightNowStat = document.getElementById('rightNowStat');
   const rightMinStat = document.getElementById('rightMinStat');
   const rightMaxStat = document.getElementById('rightMaxStat');
+  const yellowTouchStat = document.getElementById('yellowTouchStat');
+  const doubleWhiteTouchStat = document.getElementById('doubleWhiteTouchStat');
+  const yellowTouchLive = document.getElementById('yellowTouchLive');
+  const doubleWhiteTouchLive = document.getElementById('doubleWhiteTouchLive');
   const runHistoryList = document.getElementById('runHistoryList');
   const mirrorOutInSlider = document.getElementById('mirrorOutInSlider');
   const mirrorOutInVal = document.getElementById('mirrorOutInVal');
@@ -425,6 +431,10 @@
     curbHitAlerted: false,
     trafficHit: false,
     trafficHitAlerted: false,
+    yellowLineTouches: 0,
+    doubleWhiteTouches: 0,
+    onYellowLine: false,
+    onDoubleWhiteLine: false,
     seeded: false,
     leftMin: Infinity,
     leftMax: -Infinity,
@@ -447,7 +457,7 @@
     : null;
 
   // =========================================================================
-  // 3. SUBTLE AUDIO CUE FOR CURB HIT
+  // 3. SUBTLE AUDIO CUE FOR CURB HIT & REAR-WHEEL LINE TOUCH
   // =========================================================================
   function playCurbThump() {
     try {
@@ -466,6 +476,31 @@
       gain.connect(audioCtx.destination);
       osc.start();
       osc.stop(audioCtx.currentTime + 0.17);
+    } catch (_e) {
+      // Ignore audio autoplay blocks
+    }
+  }
+
+  function playLineTouchBeep(isDoubleWhite) {
+    try {
+      const AudioCtor = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtor) return;
+      if (!audioCtx) audioCtx = new AudioCtor();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = isDoubleWhite ? 'sawtooth' : 'sine';
+      osc.frequency.setValueAtTime(isDoubleWhite ? 740 : 520, now);
+      if (isDoubleWhite) {
+        osc.frequency.setValueAtTime(580, now + 0.055);
+      }
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.13);
     } catch (_e) {
       // Ignore audio autoplay blocks
     }
@@ -600,6 +635,10 @@
     telemetry.curbHitAlerted = false;
     telemetry.trafficHit = false;
     telemetry.trafficHitAlerted = false;
+    telemetry.yellowLineTouches = 0;
+    telemetry.doubleWhiteTouches = 0;
+    telemetry.onYellowLine = false;
+    telemetry.onDoubleWhiteLine = false;
     telemetry.leftMin = Infinity;
     telemetry.leftMax = -Infinity;
     telemetry.rightMin = Infinity;
@@ -612,6 +651,46 @@
     if (rightMaxStat) rightMaxStat.textContent = '--';
     if (leftMirrorMinMax) leftMirrorMinMax.textContent = 'L -- / --';
     if (rightMirrorMinMax) rightMirrorMinMax.textContent = 'R -- / --';
+    updateLineTouchUI();
+  }
+
+  function updateLineTouchUI() {
+    const yCnt = telemetry.yellowLineTouches || 0;
+    const dwCnt = telemetry.doubleWhiteTouches || 0;
+    if (yellowTouchStat) {
+      yellowTouchStat.textContent = String(yCnt);
+      yellowTouchStat.className = telemetry.onYellowLine
+        ? 'font-extrabold text-amber-300 tabular-nums animate-pulse'
+        : yCnt > 0
+          ? 'font-extrabold text-amber-300 tabular-nums'
+          : 'font-bold text-emerald-300 tabular-nums';
+    }
+    if (doubleWhiteTouchStat) {
+      doubleWhiteTouchStat.textContent = String(dwCnt);
+      doubleWhiteTouchStat.className = telemetry.onDoubleWhiteLine
+        ? 'font-extrabold text-rose-400 tabular-nums animate-pulse'
+        : dwCnt > 0
+          ? 'font-extrabold text-rose-400 tabular-nums'
+          : 'font-bold text-emerald-300 tabular-nums';
+    }
+    if (yellowTouchLive) yellowTouchLive.classList.toggle('hidden', !telemetry.onYellowLine);
+    if (doubleWhiteTouchLive) doubleWhiteTouchLive.classList.toggle('hidden', !telemetry.onDoubleWhiteLine);
+    if (hudYellowBadge) {
+      hudYellowBadge.textContent = `Y:${yCnt}`;
+      hudYellowBadge.className = telemetry.onYellowLine
+        ? 'font-extrabold px-1.5 py-0.2 rounded bg-amber-500 text-slate-950 text-[10px] tabular-nums'
+        : yCnt > 0
+          ? 'font-extrabold px-1.5 py-0.2 rounded bg-amber-500/25 border border-amber-400/60 text-amber-300 text-[10px] tabular-nums'
+          : 'font-bold px-1.5 py-0.2 rounded bg-slate-800 text-slate-300 text-[10px] tabular-nums';
+    }
+    if (hudDoubleWhiteBadge) {
+      hudDoubleWhiteBadge.textContent = `DW:${dwCnt}`;
+      hudDoubleWhiteBadge.className = telemetry.onDoubleWhiteLine
+        ? 'font-extrabold px-1.5 py-0.2 rounded bg-rose-500 text-white text-[10px] tabular-nums'
+        : dwCnt > 0
+          ? 'font-extrabold px-1.5 py-0.2 rounded bg-rose-500/25 border border-rose-400/60 text-rose-300 text-[10px] tabular-nums'
+          : 'font-bold px-1.5 py-0.2 rounded bg-slate-800 text-slate-300 text-[10px] tabular-nums';
+    }
   }
 
   function updateTelemetryUI() {
@@ -635,6 +714,7 @@
     if (rightMirrorMinMax) {
       rightMirrorMinMax.textContent = `R ${fmtMeters(telemetry.rightMin)} / ${fmtMeters(telemetry.rightMax)}`;
     }
+    updateLineTouchUI();
   }
 
   function renderRunLogs() {
@@ -644,13 +724,20 @@
       return;
     }
     runHistoryList.innerHTML = runLogs.map((r, idx) => {
+      const yCnt = r.yellowTouches || 0;
+      const dwCnt = r.doubleWhiteTouches || 0;
+      const hasLineFault = yCnt > 0 || dwCnt > 0;
       const tag = r.curbHit
         ? '<span class="text-rose-400 font-bold">HIT</span>'
-        : '<span class="text-emerald-300 font-bold">OK</span>';
+        : hasLineFault
+          ? '<span class="text-amber-300 font-bold">LINE</span>'
+          : '<span class="text-emerald-300 font-bold">OK</span>';
       return `<div class="flex items-center justify-between gap-1 px-1.5 py-1 rounded bg-slate-900/75">
-        <span class="truncate max-w-[96px] text-slate-200">${runLogs.length - idx}. ${r.scenario}</span>
-        <span class="text-amber-300">L:${r.leftMin.toFixed(2)}-${r.leftMax.toFixed(2)}</span>
-        <span class="text-cyan-300">R:${r.rightMin.toFixed(2)}-${r.rightMax.toFixed(2)}</span>
+        <span class="truncate max-w-[80px] text-slate-200">${runLogs.length - idx}. ${r.scenario}</span>
+        <span class="text-amber-300">L:${r.leftMin.toFixed(2)}</span>
+        <span class="text-cyan-300">R:${r.rightMin.toFixed(2)}</span>
+        <span class="${yCnt > 0 ? 'text-amber-300 font-bold' : 'text-slate-400'}">Y:${yCnt}</span>
+        <span class="${dwCnt > 0 ? 'text-rose-400 font-bold' : 'text-slate-400'}">DW:${dwCnt}</span>
         ${tag}
       </div>`;
     }).join('');
@@ -664,7 +751,9 @@
       leftMax: telemetry.leftMax,
       rightMin: telemetry.rightMin,
       rightMax: telemetry.rightMax,
-      curbHit: telemetry.curbHit
+      curbHit: telemetry.curbHit,
+      yellowTouches: telemetry.yellowLineTouches,
+      doubleWhiteTouches: telemetry.doubleWhiteTouches
     });
     if (runLogs.length > 10) runLogs.pop();
     renderRunLogs();
@@ -2020,7 +2109,8 @@
       // Far lane (z = -3.25): oncoming from LEFT -> RIGHT (+X)
       spawnTrafficLane({ x: 0, z: northCurbZ + LANE_W / 2 }, { x: 1, z: 0 }, 0, -44, 44, isLeft ? 1 : 2, 26 / 3.6);
 
-      return { sc, leftCurb, rightCurb, extraCurbs: [farCurb] };
+      const gwDoubleWhite = [[{ x: 0, z: stopZ }, { x: 0, z: stopZ + 6.5 }]];
+      return { sc, leftCurb, rightCurb, extraCurbs: [farCurb], yellowLines: [], doubleWhiteLines: gwDoubleWhite };
     }
 
     // Scenario 8: HK Give Way Left — Angled Slip Road / Merge (讓路左轉匯入)
@@ -2109,7 +2199,8 @@
     spawnTrafficLane(origin, dir, sLeftCurb + LANE_W / 2, -38, 40, 2, 24 / 3.6);
     spawnTrafficLane(origin, dir, sLeftCurb + LANE_W * 1.5, -38, 40, 1, 28 / 3.6);
 
-    return { sc, leftCurb, rightCurb, extraCurbs: [farSlipCurb] };
+    const slipDoubleWhite = [[{ x: 0, z: stopZ }, { x: 0, z: stopZ + 6.5 }]];
+    return { sc, leftCurb, rightCurb, extraCurbs: [farSlipCurb], yellowLines: [], doubleWhiteLines: slipDoubleWhite };
   }
 
   function createChevronTexture(turnSign) {
@@ -2427,7 +2518,15 @@
     }
     spawnPathTraffic(oppLanePts, 2, 22 / 3.6);
 
-    return { sc, leftCurb, rightCurb, extraCurbs: [] };
+    const yellowLines = [
+      samples.map((s) => ({ x: s.x - s.rx * (LANE_W - 0.23), z: s.z - s.rz * (LANE_W - 0.23) })),
+      samples.map((s) => ({ x: s.x + s.rx * (LANE_W - 0.23), z: s.z + s.rz * (LANE_W - 0.23) }))
+    ];
+    const doubleWhiteLines = curveOnlySamples.length >= 2
+      ? [curveOnlySamples.map((s) => ({ x: s.x, z: s.z }))]
+      : [];
+
+    return { sc, leftCurb, rightCurb, extraCurbs: [], yellowLines, doubleWhiteLines };
   }
 
   // =========================================================================
@@ -3267,11 +3366,67 @@
       });
     }
 
+    // Collect yellow edge/bay lines & North S-Curve double white lines for rear-wheel touch counting
+    const shatinYellowLines = [];
+    const shatinDoubleWhiteLines = [];
+    let curY = [];
+    let curDW = [];
+    for (let i = 0; i < loopPts.length; i++) {
+      const a = loopPts[i];
+      const b = loopPts[(i + 1) % loopPts.length];
+      const mx = (a.x + b.x) / 2;
+      const mz = (a.z + b.z) / 2;
+      const nearNS = Math.abs(mx) < 4.5 && (mz > 37 || mz < -37);
+      const nearEW = Math.abs(mz) < 4.5 && Math.abs(mx) > 58;
+      if (nearNS || nearEW) {
+        if (curY.length >= 2) shatinYellowLines.push(curY);
+        curY = [];
+        if (curDW.length >= 2) shatinDoubleWhiteLines.push(curDW);
+        curDW = [];
+        continue;
+      }
+      if (a.seg === 'north-scurve') {
+        if (curDW.length === 0) curDW.push({ x: a.x, z: a.z });
+        curDW.push({ x: b.x, z: b.z });
+      } else {
+        if (curDW.length >= 2) shatinDoubleWhiteLines.push(curDW);
+        curDW = [];
+      }
+      const inGate = a.seg === 'south' && mx > 11.5 && mx < 26.5;
+      if (!inGate) {
+        if (curY.length === 0) {
+          curY.push({ x: a.x + a.outX * (roadHalf - 0.22), z: a.z + a.outZ * (roadHalf - 0.22) });
+        }
+        curY.push({ x: b.x + b.outX * (roadHalf - 0.22), z: b.z + b.outZ * (roadHalf - 0.22) });
+      } else {
+        if (curY.length >= 2) shatinYellowLines.push(curY);
+        curY = [];
+      }
+    }
+    if (curY.length >= 2) shatinYellowLines.push(curY);
+    if (curDW.length >= 2) shatinDoubleWhiteLines.push(curDW);
+    // NW 3-Point Turn & NE Bus Bay / Bus Stop yellow lines
+    shatinYellowLines.push(
+      [{ x: -54.0, z: -25.8 }, { x: -33.0, z: -25.8 }],
+      [{ x: -54.0, z: -18.2 }, { x: -33.0, z: -18.2 }],
+      [{ x: -30.0, z: -24.7 }, { x: -8.5, z: -24.7 }],
+      [{ x: -30.0, z: -13.3 }, { x: -8.5, z: -13.3 }],
+      [{ x: 13.6, z: -33.55 }, { x: 13.6, z: -19.05 }],
+      [{ x: 17.6, z: -33.55 }, { x: 17.6, z: -19.05 }],
+      [{ x: 18.0, z: -33.55 }, { x: 18.0, z: -19.05 }],
+      [{ x: 22.0, z: -33.55 }, { x: 22.0, z: -19.05 }],
+      [{ x: 64.3, z: -22.0 }, { x: 67.4, z: -22.0 }],
+      [{ x: 64.3, z: -10.0 }, { x: 67.4, z: -10.0 }],
+      [{ x: 64.3, z: -22.0 }, { x: 64.3, z: -10.0 }]
+    );
+
     return {
       sc,
       leftCurb: outerKerbOpen,
       rightCurb: islandCurbRing,
       extraCurbs,
+      yellowLines: shatinYellowLines,
+      doubleWhiteLines: shatinDoubleWhiteLines,
       shatinLoopPts: loopPts
     };
   }
@@ -3963,11 +4118,30 @@
     }
     spawnPathTraffic(oppPts, 4, 24 / 3.6);
 
+    const examYellowLines = [
+      samples.map((s) => ({ x: s.x - s.rx * (roadHalf - 0.23), z: s.z - s.rz * (roadHalf - 0.23) })),
+      samples.map((s) => ({ x: s.x + s.rx * (roadHalf - 0.23), z: s.z + s.rz * (roadHalf - 0.23) }))
+    ];
+    const examDoubleWhiteLines = [];
+    let curCornerDW = [];
+    for (let i = 0; i < nS - 1; i++) {
+      if (samples[i].isCorner) {
+        if (curCornerDW.length === 0) curCornerDW.push({ x: samples[i].x, z: samples[i].z });
+        curCornerDW.push({ x: samples[i + 1].x, z: samples[i + 1].z });
+      } else {
+        if (curCornerDW.length >= 2) examDoubleWhiteLines.push(curCornerDW);
+        curCornerDW = [];
+      }
+    }
+    if (curCornerDW.length >= 2) examDoubleWhiteLines.push(curCornerDW);
+
     return {
       sc,
       leftCurb,
       rightCurb,
       extraCurbs: [],
+      yellowLines: examYellowLines,
+      doubleWhiteLines: examDoubleWhiteLines,
       examRoute: {
         cfg,
         samples,
@@ -4011,8 +4185,13 @@
       if (examProgressText) examProgressText.textContent = '100% · COMPLETE';
       if (examNextTurn) examNextTurn.textContent = `✓ ${er.cfg.badge} 路試完成！ Returned to HKSM Sha Tin`;
       if (examRoadTip) {
-        const res = telemetry.curbHit ? 'Curb touched — review Min/Max telemetry & retry' : 'Clean Pass! Zero curb hits recorded';
-        examRoadTip.textContent = `${res} · L Min ${fmtMeters(telemetry.leftMin)} · R Min ${fmtMeters(telemetry.rightMin)}`;
+        const yCnt = telemetry.yellowLineTouches || 0;
+        const dwCnt = telemetry.doubleWhiteTouches || 0;
+        const clean = !telemetry.curbHit && yCnt === 0 && dwCnt === 0;
+        const res = clean
+          ? 'Clean Pass! Zero curb/line faults'
+          : (telemetry.curbHit ? 'Curb touched' : 'Line touched');
+        examRoadTip.textContent = `${res} · Yellow:${yCnt} · DblWhite:${dwCnt} · L Min ${fmtMeters(telemetry.leftMin)}`;
       }
     } else {
       const turnDist = er.legTurnDists[legIdx];
@@ -4411,7 +4590,8 @@
         roadGroup.add(pole);
       });
 
-      return { sc, leftCurb, rightCurb };
+      const stdDoubleWhite = [[{ x: 0, z: stopZ }, { x: 0, z: stopZ + 6.5 }]];
+      return { sc, leftCurb, rightCurb, yellowLines: [], doubleWhiteLines: stdDoubleWhite };
     } catch (err) {
       showError('buildScenario', err);
       return null;
@@ -4728,6 +4908,47 @@
         }
       }
 
+      // 5.2 Rear-Wheel Yellow Line & Double White Line Touch Detection (Edge-Triggered with Hysteresis)
+      // Tire half-width = 0.14m; Yellow line half-width ~ 0.06m (touch <= 0.20m, clear > 0.34m)
+      // Double white span = +/-0.17m (touch <= 0.31m, clear > 0.45m)
+      let minYellowDist = Infinity;
+      if (roadData.yellowLines && roadData.yellowLines.length) {
+        for (let i = 0; i < roadData.yellowLines.length; i++) {
+          const poly = roadData.yellowLines[i];
+          if (!poly || poly.length < 2) continue;
+          minYellowDist = Math.min(minYellowDist, distToPoly(lr, poly), distToPoly(rr, poly));
+        }
+      }
+      let minDoubleWhiteDist = Infinity;
+      if (roadData.doubleWhiteLines && roadData.doubleWhiteLines.length) {
+        for (let i = 0; i < roadData.doubleWhiteLines.length; i++) {
+          const poly = roadData.doubleWhiteLines[i];
+          if (!poly || poly.length < 2) continue;
+          minDoubleWhiteDist = Math.min(minDoubleWhiteDist, distToPoly(lr, poly), distToPoly(rr, poly));
+        }
+      }
+
+      if (telemetry.seeded && Math.abs(busState.speed) > 0.02) {
+        if (!telemetry.onYellowLine && minYellowDist <= 0.20) {
+          telemetry.onYellowLine = true;
+          telemetry.yellowLineTouches += 1;
+          playLineTouchBeep(false);
+        } else if (telemetry.onYellowLine && minYellowDist > 0.34) {
+          telemetry.onYellowLine = false;
+        }
+
+        if (!telemetry.onDoubleWhiteLine && minDoubleWhiteDist <= 0.31) {
+          telemetry.onDoubleWhiteLine = true;
+          telemetry.doubleWhiteTouches += 1;
+          playLineTouchBeep(true);
+        } else if (telemetry.onDoubleWhiteLine && minDoubleWhiteDist > 0.45) {
+          telemetry.onDoubleWhiteLine = false;
+        }
+      } else {
+        if (minYellowDist > 0.34) telemetry.onYellowLine = false;
+        if (minDoubleWhiteDist > 0.45) telemetry.onDoubleWhiteLine = false;
+      }
+
       // 5.5 Stream Dynamic Return Force (WebHID FFB) to MOZA Wheelbase
       if (ffb && ffb.ready) {
         if (typeof document !== 'undefined' && typeof document.hasFocus === 'function' && !document.hasFocus()) {
@@ -4773,10 +4994,30 @@
             : 'font-bold text-emerald-300 tabular-nums';
       }
       if (statusDot && statusText) {
-        const hasHit = telemetry.trafficHit || telemetry.curbHit;
-        statusDot.className = hasHit ? 'w-2 h-2 rounded-full bg-rose-500' : 'w-2 h-2 rounded-full bg-emerald-400';
-        statusText.className = hasHit ? 'font-bold text-rose-300 uppercase' : 'font-bold text-emerald-300 uppercase';
-        statusText.textContent = telemetry.trafficHit ? 'Traffic Hit' : (telemetry.curbHit ? 'Curb Hit' : 'Clean');
+        const hasHardHit = telemetry.trafficHit || telemetry.curbHit;
+        const onLineNow = telemetry.onDoubleWhiteLine || telemetry.onYellowLine;
+        const hasLineFault = (telemetry.yellowLineTouches > 0) || (telemetry.doubleWhiteTouches > 0);
+        if (hasHardHit) {
+          statusDot.className = 'w-2 h-2 rounded-full bg-rose-500';
+          statusText.className = 'font-bold text-rose-300 uppercase';
+          statusText.textContent = telemetry.trafficHit ? 'Traffic Hit' : 'Curb Hit';
+        } else if (telemetry.onDoubleWhiteLine) {
+          statusDot.className = 'w-2 h-2 rounded-full bg-rose-500 animate-pulse';
+          statusText.className = 'font-bold text-rose-300 uppercase';
+          statusText.textContent = 'DW Line!';
+        } else if (telemetry.onYellowLine) {
+          statusDot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+          statusText.className = 'font-bold text-amber-300 uppercase';
+          statusText.textContent = 'Yellow Line!';
+        } else if (hasLineFault) {
+          statusDot.className = 'w-2 h-2 rounded-full bg-amber-400';
+          statusText.className = 'font-bold text-amber-300 uppercase';
+          statusText.textContent = 'Line Touch';
+        } else {
+          statusDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+          statusText.className = 'font-bold text-emerald-300 uppercase';
+          statusText.textContent = 'Clean';
+        }
       }
       if (speedText) speedText.textContent = `${(busState.speed * 3.6).toFixed(1)} km/h`;
       if (wheelCenterBadge) wheelCenterBadge.textContent = `${busState.steerDeg > 0.4 ? '+' : ''}${Math.round(busState.steerDeg)}°`;
