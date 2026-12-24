@@ -36,7 +36,7 @@ jobs:
       - name: Upload Windows EXE build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: hk-bus-turning-simulator-windows-exe-${{ github.ref_name }}
+          name: hk-bus-turning-simulator-windows-exe-${{ github.ref_name == 'feat/large-s-curve' && 'v1.2-large-s-curve' || github.ref_name }}
           path: dist/*.exe
           if-no-files-found: error
 
