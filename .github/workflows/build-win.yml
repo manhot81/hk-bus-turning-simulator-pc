@@ -2,7 +2,7 @@ name: Build Windows EXE
 
 on:
   push:
-    branches: [ main, dev, feat/large-s-curve, feat/hksm-shatin-map ]
+    branches: [ main, dev, feat/large-s-curve, feat/hksm-shatin-map, feat/v1.4-next ]
   workflow_dispatch:
 
 permissions:
@@ -36,7 +36,7 @@ jobs:
       - name: Upload Windows EXE build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: hk-bus-turning-simulator-windows-exe-${{ github.ref_name == 'feat/hksm-shatin-map' && 'v1.3-hksm-shatin-map' || (github.ref_name == 'feat/large-s-curve' && 'v1.2-large-s-curve' || github.ref_name) }}
+          name: hk-bus-turning-simulator-windows-exe-${{ github.ref_name == 'feat/v1.4-next' && 'v1.4-next' || (github.ref_name == 'feat/hksm-shatin-map' && 'v1.3-hksm-shatin-map' || (github.ref_name == 'feat/large-s-curve' && 'v1.2-large-s-curve' || github.ref_name)) }}
           path: dist/*.exe
           if-no-files-found: error
 
@@ -48,7 +48,12 @@ jobs:
         run: |
           $exes = Get-ChildItem -Path dist -Filter *.exe | ForEach-Object { $_.FullName }
           if (-not $exes) { throw "No .exe files found in dist/" }
-          if ($env:BRANCH_NAME -eq "feat/hksm-shatin-map") {
+          if ($env:BRANCH_NAME -eq "feat/v1.4-next") {
+            $tag = "v1.4.0-dev"
+            $title = "HK Driving & Bus Turning Simulator 3D (v1.4 Dev Preview)"
+            $notes = "Feature development build on feat/v1.4-next (keeps v1.0, v1.1, v1.2, and v1.3-stable untouched)."
+            $extra = "--prerelease"
+          } elseif ($env:BRANCH_NAME -eq "feat/hksm-shatin-map") {
             $tag = "v1.3.0-dev"
             $title = "HK Driving & Bus Turning Simulator 3D (v1.3 HKSM Sha Tin + 麗豪線 / 新田圍線)"
             $notes = "Feature preview build on feat/hksm-shatin-map (keeps v1.0, v1.1, and v1.2 untouched). Includes Scenario 12: HKSM Sha Tin Safety Driving Centre (沙田安全駕駛中心 場內場), Scenario 13: Bus Exam 麗豪線 (Regal Riverside), and Scenario 14: Bus Exam 新田圍線 (Sun Tin Wai) with live Examiner turn-by-turn HUD, real Sha Tin street signs, landmarks, Shing Mun River, live route minimap, and 6 quick-jump checkpoints per route."
