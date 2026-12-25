@@ -4865,8 +4865,8 @@
           s.csdiRawL = null;
         } else {
           s.csdiLeft = -Math.max(s.halfW, dL + 0.12);
-          s.csdiHitL = true;
-          s.csdiRawL = Math.max(minSpan, dL);
+          s.csdiHitL = false;
+          s.csdiRawL = null;
         }
         if (dR >= minSpan && dR <= maxTight) {
           s.csdiRight = dR + 0.12;
@@ -4878,71 +4878,127 @@
           s.csdiRawR = null;
         } else {
           s.csdiRight = Math.max(s.halfW, dR + 0.12);
-          s.csdiHitR = true;
-          s.csdiRawR = Math.max(minSpan, dR);
-        }
-
-        // Anchor lane dividers & bus spawn directly to the real 1:1000 surveyed kerbs so Lane 1 is NEVER squeezed narrow!
-        const nomW = s.nLanes * (s.laneW || 3.30);
-        const minLaneSpan = s.nLanes * 3.05;
-        if (s.csdiRawL !== null && s.csdiRawR !== null) {
-          const realW = s.csdiRawL + s.csdiRawR;
-          if (realW >= minLaneSpan && realW <= s.nLanes * 4.35) {
-            s.laneLeft = -s.csdiRawL;
-            s.laneRight = s.csdiRawR;
-          } else if (realW > s.nLanes * 4.35) {
-            // Wide lay-by or depot forecourt flare on one side: anchor to the non-lay-by kerb (closer to halfW) so lanes stay straight
-            const errR = Math.abs(s.csdiRawR - s.halfW);
-            const errL = Math.abs(s.csdiRawL - s.halfW);
-            if (errR < errL && s.csdiRawR <= s.halfW + 2.8) {
-              s.laneRight = s.csdiRawR;
-              s.laneLeft = s.csdiRawR - nomW;
-            } else if (s.csdiRawL <= s.halfW + 2.8) {
-              s.laneLeft = -s.csdiRawL;
-              s.laneRight = -s.csdiRawL + nomW;
-            } else {
-              s.laneLeft = -s.halfW;
-              s.laneRight = s.halfW;
-            }
-          } else {
-            s.laneLeft = -s.csdiRawL;
-            s.laneRight = -s.csdiRawL + minLaneSpan;
-          }
-        } else if (s.csdiRawL !== null && s.csdiRawL <= s.halfW + 2.8) {
-          s.laneLeft = -s.csdiRawL;
-          s.laneRight = -s.csdiRawL + nomW;
-        } else if (s.csdiRawR !== null && s.csdiRawR <= s.halfW + 2.8) {
-          s.laneRight = s.csdiRawR;
-          s.laneLeft = s.csdiRawR - nomW;
-        } else {
-          s.laneLeft = -s.halfW;
-          s.laneRight = s.halfW;
+          s.csdiHitR = false;
+          s.csdiRawR = null;
         }
       }
 
-      // Smooth laneLeft/laneRight gently across adjacent same-lane-count samples so white lane lines never wobble
-      for (let pass = 0; pass < 2; pass++) {
-        const nextL = new Float64Array(nS);
-        const nextR = new Float64Array(nS);
-        for (let i = 0; i < nS; i++) {
-          const prev = samples[(i - 1 + nLoop) % nLoop];
-          const curr = samples[i];
-          const nxt = samples[(i + 1) % nLoop];
-          if (prev.nLanes === curr.nLanes && nxt.nLanes === curr.nLanes) {
-            nextL[i] = prev.laneLeft * 0.25 + curr.laneLeft * 0.5 + nxt.laneLeft * 0.25;
-            nextR[i] = prev.laneRight * 0.25 + curr.laneRight * 0.5 + nxt.laneRight * 0.25;
-          } else {
-            nextL[i] = curr.laneLeft;
-            nextR[i] = curr.laneRight;
+      // Straight-Lane Taut-String Corridor Solver (per contiguous road & lane-count block):
+      // Keeps running traffic lanes dead straight at standard HK widths past recessed bus stop bays, lay-bys & side-street openings,
+      // while strictly staying inside real 1:1000 surveyed kerbs so Lane 1 is never pinched.
+      {
+        let bStart = 0;
+        while (bStart < nLoop) {
+          const s0 = samples[bStart];
+          let bEnd = bStart + 1;
+          while (
+            bEnd < nLoop &&
+            samples[bEnd].nLanes === s0.nLanes &&
+            (samples[bEnd].oppLanes || 0) === (s0.oppLanes || 0) &&
+            (samples[bEnd].nm || '') === (s0.nm || '')
+          ) {
+            bEnd++;
           }
+          const bLen = bEnd - bStart;
+          const nL = s0.nLanes || 1;
+          const nomW = nL * (s0.laneW || 3.30);
+          const minPerLane = nL === 1 ? 3.60 : 3.08;
+          const maxPerLane = nL === 1 ? 4.40 : 3.55;
+
+          // Estimate true running carriageway width using 25th percentile of two-sided kerb spans (immune to 25-65m bus stop bay bulges)
+          const validSpans = [];
+          for (let k = 0; k < bLen; k++) {
+            const s = samples[bStart + k];
+            if (s.csdiRawL !== null && s.csdiRawR !== null) {
+              const span = s.csdiRawL + s.csdiRawR;
+              if (span >= nL * 2.95) validSpans.push(span);
+            }
+          }
+          let blockW = nomW;
+          if (validSpans.length >= 3) {
+            validSpans.sort((a, b) => a - b);
+            const p25 = validSpans[Math.floor(validSpans.length * 0.25)];
+            blockW = p25;
+          } else if (validSpans.length > 0) {
+            validSpans.sort((a, b) => a - b);
+            blockW = validSpans[0];
+          }
+          blockW = Math.max(nL * minPerLane, Math.min(nL * maxPerLane, blockW));
+
+          const wArr = new Float64Array(bLen);
+          const lo = new Float64Array(bLen);
+          const hi = new Float64Array(bLen);
+          const mid = new Float64Array(bLen);
+
+          for (let k = 0; k < bLen; k++) {
+            const s = samples[bStart + k];
+            const rawL = s.csdiRawL;
+            const rawR = s.csdiRawR;
+            let w = blockW;
+            if (rawL !== null && rawR !== null && (rawL + rawR) < blockW) {
+              w = Math.max(nL * 3.05, rawL + rawR);
+            }
+            wArr[k] = w;
+          }
+          // Gently smooth local pinch width variations
+          for (let pass = 0; pass < 4; pass++) {
+            for (let k = 1; k < bLen - 1; k++) {
+              wArr[k] = wArr[k - 1] * 0.25 + wArr[k] * 0.5 + wArr[k + 1] * 0.25;
+            }
+          }
+
+          for (let k = 0; k < bLen; k++) {
+            const s = samples[bStart + k];
+            const halfWLoc = wArr[k] * 0.5;
+            const rawL = s.csdiRawL;
+            const rawR = s.csdiRawR;
+            let lBound = rawL !== null ? (-rawL + halfWLoc) : -99;
+            let rBound = rawR !== null ? (rawR - halfWLoc) : 99;
+            if (lBound > rBound) {
+              // Genuine physical pinch: center evenly between the two kerbs instead of jumping over either median
+              const c = 0.5 * (lBound + rBound);
+              lBound = c;
+              rBound = c;
+            }
+            lo[k] = lBound;
+            hi[k] = rBound;
+            mid[k] = Math.max(lBound, Math.min(rBound, 0));
+          }
+
+          // Taut-string Gauss-Seidel relaxation inside [lo, hi]:
+          // Pulls lane centerline completely straight across bus stop bays, lay-bys & open junctions while respecting every physical kerb.
+          if (bLen >= 2) {
+            for (let iter = 0; iter < 160; iter++) {
+              mid[0] = Math.max(lo[0], Math.min(hi[0], mid[1]));
+              for (let k = 1; k < bLen - 1; k++) {
+                const avg = 0.5 * (mid[k - 1] + mid[k + 1]);
+                mid[k] = Math.max(lo[k], Math.min(hi[k], avg));
+              }
+              mid[bLen - 1] = Math.max(lo[bLen - 1], Math.min(hi[bLen - 1], mid[bLen - 2]));
+              for (let k = bLen - 2; k >= 1; k--) {
+                const avg = 0.5 * (mid[k - 1] + mid[k + 1]);
+                mid[k] = Math.max(lo[k], Math.min(hi[k], avg));
+              }
+            }
+          }
+
+          for (let k = 0; k < bLen; k++) {
+            const s = samples[bStart + k];
+            const halfWLoc = wArr[k] * 0.5;
+            s.laneLeft = mid[k] - halfWLoc;
+            s.laneRight = mid[k] + halfWLoc;
+            // Ensure asphalt always covers the full running lane span cleanly
+            if (s.csdiLeft > s.laneLeft - 0.15) s.csdiLeft = s.laneLeft - 0.15;
+            if (s.csdiRight < s.laneRight + 0.15) s.csdiRight = s.laneRight + 0.15;
+          }
+          bStart = bEnd;
         }
-        for (let i = 0; i < nS; i++) {
-          const s = samples[i];
-          s.laneLeft = nextL[i];
-          s.laneRight = Math.max(nextR[i], nextL[i] + s.nLanes * 3.05);
-          // Ensure asphalt always covers the full lane span cleanly
-          if (s.csdiLeft > s.laneLeft - 0.15) s.csdiLeft = s.laneLeft - 0.15;
-          if (s.csdiRight < s.laneRight + 0.15) s.csdiRight = s.laneRight + 0.15;
+        // Sync closing loop sample
+        if (nS > nLoop) {
+          samples[nLoop].laneLeft = samples[0].laneLeft;
+          samples[nLoop].laneRight = samples[0].laneRight;
+          if (samples[nLoop].csdiLeft > samples[nLoop].laneLeft - 0.15) samples[nLoop].csdiLeft = samples[nLoop].laneLeft - 0.15;
+          if (samples[nLoop].csdiRight < samples[nLoop].laneRight + 0.15) samples[nLoop].csdiRight = samples[nLoop].laneRight + 0.15;
         }
       }
 
@@ -5244,6 +5300,20 @@
             pushSegQuad(a, b, offA, offB, 0.070, yMark);
           }
         }
+      }
+
+      // Straight HK dashed white bus-bay / lay-by edge line separating Lane 1 from a recessed left bus stop bay
+      if (
+        useCsdi &&
+        !inCut &&
+        sameLaneLayout &&
+        a.csdiHitL &&
+        b.csdiHitL &&
+        (a.laneLeft - a.csdiLeft) >= 1.35 &&
+        (b.laneLeft - b.csdiLeft) >= 1.35 &&
+        (Math.floor(a.dist / 2.4) % 2 === 0)
+      ) {
+        pushSegQuad(a, b, a.laneLeft, b.laneLeft, 0.068, yMark);
       }
     }
     for (let k = 0; k < 4; k++) {
