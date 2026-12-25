@@ -3867,7 +3867,7 @@
       let cur = [];
       for (let i = 0; i < pts.length; i++) {
         const p = pts[i];
-        if (isInsideCutout(p.x, p.z, extraPad)) {
+        if (p.isOpenRightCorner || p.openRight || isInsideCutout(p.x, p.z, extraPad)) {
           if (cur.length >= 2) chunks.push(cur);
           cur = [];
         } else {
@@ -4515,7 +4515,49 @@
     }
     legSpawnSamples[0] = 0;
 
-    // Spatial helper: verify a roadside pole/sign never intrudes onto ANY road segment (guarantees 0 blocking poles!)
+    // 6b. Open Right-Turn Junctions (HK RHD): on simplified 2-lane practice routes, right turns cross an OPEN intersection box
+    // instead of a closed curved tunnel, so bus drivers can pull straight forward into the junction before turning right!
+    const openRightJunctions = [];
+    if (isSimplified) {
+      let ri = 0;
+      while (ri < nLoop) {
+        if (!samples[ri].isCorner) { ri++; continue; }
+        const startI = ri;
+        while (ri < nLoop && samples[ri].isCorner) ri++;
+        const endI = ri - 1;
+        if (endI - startI < 4) continue;
+        const entry = samples[startI];
+        const exit = samples[endI];
+        const cross = entry.tx * exit.tz - entry.tz * exit.tx;
+        if (cross > 0.35) {
+          // Right turn (~45°..120°): compute intersection apex of straight incoming & outgoing tangents
+          const denom = entry.tx * exit.tz - entry.tz * exit.tx;
+          const t1 = ((exit.x - entry.x) * exit.tz - (exit.z - entry.z) * exit.tx) / denom;
+          const apexX = entry.x + entry.tx * t1;
+          const apexZ = entry.z + entry.tz * t1;
+          const hw = entry.halfW;
+          const stubExt = hw + 8.5;
+          for (let k = startI; k <= endI; k++) {
+            samples[k].isOpenRightCorner = true;
+          }
+          // Keep closed loop closing point consistent if startI === 0
+          if (startI === 0 && samples[nLoop]) samples[nLoop].isOpenRightCorner = true;
+          openRightJunctions.push({
+            startI,
+            endI,
+            entry,
+            exit,
+            apexX,
+            apexZ,
+            hw,
+            stubExt,
+            clearR: Math.hypot(entry.x - apexX, entry.z - apexZ) + stubExt + 1.5
+          });
+        }
+      }
+    }
+
+    // Spatial helper: verify a roadside pole/sign never intrudes onto ANY road segment or open right-turn junction box!
     const isTooCloseToAnyRoad = (px, pz, extraPad) => {
       const pad = extraPad || 0.85;
       for (let i = 0; i < nLoop; i++) {
@@ -4524,6 +4566,19 @@
         const dx = px - s.x;
         const dz = pz - s.z;
         if (dx * dx + dz * dz < minClear * minClear) return true;
+      }
+      for (let j = 0; j < openRightJunctions.length; j++) {
+        const rj = openRightJunctions[j];
+        const dx = px - rj.apexX;
+        const dz = pz - rj.apexZ;
+        // Check straight-ahead arm, left-cross arm, and central open intersection box
+        const fwdIn = dx * rj.entry.tx + dz * rj.entry.tz;
+        const rightIn = dx * rj.entry.rx + dz * rj.entry.rz;
+        if (fwdIn >= -rj.hw - 8 && fwdIn <= rj.stubExt + pad && Math.abs(rightIn) <= rj.hw + pad) return true;
+        const fwdOut = dx * rj.exit.tx + dz * rj.exit.tz;
+        const rightOut = dx * rj.exit.rx + dz * rj.exit.rz;
+        if (fwdOut >= -rj.stubExt - pad && fwdOut <= rj.hw + 8 && Math.abs(rightOut) <= rj.hw + pad) return true;
+        if (dx * dx + dz * dz < (rj.hw + 4.5 + pad) * (rj.hw + 4.5 + pad)) return true;
       }
       return false;
     };
@@ -4585,15 +4640,55 @@
     const mainAsphalt = buildVariableRibbon(samples, (s) => -s.halfW, (s) => s.halfW, 0.004, asphaltMat);
     if (mainAsphalt) roadGroup.add(mainAsphalt);
 
-    // Split kerbstones around crossroads cutouts; use crisp 0.38m central median kerb wherever an opposite carriageway sits on the right!
+    // Render Open Right-Turn Junction Asphalt Boxes & Stop/Give-Way Bars (simplified 2-lane practice)
+    if (openRightJunctions.length > 0) {
+      const openAsphaltQuads = [];
+      const openWhiteQuads = [];
+      const pushOrientedRect = (targetArr, ox, oz, tx, tz, startAlong, endAlong, leftOff, rightOff, y) => {
+        const rx = -tz;
+        const rz = tx;
+        const bx = ox + tx * startAlong;
+        const bz = oz + tz * startAlong;
+        const fx = ox + tx * endAlong;
+        const fz = oz + tz * endAlong;
+        targetArr.push([
+          { x: bx + rx * leftOff, y, z: bz + rz * leftOff },
+          { x: bx + rx * rightOff, y, z: bz + rz * rightOff },
+          { x: fx + rx * leftOff, y, z: fz + rz * leftOff },
+          { x: fx + rx * rightOff, y, z: fz + rz * rightOff }
+        ]);
+      };
+      openRightJunctions.forEach((rj) => {
+        const { entry, exit, apexX, apexZ, hw, stubExt } = rj;
+        const entryDistToApex = Math.hypot(entry.x - apexX, entry.z - apexZ);
+        const exitDistToApex = Math.hypot(exit.x - apexX, exit.z - apexZ);
+        // 1. Straight-ahead open road continuation through junction box (no curved outer-left kerb blocking pull-out!)
+        pushOrientedRect(openAsphaltQuads, apexX, apexZ, entry.tx, entry.tz, -entryDistToApex - 1.0, stubExt, -hw, hw + 3.5, 0.0030);
+        // 2. Left-cross open road continuation across junction box
+        pushOrientedRect(openAsphaltQuads, apexX, apexZ, exit.tx, exit.tz, -stubExt, exitDistToApex + 1.0, -hw, hw + 3.5, 0.0032);
+        // 3. Open outer-left corner quadrant around apex so the entire intersection is seamless asphalt
+        pushOrientedRect(openAsphaltQuads, apexX, apexZ, entry.tx, entry.tz, -hw - 4.0, hw + 4.0, -hw - 4.0, hw + 3.5, 0.0028);
+        // 4. Crisp HK White Stop / Give-Way bar across incoming 2 lanes right before entering the open junction
+        pushOrientedRect(openWhiteQuads, entry.x, entry.z, entry.tx, entry.tz, -0.55, -0.10, -hw + 0.25, hw - 0.25, 0.018);
+        // 5. Subtle dashed white mouth-edge cues at the straight-ahead & left-cross open exits
+        for (let d = -hw + 0.4; d < hw - 0.4; d += 1.8) {
+          pushOrientedRect(openWhiteQuads, apexX, apexZ, entry.tx, entry.tz, stubExt - 0.35, stubExt - 0.05, d, Math.min(hw - 0.3, d + 0.9), 0.017);
+          pushOrientedRect(openWhiteQuads, apexX, apexZ, exit.tx, exit.tz, -stubExt + 0.05, -stubExt + 0.35, d, Math.min(hw - 0.3, d + 0.9), 0.017);
+        }
+      });
+      addMergedQuadsMesh(openAsphaltQuads, asphaltMat);
+      addMergedQuadsMesh(openWhiteQuads, whiteMat);
+    }
+
+    // Split kerbstones around crossroads cutouts AND open right-turn junctions; use crisp 0.38m central median kerb wherever an opposite carriageway sits on the right!
     const rawLeftCurb = [];
     const rawRightCurbWide = [];
     const rawRightCurbMedian = [];
     const allRightCurb = [];
     for (let i = 0; i < nS; i++) {
       const s = samples[i];
-      rawLeftCurb.push({ x: s.x - s.rx * s.halfW, z: s.z - s.rz * s.halfW });
-      const rp = { x: s.x + s.rx * s.halfW, z: s.z + s.rz * s.halfW, narrow: !!s.narrowRightMedian };
+      rawLeftCurb.push({ x: s.x - s.rx * s.halfW, z: s.z - s.rz * s.halfW, openRight: !!s.isOpenRightCorner });
+      const rp = { x: s.x + s.rx * s.halfW, z: s.z + s.rz * s.halfW, narrow: !!s.narrowRightMedian, openRight: !!s.isOpenRightCorner };
       allRightCurb.push(rp);
     }
     const leftCurbChunks = splitOutsideCutouts(rawLeftCurb, 0);
@@ -4670,7 +4765,10 @@
       const mz = (a.z + b.z) / 2;
       const inCut = isInsideCutout(mx, mz, 0);
       const yMark = 0.017;
-      const isDashOn = Math.floor(a.dist / 4.8) % 2 === 0;
+      const isOpenRight = !!(a.isOpenRightCorner || b.isOpenRightCorner);
+      const isDashOn = isOpenRight
+        ? (Math.floor(a.dist / 2.2) % 2 === 0)
+        : (Math.floor(a.dist / 4.8) % 2 === 0);
       const sameLaneLayout = (a.nLanes === b.nLanes) && ((a.oppLanes || 0) === (b.oppLanes || 0)) && !a.isTaper && !b.isTaper;
 
       for (let k = 1; k <= 4; k++) {
@@ -4679,7 +4777,7 @@
         const valid = !inCut && sameLaneLayout && offA !== null && offB !== null;
         const isTwoWayCenter = (a.oppLanes || 0) > 0 && k === (a.fwdLanes || 1);
 
-        if (valid && (a.isCorner || isTwoWayCenter)) {
+        if (valid && ((a.isCorner && !isOpenRight) || isTwoWayCenter)) {
           pushSegQuad(a, b, offA - 0.11, offB - 0.11, 0.052, yMark);
           pushSegQuad(a, b, offA + 0.11, offB + 0.11, 0.052, yMark);
           if (!activeDWPolys[k - 1]) {
@@ -4961,20 +5059,22 @@
       const cross = entry.tx * exit.tz - entry.tz * exit.tx;
       const turnSign = cross >= 0 ? 1 : -1;
       const outerSide = -turnSign;
-      const chevMat = new THREE.MeshBasicMaterial({ map: createChevronTexture(turnSign), side: THREE.DoubleSide });
-      [0.25, 0.55, 0.80].forEach((f) => {
-        const cp = cRun[Math.floor(f * (cRun.length - 1))];
-        const cx = cp.x + cp.rx * outerSide * (cp.halfW + 1.85);
-        const cz = cp.z + cp.rz * outerSide * (cp.halfW + 1.85);
-        if (isInsideCutout(cx, cz, 2.0) || isTooCloseToAnyRoad(cx, cz, 0.95)) return;
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 1.45, 8), poleMat);
-        post.position.set(cx, 0.725, cz);
-        roadGroup.add(post);
-        const brd = new THREE.Mesh(new THREE.PlaneGeometry(1.45, 0.72), chevMat);
-        brd.position.set(cx, 1.35, cz);
-        brd.rotation.y = Math.atan2(-cp.tx, -cp.tz);
-        roadGroup.add(brd);
-      });
+      if (!entry.isOpenRightCorner) {
+        const chevMat = new THREE.MeshBasicMaterial({ map: createChevronTexture(turnSign), side: THREE.DoubleSide });
+        [0.25, 0.55, 0.80].forEach((f) => {
+          const cp = cRun[Math.floor(f * (cRun.length - 1))];
+          const cx = cp.x + cp.rx * outerSide * (cp.halfW + 1.85);
+          const cz = cp.z + cp.rz * outerSide * (cp.halfW + 1.85);
+          if (isInsideCutout(cx, cz, 2.0) || isTooCloseToAnyRoad(cx, cz, 0.95)) return;
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 1.45, 8), poleMat);
+          post.position.set(cx, 0.725, cz);
+          roadGroup.add(post);
+          const brd = new THREE.Mesh(new THREE.PlaneGeometry(1.45, 0.72), chevMat);
+          brd.position.set(cx, 1.35, cz);
+          brd.rotation.y = Math.atan2(-cp.tx, -cp.tz);
+          roadGroup.add(brd);
+        });
+      }
       const tlx = entry.x - entry.rx * (entry.halfW + 1.9) - entry.tx * 2.8;
       const tlz = entry.z - entry.rz * (entry.halfW + 1.9) - entry.tz * 2.8;
       if (!isInsideCutout(tlx, tlz, 2.0) && !isTooCloseToAnyRoad(tlx, tlz, 0.95)) {
