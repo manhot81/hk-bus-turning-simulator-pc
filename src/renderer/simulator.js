@@ -190,8 +190,8 @@
     { name: 'HKSM Sha Tin Driving Centre (沙田駕院)', turnDir: -1, turnDeg: -90, curbRadius: 8.0, exitLanes: 2, targetLaneIdx: 0, isHksmShatin: true, tip: 'HKSM Sha Tin Safety Driving Centre (沙田安全駕駛中心 · 138 Sha Tin Wai Rd): Free-drive the 440m outer circuit, North S-Curve, Central Roundabout, Give Way junctions, S/L Parking Bays, Narrow 3-Point Turn, and 7m/12m Bus Bays — or click any Zone button to jump directly there.' },
     { name: 'HKSM Bus Exam — 麗豪線 (Regal Riverside)', turnDir: -1, turnDeg: -90, curbRadius: 10.0, exitLanes: 3, targetLaneIdx: 0, isBusExamRoute: true, examRouteId: 'laiho', tip: 'Official HKSM Apr 2025 麗豪線 · Real Sha Tin OSM Map (5.7 km, 2–5 Lanes, 50 km/h): Real GPS curves, slip roads, 1+1/2+2 two-way depot streets & OSM turn:lanes.' },
     { name: 'HKSM Bus Exam — 新田圍線 (Sun Tin Wai)', turnDir: -1, turnDeg: -90, curbRadius: 10.0, exitLanes: 3, targetLaneIdx: 0, isBusExamRoute: true, examRouteId: 'suntinwai', tip: 'Official HKSM Apr 2025 新田圍線 · Real Sha Tin OSM Map (7.5 km, 2–5 Lanes, 50 km/h): Real GPS curves, slip roads, Ø20.7m Sun Tin Wai Roundabout & OSM turn:lanes.' },
-    { name: 'Turning Practice — 麗豪線 (2-Lane Real Map)', turnDir: -1, turnDeg: -90, curbRadius: 6.2, exitLanes: 2, targetLaneIdx: 0, isBusExamRoute: true, examRouteId: 'laiho_1lane', tip: '2-Lane Real-Map Turning Practice (麗豪線 · 2線轉彎專練): Uniform 2-lane corridor (6.7m wide, zero traffic) keeping every real Sha Tin OSM corner, slip road & true HK kerb radius (6.2m local / 7.8m arterial) with full turning space for 7m & 12m buses. Click any checkpoint to jump 38m before that corner!' },
-    { name: 'Turning Practice — 新田圍線 (2-Lane Real Map)', turnDir: -1, turnDeg: -90, curbRadius: 6.2, exitLanes: 2, targetLaneIdx: 0, isBusExamRoute: true, examRouteId: 'suntinwai_1lane', tip: '2-Lane Real-Map Turning Practice (新田圍線 · 2線轉彎專練): Uniform 2-lane corridor (6.7m wide, zero traffic) keeping every real Sha Tin OSM corner, slip road & exact Ø20.7m Sun Tin Wai Roundabout with full turning space for 7m & 12m buses. Click any checkpoint to jump 38m before that corner!' }
+    { name: 'Turning Practice — 麗豪線 (2-Lane Real Map)', turnDir: -1, turnDeg: -90, curbRadius: 11.0, exitLanes: 2, targetLaneIdx: 0, isBusExamRoute: true, examRouteId: 'laiho_1lane', tip: '2-Lane Bus-Optimized Turning Practice (麗豪線 · 2線巴士轉彎專練): Uniform 2-lane bus corridor (7.7m wide, zero traffic) keeping every real Sha Tin OSM corner with bus-optimized kerb radii (11.0m local / 12.5m arterial) verified for 7m & 12m double-deck buses. Click any checkpoint to jump 38m before that corner!' },
+    { name: 'Turning Practice — 新田圍線 (2-Lane Real Map)', turnDir: -1, turnDeg: -90, curbRadius: 11.0, exitLanes: 2, targetLaneIdx: 0, isBusExamRoute: true, examRouteId: 'suntinwai_1lane', tip: '2-Lane Bus-Optimized Turning Practice (新田圍線 · 2線巴士轉彎專練): Uniform 2-lane bus corridor (7.7m wide, zero traffic) keeping every real Sha Tin OSM corner with bus-optimized kerb radii (11.0m local / 12.5m arterial) & smooth Ø26.0m Sun Tin Wai Roundabout verified for 7m & 12m buses. Click any checkpoint to jump 38m before that corner!' }
   ];
 
   // Quick-spawn points inside the HKSM Sha Tin Safety Driving Centre compound
@@ -3743,14 +3743,14 @@
     osmRouteId: 'suntinwai',
     simplifiedPractice: true,
     badge: '新田圍線 2線專練',
-    tag: '新田圍線 · 2-LANE TURNING PRACTICE (REAL SHA TIN CORNERS & Ø20.7m ROUNDABOUT)',
+    tag: '新田圍線 · 2-LANE TURNING PRACTICE (BUS-OPTIMIZED CORNERS & Ø26.0m ROUNDABOUT)',
     panelTitle: '新田圍線 轉彎專練 Jump (38m前)',
-    roundabout: { x: -2450.0, z: 1204.4, r: 6.15, ringR: 10.35, laneW: 3.55, label: '新田圍迴旋處 (2線)' },
+    roundabout: { x: -2450.0, z: 1204.4, r: 7.60, ringR: 13.00, laneW: 4.20, label: '新田圍迴旋處 (2線)' },
     quickJumps: [
       { label: '1. 駕院起點 沙田圍路', legIdx: 0 },
       { label: '2. 沙角邨 左轉支路彎', legIdx: 1 },
       { label: '3. 車公廟→沙田頭 左彎', legIdx: 4 },
-      { label: '4. 新田圍 Ø20.7m迴旋處', legIdx: 5 },
+      { label: '4. 新田圍 Ø26.0m迴旋處', legIdx: 5 },
       { label: '5. 沙田頭→車公廟 右彎', legIdx: 7 },
       { label: '6. 大涌橋→沙田圍 右彎', legIdx: 9 }
     ]
@@ -3889,8 +3889,8 @@
     };
     const getLaneWidthForWay = (way) => {
       if (isSimplified) {
-        if (way.j === 'roundabout') return 3.55;
-        return 3.35;
+        if (way.j === 'roundabout') return 4.20;
+        return 3.85;
       }
       const fl = way.fl || 2;
       const ol = way.ol || 0;
@@ -3991,8 +3991,8 @@
       return waySpans[waySpans.length - 1];
     };
 
-    // 2. Simplify purely collinear junction-connector vertices using exact Douglas-Peucker (0.85m tolerance)
-    // Preserves ALL sweeping arterial curves (e.g. Sha Tin Wai Rd past PWH) to <0.85m while collapsing collinear 8m connectors!
+    // 2. Simplify purely collinear junction-connector vertices using exact Douglas-Peucker
+    // Full routes use 0.85m; simplified 2-lane bus practice uses 1.85m + stub pruning so short OSM connectors never crush corner radii!
     const nRaw = rawOsmPts.length;
     const keepMask = new Uint8Array(nRaw);
     keepMask[0] = 1;
@@ -4008,6 +4008,7 @@
       const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / l2));
       return Math.hypot(p.x - (a.x + t * dx), p.z - (a.z + t * dz));
     };
+    const dpTol = isSimplified ? 1.85 : 0.85;
     const dpStack = [[0, nRaw - 1]];
     while (dpStack.length > 0) {
       const [sIdx, eIdx] = dpStack.pop();
@@ -4018,12 +4019,12 @@
         const d = ptSegDist(rawOsmPts[i], rawOsmPts[sIdx], rawOsmPts[eIdx]);
         if (d > maxD) { maxD = d; maxI = i; }
       }
-      if (maxD > 0.85 && maxI > 0) {
+      if (maxD > dpTol && maxI > 0) {
         keepMask[maxI] = 1;
         dpStack.push([sIdx, maxI], [maxI, eIdx]);
       }
     }
-    const geoVerts = [];
+    let geoVerts = [];
     for (let i = 0; i < nRaw; i++) {
       if (!keepMask[i]) continue;
       const p0 = rawOsmPts[(i - 1 + nRaw) % nRaw];
@@ -4035,12 +4036,140 @@
         rawDist: p1.rawDist,
         maxHalfW: Math.max(p0.halfW, p1.halfW, p2.halfW),
         isLocal: (p1.hw === 'tertiary' || p1.hw === 'unclassified' || p1.hw === 'residential'),
-        isRoundabout: (p1.j === 'roundabout' || p0.j === 'roundabout')
+        isRoundabout: (p1.j === 'roundabout' || p0.j === 'roundabout'),
+        onRoundabout: (p1.j === 'roundabout')
       });
     }
 
+    if (isSimplified) {
+      // 2a. Replace polygonized roundabout run with evenly spaced points on the exact bus-optimized circle
+      if (cfg.roundabout) {
+        const rb = cfg.roundabout;
+        const targetR = rb.ringR || 10.50;
+        let rbStart = -1;
+        let rbEnd = -1;
+        for (let i = 0; i < geoVerts.length; i++) {
+          if (geoVerts[i].onRoundabout) {
+            if (rbStart < 0) rbStart = i;
+            rbEnd = i;
+          }
+        }
+        if (rbStart > 0 && rbEnd > rbStart) {
+          const firstRb = geoVerts[rbStart];
+          const lastRb = geoVerts[rbEnd];
+          const aStart = Math.atan2(firstRb.z - rb.z, firstRb.x - rb.x);
+          const aEnd = Math.atan2(lastRb.z - rb.z, lastRb.x - rb.x);
+          let da = aEnd - aStart;
+          // Sun Tin Wai roundabout is clockwise in XZ (+angle)
+          while (da < 0) da += Math.PI * 2;
+          if (da < 0.5) da += Math.PI * 2;
+          const nSteps = 12;
+          const rbArcVerts = [];
+          for (let k = 0; k <= nSteps; k++) {
+            const f = k / nSteps;
+            const ang = aStart + da * f;
+            rbArcVerts.push({
+              x: rb.x + Math.cos(ang) * targetR,
+              z: rb.z + Math.sin(ang) * targetR,
+              rawDist: firstRb.rawDist + (lastRb.rawDist - firstRb.rawDist) * f,
+              maxHalfW: firstRb.maxHalfW,
+              isLocal: firstRb.isLocal,
+              isRoundabout: true,
+              onRoundabout: true
+            });
+          }
+          // Trim any close approach/exit kink within 18m of the roundabout ring
+          let preEnd = rbStart;
+          while (preEnd > 1 && Math.hypot(geoVerts[preEnd - 1].x - rbArcVerts[0].x, geoVerts[preEnd - 1].z - rbArcVerts[0].z) < 18) {
+            preEnd--;
+          }
+          let postStart = rbEnd + 1;
+          const lastArcPt = rbArcVerts[rbArcVerts.length - 1];
+          while (postStart < geoVerts.length - 1 && Math.hypot(geoVerts[postStart].x - lastArcPt.x, geoVerts[postStart].z - lastArcPt.z) < 18) {
+            postStart++;
+          }
+          geoVerts = geoVerts.slice(0, preEnd).concat(rbArcVerts, geoVerts.slice(postStart));
+        }
+      }
+      // 2b. Merge adjacent short same-direction curve chords (<18m, e.g. slip roads & Yuen Shun elbow) into one clean corner apex
+      for (let pass = 0; pass < 3; pass++) {
+        let mergedAny = false;
+        const nextVerts = [];
+        const m = geoVerts.length;
+        for (let i = 0; i < m; i++) {
+          const curr = geoVerts[i];
+          const nxt = geoVerts[(i + 1) % m];
+          if (i > 0 && i < m - 2 && !curr.onRoundabout && !curr.isRoundabout && !nxt.onRoundabout && !nxt.isRoundabout) {
+            const chord = Math.hypot(nxt.x - curr.x, nxt.z - curr.z);
+            if (chord < 18.0) {
+              const pPrev = geoVerts[i - 1];
+              const pNext2 = geoVerts[i + 2];
+              const d1x = curr.x - pPrev.x, d1z = curr.z - pPrev.z;
+              const d2x = pNext2.x - nxt.x, d2z = pNext2.z - nxt.z;
+              const l1 = Math.hypot(d1x, d1z) || 1, l2 = Math.hypot(d2x, d2z) || 1;
+              const c1 = d1x * (nxt.z - curr.z) - d1z * (nxt.x - curr.x);
+              const c2 = (nxt.x - curr.x) * d2z - (nxt.z - curr.z) * d2x;
+              const denom = d1x * d2z - d1z * d2x;
+              if (c1 * c2 > 0 && Math.abs(denom) > l1 * l2 * 0.25) {
+                const t = ((nxt.x - curr.x) * d2z - (nxt.z - curr.z) * d2x) / denom;
+                const ix = curr.x + d1x * t;
+                const iz = curr.z + d1z * t;
+                if (t > -0.2 && Math.hypot(ix - curr.x, iz - curr.z) < 28 && Math.hypot(ix - nxt.x, iz - nxt.z) < 28) {
+                  nextVerts.push({
+                    x: ix,
+                    z: iz,
+                    rawDist: (curr.rawDist + nxt.rawDist) * 0.5,
+                    maxHalfW: Math.max(curr.maxHalfW, nxt.maxHalfW),
+                    isLocal: curr.isLocal || nxt.isLocal,
+                    isRoundabout: false,
+                    onRoundabout: false
+                  });
+                  i++;
+                  mergedAny = true;
+                  continue;
+                }
+              }
+            }
+          }
+          nextVerts.push(curr);
+        }
+        geoVerts = nextVerts;
+        if (!mergedAny) break;
+      }
+      // 2c. Prune minor stub vertices (<26° bend within 24m of a sharp corner) so every real turn gets full bus fillet space
+      for (let pass = 0; pass < 2; pass++) {
+        const m = geoVerts.length;
+        if (m < 6) break;
+        const vDefl = new Float64Array(m);
+        const eLen = new Float64Array(m);
+        for (let i = 0; i < m; i++) {
+          const prev = geoVerts[(i - 1 + m) % m];
+          const curr = geoVerts[i];
+          const next = geoVerts[(i + 1) % m];
+          const l1 = Math.hypot(prev.x - curr.x, prev.z - curr.z) || 1;
+          const l2 = Math.hypot(next.x - curr.x, next.z - curr.z) || 1;
+          eLen[i] = l2;
+          const dot = Math.max(-0.9999, Math.min(0.9999,
+            ((prev.x - curr.x) * (next.x - curr.x) + (prev.z - curr.z) * (next.z - curr.z)) / (l1 * l2)));
+          vDefl[i] = Math.PI - Math.acos(dot);
+        }
+        const pruned = [];
+        for (let i = 0; i < m; i++) {
+          const prevIdx = (i - 1 + m) % m;
+          const nextIdx = (i + 1) % m;
+          const isStub = i > 0 && !geoVerts[i].onRoundabout && !geoVerts[i].isRoundabout && vDefl[i] < 0.45 && (
+            (eLen[prevIdx] < 24 && vDefl[prevIdx] > 0.62) ||
+            (eLen[i] < 24 && vDefl[nextIdx] > 0.62)
+          );
+          if (!isStub) pruned.push(geoVerts[i]);
+        }
+        if (pruned.length === geoVerts.length) break;
+        geoVerts = pruned;
+      }
+    }
+
     // 3. Build C1-smooth true circular-arc polyline across every real Sha Tin junction & curve
-    const computeCornerArc = (pPrev, pCurr, pNext) => {
+    const computeCornerGeom = (pPrev, pCurr, pNext) => {
       const v1x = pPrev.x - pCurr.x;
       const v1z = pPrev.z - pCurr.z;
       const v2x = pNext.x - pCurr.x;
@@ -4058,39 +4187,69 @@
       const bz = u1z + u2z;
       const bl = Math.hypot(bx, bz);
       if (bl < 0.015 || defl < 0.12) {
-        return { isStraight: true, t1: { x: pCurr.x, z: pCurr.z }, t2: { x: pCurr.x, z: pCurr.z }, effR: Infinity, defl };
+        return { isStraight: true, t1: { x: pCurr.x, z: pCurr.z }, t2: { x: pCurr.x, z: pCurr.z }, effR: Infinity, tanLen: 0, defl };
       }
       const halfAng = ang / 2;
       const tanHalf = Math.max(Math.tan(halfAng), 0.12);
       let reqR;
       if (pCurr.isRoundabout) {
-        reqR = 10.35;
+        reqR = (isSimplified && cfg.roundabout && cfg.roundabout.ringR) ? cfg.roundabout.ringR : 10.35;
       } else if (defl > 0.65) {
-        // True HK TPDM urban kerb corner radius: ~6.2m local/industrial, ~7.8m arterial
-        reqR = pCurr.maxHalfW + (pCurr.isLocal ? 6.2 : 7.8);
+        // Full map: 6.2m local / 7.8m arterial; Simplified Bus Practice: 12m-bus-verified kerb radius (11.0m local / 12.5m arterial)
+        reqR = pCurr.maxHalfW + (isSimplified ? (pCurr.isLocal ? 11.0 : 12.5) : (pCurr.isLocal ? 6.2 : 7.8));
       } else {
         // Gentle road bend or slip road curve
-        reqR = pCurr.maxHalfW + 12.0;
+        reqR = pCurr.maxHalfW + (isSimplified ? 15.0 : 12.0);
       }
-      const tanLen = Math.min(reqR / tanHalf, l1 * 0.45, l2 * 0.45);
-      const effR = tanLen * tanHalf;
-      const distO = effR / Math.max(Math.sin(halfAng), 0.08);
-      const ox = pCurr.x + (bx / bl) * distO;
-      const oz = pCurr.z + (bz / bl) * distO;
-      const t1 = { x: pCurr.x + u1x * tanLen, z: pCurr.z + u1z * tanLen };
-      const t2 = { x: pCurr.x + u2x * tanLen, z: pCurr.z + u2z * tanLen };
+      return { isStraight: false, pCurr, l1, l2, u1x, u1z, u2x, u2z, bx, bz, bl, halfAng, tanHalf, reqR, defl };
+    };
+
+    const finalizeCornerArc = (g, tanLen) => {
+      if (g.isStraight || tanLen <= 0.05) {
+        return { isStraight: true, t1: { x: g.t1 ? g.t1.x : g.pCurr.x, z: g.t1 ? g.t1.z : g.pCurr.z }, t2: { x: g.t2 ? g.t2.x : g.pCurr.x, z: g.t2 ? g.t2.z : g.pCurr.z }, effR: Infinity, tanLen: 0, defl: g.defl };
+      }
+      const effR = tanLen * g.tanHalf;
+      const distO = effR / Math.max(Math.sin(g.halfAng), 0.08);
+      const ox = g.pCurr.x + (g.bx / g.bl) * distO;
+      const oz = g.pCurr.z + (g.bz / g.bl) * distO;
+      const t1 = { x: g.pCurr.x + g.u1x * tanLen, z: g.pCurr.z + g.u1z * tanLen };
+      const t2 = { x: g.pCurr.x + g.u2x * tanLen, z: g.pCurr.z + g.u2z * tanLen };
       const a1 = Math.atan2(t1.z - oz, t1.x - ox);
       const a2 = Math.atan2(t2.z - oz, t2.x - ox);
       let da = a2 - a1;
       while (da > Math.PI) da -= Math.PI * 2;
       while (da < -Math.PI) da += Math.PI * 2;
-      return { isStraight: false, t1, t2, ox, oz, effR, a1, da, tanLen, defl };
+      return { isStraight: false, t1, t2, ox, oz, effR, a1, da, tanLen, defl: g.defl };
     };
 
     const nG = geoVerts.length;
+    const rawGeom = [];
+    const wantTan = new Float64Array(nG);
+    for (let i = 0; i < nG; i++) {
+      const g = computeCornerGeom(geoVerts[(i - 1 + nG) % nG], geoVerts[i], geoVerts[(i + 1) % nG]);
+      rawGeom.push(g);
+      if (!g.isStraight) {
+        wantTan[i] = isSimplified
+          ? (g.reqR / g.tanHalf)
+          : Math.min(g.reqR / g.tanHalf, g.l1 * 0.45, g.l2 * 0.45);
+      }
+    }
+    if (isSimplified) {
+      // Allocate shared edge budget proportionally so corners next to straight legs get their FULL unconstrained radius
+      for (let i = 0; i < nG; i++) {
+        const next = (i + 1) % nG;
+        const edgeL = Math.hypot(geoVerts[next].x - geoVerts[i].x, geoVerts[next].z - geoVerts[i].z);
+        const sumT = wantTan[i] + wantTan[next];
+        if (sumT > edgeL * 0.94 && sumT > 1e-4) {
+          const scT = (edgeL * 0.94) / sumT;
+          wantTan[i] *= scT;
+          wantTan[next] *= scT;
+        }
+      }
+    }
     const gArcs = [];
     for (let i = 0; i < nG; i++) {
-      gArcs.push(computeCornerArc(geoVerts[(i - 1 + nG) % nG], geoVerts[i], geoVerts[(i + 1) % nG]));
+      gArcs.push(finalizeCornerArc(rawGeom[i], wantTan[i]));
     }
 
     const samples = [];
@@ -4296,7 +4455,7 @@
       const maxO = legWays.length ? Math.max(...legWays.map((w) => w.ol)) : 0;
       const streetName = legWays.length ? legWays[0].nm : spec.match;
       const laneBadge = isSimplified
-        ? '2-Lane Turning (3.35m)'
+        ? '2-Lane Bus (3.85m)'
         : (maxO > 0
           ? `${maxF}+${maxO} Two-Way`
           : (maxF > minF ? `${minF}→${maxF}L One-Way` : `${minF}L One-Way`));
