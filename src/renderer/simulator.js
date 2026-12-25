@@ -3661,7 +3661,7 @@
         { match: '大涌橋路左轉支路', nextTurn: '↰ 匯入 沙田圍路東行 (3線接駁) · Merge → Sha Tin Wai Rd E (3L)', tip: '1線左轉支路 (4.2m闊彎道)：收慢車速留意左尾轆內輪差，平穩匯入沙田圍路3線' },
         { match: '沙田圍路', nextTurn: '↰ 過威院彎位 (2→3→4→5線 · 雙左轉線) 左轉 銀城街* · Left → Ngan Shing St', tip: '真實OSM線數 (3→4→3→2線大彎→3→4→5線 左|左|直|直|右)：威院燈位靠左轉入銀城街*' },
         { match: '銀城街', nextTurn: '↱ 燈位右轉 插桅杆街 (第一城站) · Right → Chap Wai Kon St', tip: '2線單程分隔 (直/左 | 直/右 · 3.3m)：留意急症室救護車及巴士站，右轉插桅杆街' },
-        { match: '插桅杆街', nextTurn: '↱ 過小瀝源路西行黃格右轉 小瀝源路東行 · Cross & Right → Siu Lek Yuen Rd E', tip: '2線單程 (直/左 | 直/右 · 3.3m)：經港鐵第一城站及第一城，過黃格右轉小瀝源路東行' },
+        { match: '插桅杆街', nextTurn: '↱ 過小瀝源路西行黃格右轉 小瀝源路東行 · Cross & Right → Siu Lek Yuen Rd E', tip: '雙向2+2 (第一城站中央分隔 → 2+2雙白線 · 左邊2條前行線)：經港鐵第一城站，過黃格右轉小瀝源路東行' },
         { match: '小瀝源路', nextTurn: '🏁 4線路口右轉 沙田圍路返學院 · Right → HKSM Gate', tip: '3線→4線單程 (左 | 直 | 直/右 | 右)：沿小瀝源路往廣源村方向，右轉沙田圍路返學院！' }
       ],
       quickJumps: [
@@ -3716,7 +3716,7 @@
         { match: '大涌橋路', nextTurn: '↱ 經5→4線路口 (雙右轉線) 右轉 沙田圍路東行 · Right → Sha Tin Wai Rd E', tip: '3→4→5→4線 (直 | 直 | 右 | 右 · OSM雙右轉線)：切入右轉線右轉沙田圍路東行' },
         { match: '沙田圍路', nextTurn: '↰ 過威院彎位 (2→3→4→5線 · 雙左轉線) 左轉 銀城街* · Left → Ngan Shing St', tip: '真實OSM線數 (3→4→3→2線大彎→3→4→5線 左|左|直|直|右)：威院燈位左轉入銀城街*' },
         { match: '銀城街', nextTurn: '↱ 燈位右轉 插桅杆街 (第一城站) · Right → Chap Wai Kon St', tip: '2線單程分隔 (直/左 | 直/右 · 3.3m)：留意急症室救護車及巴士站，右轉插桅杆街' },
-        { match: '插桅杆街', nextTurn: '↱ 過路口右轉 小瀝源路東行 · Right → Siu Lek Yuen Rd E', tip: '2線單程 (直/左 | 直/右 · 3.3m)：經第一城站及第一城，燈位右轉小瀝源路東行' },
+        { match: '插桅杆街', nextTurn: '↱ 過路口右轉 小瀝源路東行 · Right → Siu Lek Yuen Rd E', tip: '雙向2+2 (第一城站中央分隔 → 2+2雙白線 · 左邊2條前行線)：經第一城站及第一城，燈位右轉小瀝源路東行' },
         { match: '小瀝源路', nextTurn: '🏁 4線路口右轉 沙田圍路返學院 · Right → HKSM Gate', tip: '3線→4線單程 (左 | 直 | 直/右 | 右)：沿小瀝源路往廣源村方向，右轉返沙田駕院！' }
       ],
       quickJumps: [
@@ -4848,10 +4848,43 @@
         return best;
       };
 
+      const rayCastKerbHits = (ox, oz, dx, dz, maxDist) => {
+        const rad = Math.ceil(maxDist / kerbCell);
+        const cx = Math.floor(ox / kerbCell);
+        const cz = Math.floor(oz / kerbCell);
+        const hits = [];
+        for (let gx = cx - rad; gx <= cx + rad; gx++) {
+          for (let gz = cz - rad; gz <= cz + rad; gz++) {
+            const segs = kerbSegGrid.get(`${gx},${gz}`);
+            if (!segs) continue;
+            for (let i = 0; i < segs.length; i++) {
+              const s = segs[i];
+              const vx = s[2] - s[0];
+              const vz = s[3] - s[1];
+              const denom = dx * vz - dz * vx;
+              if (Math.abs(denom) < 1e-8) continue;
+              const rx = s[0] - ox;
+              const rz = s[1] - oz;
+              const t = (rx * vz - rz * vx) / denom;
+              if (t < 0 || t > maxDist) continue;
+              const u = (rx * dz - rz * dx) / denom;
+              if (u >= 0 && u <= 1) hits.push(t);
+            }
+          }
+        }
+        hits.sort((a, b) => a - b);
+        const dedup = [];
+        for (let i = 0; i < hits.length; i++) {
+          if (dedup.length === 0 || hits[i] - dedup[dedup.length - 1] > 0.25) dedup.push(hits[i]);
+        }
+        return dedup;
+      };
+
       for (let i = 0; i < nS; i++) {
         const s = samples[i];
         const dL = rayCastKerbDist(s.x, s.z, -s.rx, -s.rz, 24.0);
-        const dR = rayCastKerbDist(s.x, s.z, s.rx, s.rz, 24.0);
+        const hitsR = rayCastKerbHits(s.x, s.z, s.rx, s.rz, 24.0);
+        const dR = hitsR.length > 0 ? hitsR[0] : Infinity;
         const minSpan = Math.max(2.0, s.halfW * 0.50);
         const maxTight = s.halfW + 9.0;
         const openExp = s.isCorner ? 5.5 : 9.0;
@@ -4880,6 +4913,22 @@
           s.csdiRight = Math.max(s.halfW, dR + 0.12);
           s.csdiHitR = false;
           s.csdiRawR = null;
+        }
+
+        // Detect divided opposite carriageway across a physical central median (e.g. Chap Wai Kon St south, Ngan Shing St, Tai Chung Kiu Rd)
+        s.oppMedL = null;
+        s.oppMedR = null;
+        s.oppAsphL = null;
+        s.oppAsphR = null;
+        if ((s.oppLanes || 0) === 0 && !s.isCorner && !s.narrowRightMedian && hitsR.length >= 3 && dR >= minSpan) {
+          const medW = hitsR[1] - hitsR[0];
+          const oppW = hitsR[2] - hitsR[1];
+          if (medW >= 0.55 && medW <= 5.5 && oppW >= 4.8 && oppW <= 16.5) {
+            s.oppMedL = hitsR[0];
+            s.oppMedR = hitsR[1];
+            s.oppAsphL = hitsR[1] - 0.12;
+            s.oppAsphR = hitsR[2] + 0.12;
+          }
         }
       }
 
@@ -5018,6 +5067,72 @@
       const mainAsphalt = buildVariableRibbon(samples, (s) => s.csdiLeft, (s) => s.csdiRight, 0.004, asphaltMat);
       if (mainAsphalt) roadGroup.add(mainAsphalt);
 
+      // Opposite carriageway asphalt, raised central median cap & dashed white lane dividers on divided dual carriageways
+      {
+        const oppAsphQuads = [];
+        const oppMedQuads = [];
+        const oppDashQuads = [];
+        const pushBandQuad = (arr, a, b, lA, rA, lB, rB, y) => {
+          arr.push([
+            { x: a.x + a.rx * lA, y, z: a.z + a.rz * lA },
+            { x: a.x + a.rx * rA, y, z: a.z + a.rz * rA },
+            { x: b.x + b.rx * lB, y, z: b.z + b.rz * lB },
+            { x: b.x + b.rx * rB, y, z: b.z + b.rz * rB }
+          ]);
+        };
+        let oStart = 0;
+        while (oStart < nLoop) {
+          if (samples[oStart].oppAsphL === null) { oStart++; continue; }
+          let oEnd = oStart + 1;
+          while (
+            oEnd < nLoop &&
+            samples[oEnd].oppAsphL !== null &&
+            (samples[oEnd].nm || '') === (samples[oStart].nm || '') &&
+            Math.abs(samples[oEnd].oppMedR - samples[oEnd - 1].oppMedR) < 2.2
+          ) {
+            oEnd++;
+          }
+          if (oEnd - oStart >= 2) {
+            // Compute robust opposite lane count (25th-percentile width immune to opposite bus bays)
+            const spans = [];
+            for (let k = oStart; k < oEnd; k++) spans.push((samples[k].oppAsphR - 0.12) - (samples[k].oppAsphL + 0.12));
+            spans.sort((x, y) => x - y);
+            const p25 = spans[Math.floor(spans.length * 0.25)];
+            const oppN = Math.max(2, Math.min(4, Math.round(p25 / 3.45)));
+            const effOppW = Math.min(p25, oppN * 3.55);
+            for (let k = oStart; k < oEnd - 1; k++) {
+              const a = samples[k];
+              const b = samples[k + 1];
+              const mx = (a.x + b.x) * 0.5;
+              const mz = (a.z + b.z) * 0.5;
+              if (isInsideCutout(mx, mz, 0)) continue;
+              pushBandQuad(oppAsphQuads, a, b, a.oppAsphL, a.oppAsphR, b.oppAsphL, b.oppAsphR, 0.002);
+              pushBandQuad(oppMedQuads, a, b, a.oppMedL, a.oppMedR, b.oppMedL, b.oppMedR, curbH);
+              if (Math.floor(a.dist / 4.8) % 2 === 0) {
+                const lw = effOppW / oppN;
+                for (let ln = 1; ln < oppN; ln++) {
+                  const offA = a.oppMedR + ln * lw;
+                  const offB = b.oppMedR + ln * lw;
+                  if (offA < a.oppAsphR - 0.5 && offB < b.oppAsphR - 0.5) {
+                    pushBandQuad(oppDashQuads, a, b, offA - 0.065, offA + 0.065, offB - 0.065, offB + 0.065, 0.026);
+                  }
+                }
+              }
+            }
+          }
+          oStart = oEnd;
+        }
+        if (oppAsphQuads.length > 0) {
+          addMergedQuadsMesh(oppAsphQuads, new THREE.MeshLambertMaterial({ color: 0x1e293b, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 }));
+        }
+        if (oppMedQuads.length > 0) {
+          addMergedQuadsMesh(oppMedQuads, new THREE.MeshLambertMaterial({ color: 0x94a3b8, side: THREE.DoubleSide }));
+        }
+        if (oppDashQuads.length > 0) {
+          addMergedQuadsMesh(oppDashQuads, whiteMat);
+        }
+      }
+
       // Batch ALL real 1:1000 surveyed kerbstones (0.26m wide x 0.22m tall) into 2 single-draw-call meshes!
       const kerbTopQuads = [];
       const kerbSideQuads = [];
@@ -5098,7 +5213,9 @@
         let cur = [];
         for (let i = 0; i < nS; i++) {
           const s = samples[i];
-          const hit = isLeft ? s.csdiHitL : s.csdiHitR;
+          const hit = isLeft
+            ? s.csdiHitL
+            : (s.csdiHitR && (s.csdiRawR === null || s.csdiRawR <= s.laneRight + 2.5));
           if (hit && !isInsideCutout(s.x, s.z, -0.5)) {
             cur.push(s);
           } else {
