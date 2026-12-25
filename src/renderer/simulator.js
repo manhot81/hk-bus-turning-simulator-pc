@@ -188,8 +188,8 @@
     { name: 'Large S-Curve (Left → Right)', turnDir: -1, turnDeg: -105, curbRadius: 11.0, exitLanes: 2, targetLaneIdx: 0, isLargeSCurve: true, curveRadius: 14.5, curveSweepDeg: 105, transitionLen: 10.0, tip: 'Large S-Curve (Left → Right 大S彎): hold a steady ~10–14 km/h through the sweeping left bend watching L MIRROR, let the MOZA return force unwind smoothly through the 10m straight, then feed right lock watching R MIRROR.' },
     { name: 'Large S-Curve (Right → Left)', turnDir: 1, turnDeg: 105, curbRadius: 11.0, exitLanes: 2, targetLaneIdx: 0, isLargeSCurve: true, curveRadius: 14.5, curveSweepDeg: 105, transitionLen: 10.0, tip: 'Large S-Curve (Right → Left 大S彎): enter the sweeping right bend watching R MIRROR and oncoming lane clearance, unwind smoothly across the 10m straight, then commit into the sweeping left bend watching L MIRROR.' },
     { name: 'HKSM Sha Tin Driving Centre (沙田駕院)', turnDir: -1, turnDeg: -90, curbRadius: 8.0, exitLanes: 2, targetLaneIdx: 0, isHksmShatin: true, tip: 'HKSM Sha Tin Safety Driving Centre (沙田安全駕駛中心 · 138 Sha Tin Wai Rd): Free-drive the 440m outer circuit, North S-Curve, Central Roundabout, Give Way junctions, S/L Parking Bays, Narrow 3-Point Turn, and 7m/12m Bus Bays — or click any Zone button to jump directly there.' },
-    { name: 'HKSM Bus Exam — 麗豪線 (Regal Riverside)', turnDir: -1, turnDeg: -90, curbRadius: 10.0, exitLanes: 3, targetLaneIdx: 0, isBusExamRoute: true, examRouteId: 'laiho', tip: 'Official HKSM Apr 2025 麗豪線 · Real Sha Tin OSM Map (5.7 km, 2–5 Lanes, 50 km/h): Real GPS curves, slip roads, 1+1/2+2 two-way depot streets & OSM turn:lanes.' },
-    { name: 'HKSM Bus Exam — 新田圍線 (Sun Tin Wai)', turnDir: -1, turnDeg: -90, curbRadius: 10.0, exitLanes: 3, targetLaneIdx: 0, isBusExamRoute: true, examRouteId: 'suntinwai', tip: 'Official HKSM Apr 2025 新田圍線 · Real Sha Tin OSM Map (7.5 km, 2–5 Lanes, 50 km/h): Real GPS curves, slip roads, Ø20.7m Sun Tin Wai Roundabout & OSM turn:lanes.' },
+    { name: 'HKSM Bus Exam — 麗豪線 (Regal Riverside)', turnDir: -1, turnDeg: -90, curbRadius: 10.0, exitLanes: 3, targetLaneIdx: 0, isBusExamRoute: true, examRouteId: 'laiho', tip: 'Official HKSM Apr 2025 麗豪線 · HK CSDI 1:1000 Real Survey (5.7 km, Data: LandsD iB1000): Exact ±10cm surveyed kerbs, traffic islands, Shing Mun River & real-height 3D Sha Tin buildings.' },
+    { name: 'HKSM Bus Exam — 新田圍線 (Sun Tin Wai)', turnDir: -1, turnDeg: -90, curbRadius: 10.0, exitLanes: 3, targetLaneIdx: 0, isBusExamRoute: true, examRouteId: 'suntinwai', tip: 'Official HKSM Apr 2025 新田圍線 · HK CSDI 1:1000 Real Survey (7.5 km, Data: LandsD iB1000): Exact ±10cm surveyed kerbs, traffic islands, real Sun Tin Wai Roundabout & real-height 3D Sha Tin buildings.' },
     { name: 'Turning Practice — 麗豪線 (2-Lane Real Map)', turnDir: -1, turnDeg: -90, curbRadius: 11.0, exitLanes: 2, targetLaneIdx: 0, isBusExamRoute: true, examRouteId: 'laiho_1lane', tip: '2-Lane Bus-Optimized Turning Practice (麗豪線 · 2線巴士轉彎專練): Uniform 2-lane bus corridor (7.7m wide, zero traffic) keeping every real Sha Tin OSM corner with bus-optimized kerb radii (11.0m local / 12.5m arterial) verified for 7m & 12m double-deck buses. Click any checkpoint to jump 38m before that corner!' },
     { name: 'Turning Practice — 新田圍線 (2-Lane Real Map)', turnDir: -1, turnDeg: -90, curbRadius: 11.0, exitLanes: 2, targetLaneIdx: 0, isBusExamRoute: true, examRouteId: 'suntinwai_1lane', tip: '2-Lane Bus-Optimized Turning Practice (新田圍線 · 2線巴士轉彎專練): Uniform 2-lane bus corridor (7.7m wide, zero traffic) keeping every real Sha Tin OSM corner with bus-optimized kerb radii (11.0m local / 12.5m arterial) & smooth Ø26.0m Sun Tin Wai Roundabout verified for 7m & 12m buses. Click any checkpoint to jump 38m before that corner!' }
   ];
@@ -541,8 +541,27 @@
     return Math.hypot(p.x - (a.x + t * dx), p.z - (a.z + t * dz));
   }
 
-  function distToPoly(p, pts) {
-    let best = Infinity;
+  function distToPoly(p, pts, maxBest) {
+    if (!pts || pts.length < 2) return Infinity;
+    if (pts.length >= 4 && maxBest !== undefined && Number.isFinite(maxBest)) {
+      let bb = pts._bbox;
+      if (!bb) {
+        let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+        for (let i = 0; i < pts.length; i++) {
+          const x = pts[i].x, z = pts[i].z;
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (z < minZ) minZ = z;
+          if (z > maxZ) maxZ = z;
+        }
+        bb = { minX, maxX, minZ, maxZ };
+        pts._bbox = bb;
+      }
+      const dx = p.x < bb.minX ? bb.minX - p.x : (p.x > bb.maxX ? p.x - bb.maxX : 0);
+      const dz = p.z < bb.minZ ? bb.minZ - p.z : (p.z > bb.maxZ ? p.z - bb.maxZ : 0);
+      if (dx * dx + dz * dz >= maxBest * maxBest) return Infinity;
+    }
+    let best = maxBest !== undefined ? maxBest : Infinity;
     for (let i = 0; i < pts.length - 1; i++) {
       const d = distToSeg(p, pts[i], pts[i + 1]);
       if (d < best) best = d;
@@ -3615,7 +3634,7 @@
     laiho: {
       id: 'laiho',
       badge: '麗豪線',
-      tag: '麗豪線 · REGAL RIVERSIDE (5.7km · REAL SHA TIN OSM MAP)',
+      tag: '麗豪線 · REGAL RIVERSIDE (5.7km · HK CSDI 1:1000 REAL SURVEY)',
       panelTitle: '麗豪線 Checkpoints',
       bounds: { minX: -1780, maxX: 160, minZ: -780, maxZ: 700 },
       // Real diagonal SW–NE Shing Mun River centerline shifted cleanly NW of Tai Chung Kiu Rd
@@ -3667,7 +3686,7 @@
     suntinwai: {
       id: 'suntinwai',
       badge: '新田圍線',
-      tag: '新田圍線 · SUN TIN WAI (7.5km · REAL SHA TIN OSM MAP)',
+      tag: '新田圍線 · SUN TIN WAI (7.5km · HK CSDI 1:1000 REAL SURVEY)',
       panelTitle: '新田圍線 Checkpoints',
       bounds: { minX: -2680, maxX: 160, minZ: -420, maxZ: 1410 },
       riverPts: [
@@ -3844,6 +3863,8 @@
   function buildBusExamRouteScenario(sc) {
     const cfg = BUS_EXAM_ROUTES[sc.examRouteId] || BUS_EXAM_ROUTES.laiho;
     const isSimplified = !!cfg.simplifiedPractice;
+    const csdiData = (!isSimplified && typeof window !== 'undefined' && window.SHATIN_CSDI_DATA) ? window.SHATIN_CSDI_DATA : null;
+    const useCsdi = !!csdiData;
     const osmWays = (window.SHATIN_OSM_ROUTES && window.SHATIN_OSM_ROUTES[cfg.osmRouteId || cfg.id]) || [];
     const curbH = 0.22;
 
@@ -4637,103 +4658,449 @@
       roadGroup.add(new THREE.Mesh(geo, mat));
     };
 
-    const mainAsphalt = buildVariableRibbon(samples, (s) => -s.halfW, (s) => s.halfW, 0.004, asphaltMat);
-    if (mainAsphalt) roadGroup.add(mainAsphalt);
+    // Helper: fast 2D ear-clipping triangulator & batched triangle mesh builder for CSDI 1:1000 polygons
+    const triangulatePoly2D = (ring) => {
+      if (!ring || ring.length < 3) return [];
+      const pts = [];
+      for (let i = 0; i < ring.length; i++) {
+        const p = ring[i];
+        if (!pts.length || Math.hypot(p[0] - pts[pts.length - 1][0], p[1] - pts[pts.length - 1][1]) > 0.05) {
+          pts.push([p[0], p[1]]);
+        }
+      }
+      if (pts.length >= 3 && Math.hypot(pts[0][0] - pts[pts.length - 1][0], pts[0][1] - pts[pts.length - 1][1]) < 0.08) {
+        pts.pop();
+      }
+      if (pts.length < 3) return [];
+      // Compute signed area in XZ; force positive winding so ear test is consistent
+      let area2 = 0;
+      for (let i = 0; i < pts.length; i++) {
+        const a = pts[i], b = pts[(i + 1) % pts.length];
+        area2 += a[0] * b[1] - b[0] * a[1];
+      }
+      if (Math.abs(area2) < 0.05) return [];
+      if (area2 < 0) pts.reverse();
 
-    // Render Open Right-Turn Junction Asphalt Boxes & Stop/Give-Way Bars (simplified 2-lane practice)
-    if (openRightJunctions.length > 0) {
-      const openAsphaltQuads = [];
-      const openWhiteQuads = [];
-      const pushOrientedRect = (targetArr, ox, oz, tx, tz, startAlong, endAlong, leftOff, rightOff, y) => {
-        const rx = -tz;
-        const rz = tx;
-        const bx = ox + tx * startAlong;
-        const bz = oz + tz * startAlong;
-        const fx = ox + tx * endAlong;
-        const fz = oz + tz * endAlong;
-        targetArr.push([
-          { x: bx + rx * leftOff, y, z: bz + rz * leftOff },
-          { x: bx + rx * rightOff, y, z: bz + rz * rightOff },
-          { x: fx + rx * leftOff, y, z: fz + rz * leftOff },
-          { x: fx + rx * rightOff, y, z: fz + rz * rightOff }
-        ]);
+      const idxList = [];
+      for (let i = 0; i < pts.length; i++) idxList.push(i);
+      const tris = [];
+      const ptInTri = (px, pz, ax, az, bx, bz, cx, cz) => {
+        const d1 = (px - bx) * (az - bz) - (ax - bx) * (pz - bz);
+        const d2 = (px - cx) * (bz - cz) - (bx - cx) * (pz - cz);
+        const d3 = (px - ax) * (cz - az) - (cx - ax) * (pz - az);
+        const hasNeg = (d1 < -1e-6) || (d2 < -1e-6) || (d3 < -1e-6);
+        const hasPos = (d1 > 1e-6) || (d2 > 1e-6) || (d3 > 1e-6);
+        return !(hasNeg && hasPos);
       };
-      openRightJunctions.forEach((rj) => {
-        const { entry, exit, apexX, apexZ, hw, stubExt } = rj;
-        const entryDistToApex = Math.hypot(entry.x - apexX, entry.z - apexZ);
-        const exitDistToApex = Math.hypot(exit.x - apexX, exit.z - apexZ);
-        // 1. Straight-ahead open road continuation through junction box (no curved outer-left kerb blocking pull-out!)
-        pushOrientedRect(openAsphaltQuads, apexX, apexZ, entry.tx, entry.tz, -entryDistToApex - 1.0, stubExt, -hw, hw + 3.5, 0.0030);
-        // 2. Left-cross open road continuation across junction box
-        pushOrientedRect(openAsphaltQuads, apexX, apexZ, exit.tx, exit.tz, -stubExt, exitDistToApex + 1.0, -hw, hw + 3.5, 0.0032);
-        // 3. Open outer-left corner quadrant around apex so the entire intersection is seamless asphalt
-        pushOrientedRect(openAsphaltQuads, apexX, apexZ, entry.tx, entry.tz, -hw - 4.0, hw + 4.0, -hw - 4.0, hw + 3.5, 0.0028);
-        // 4. Crisp HK White Stop / Give-Way bar across incoming 2 lanes right before entering the open junction
-        pushOrientedRect(openWhiteQuads, entry.x, entry.z, entry.tx, entry.tz, -0.55, -0.10, -hw + 0.25, hw - 0.25, 0.018);
-        // 5. Subtle dashed white mouth-edge cues at the straight-ahead & left-cross open exits
-        for (let d = -hw + 0.4; d < hw - 0.4; d += 1.8) {
-          pushOrientedRect(openWhiteQuads, apexX, apexZ, entry.tx, entry.tz, stubExt - 0.35, stubExt - 0.05, d, Math.min(hw - 0.3, d + 0.9), 0.017);
-          pushOrientedRect(openWhiteQuads, apexX, apexZ, exit.tx, exit.tz, -stubExt + 0.05, -stubExt + 0.35, d, Math.min(hw - 0.3, d + 0.9), 0.017);
+      let guard = pts.length * pts.length + 16;
+      while (idxList.length > 3 && guard-- > 0) {
+        let earFound = false;
+        const m = idxList.length;
+        for (let i = 0; i < m; i++) {
+          const prev = pts[idxList[(i - 1 + m) % m]];
+          const curr = pts[idxList[i]];
+          const next = pts[idxList[(i + 1) % m]];
+          const cross = (curr[0] - prev[0]) * (next[1] - prev[1]) - (curr[1] - prev[1]) * (next[0] - prev[0]);
+          if (cross <= 1e-5) continue;
+          let contains = false;
+          for (let j = 0; j < m; j++) {
+            if (j === i || j === (i - 1 + m) % m || j === (i + 1) % m) continue;
+            const tp = pts[idxList[j]];
+            if (ptInTri(tp[0], tp[1], prev[0], prev[1], curr[0], curr[1], next[0], next[1])) {
+              contains = true;
+              break;
+            }
+          }
+          if (!contains) {
+            // Order (prev, next, curr) gives +Y upward normal in Three.js XZ plane
+            tris.push(prev, next, curr);
+            idxList.splice(i, 1);
+            earFound = true;
+            break;
+          }
+        }
+        if (!earFound) break;
+      }
+      if (idxList.length === 3) {
+        tris.push(pts[idxList[0]], pts[idxList[2]], pts[idxList[1]]);
+      }
+      return tris;
+    };
+
+    const addMergedTrisMesh = (triCoords, mat) => {
+      if (!triCoords || triCoords.length < 9) return null;
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(triCoords), 3));
+      geo.computeVertexNormals();
+      const mesh = new THREE.Mesh(geo, mat);
+      roadGroup.add(mesh);
+      return mesh;
+    };
+
+    // Fast route spatial grid for filtering CSDI 1:1000 corridor layers to THIS exam route
+    const csdiRouteGrid = new Map();
+    const CSDI_CELL = 40;
+    if (useCsdi) {
+      for (let i = 0; i < nLoop; i++) {
+        const s = samples[i];
+        const key = `${Math.floor(s.x / CSDI_CELL)},${Math.floor(s.z / CSDI_CELL)}`;
+        let arr = csdiRouteGrid.get(key);
+        if (!arr) { arr = []; csdiRouteGrid.set(key, arr); }
+        arr.push(s);
+      }
+    }
+    const distToThisRoute = (x, z, maxR) => {
+      const rad = Math.ceil(maxR / CSDI_CELL);
+      const cx = Math.floor(x / CSDI_CELL);
+      const cz = Math.floor(z / CSDI_CELL);
+      let best2 = maxR * maxR;
+      for (let dx = -rad; dx <= rad; dx++) {
+        for (let dz = -rad; dz <= rad; dz++) {
+          const arr = csdiRouteGrid.get(`${cx + dx},${cz + dz}`);
+          if (!arr) continue;
+          for (let k = 0; k < arr.length; k++) {
+            const d2 = (x - arr[k].x) * (x - arr[k].x) + (z - arr[k].z) * (z - arr[k].z);
+            if (d2 < best2) best2 = d2;
+          }
+        }
+      }
+      return Math.sqrt(best2);
+    };
+
+    let primaryLeftCurb = [];
+    let primaryRightCurb = [];
+    const extraCurbs = [];
+    let sampleChunks = [];
+    let csdiYellowLinesOut = null;
+
+    if (useCsdi) {
+      // 7A. HK Government CSDI iB1000 (1:1000) Real Surveyed Kerbs, Traffic Islands & Ray-Cast Carriageway Asphalt
+      const kerbCell = 30;
+      const kerbSegGrid = new Map();
+      const addKerbSegToGrid = (ax, az, bx, bz) => {
+        const seg = [ax, az, bx, bz];
+        const x0 = Math.floor(Math.min(ax, bx) / kerbCell);
+        const x1 = Math.floor(Math.max(ax, bx) / kerbCell);
+        const z0 = Math.floor(Math.min(az, bz) / kerbCell);
+        const z1 = Math.floor(Math.max(az, bz) / kerbCell);
+        for (let gx = x0; gx <= x1; gx++) {
+          for (let gz = z0; gz <= z1; gz++) {
+            const k = `${gx},${gz}`;
+            let a = kerbSegGrid.get(k);
+            if (!a) { a = []; kerbSegGrid.set(k, a); }
+            a.push(seg);
+          }
+        }
+      };
+
+      const routeCsdiKerbs = [];
+      for (let ci = 0; ci < csdiData.kerbs.length; ci++) {
+        const ch = csdiData.kerbs[ci];
+        if (!ch || ch.length < 2) continue;
+        const mid = ch[Math.floor(ch.length / 2)];
+        if (distToThisRoute(mid[0], mid[1], 62) > 60 && distToThisRoute(ch[0][0], ch[0][1], 62) > 60 && distToThisRoute(ch[ch.length - 1][0], ch[ch.length - 1][1], 62) > 60) {
+          continue;
+        }
+        routeCsdiKerbs.push(ch);
+        for (let i = 0; i < ch.length - 1; i++) {
+          addKerbSegToGrid(ch[i][0], ch[i][1], ch[i + 1][0], ch[i + 1][1]);
+        }
+      }
+
+      const routeCsdiIslands = [];
+      for (let ii = 0; ii < csdiData.islands.length; ii++) {
+        const ring = csdiData.islands[ii];
+        if (!ring || ring.length < 3) continue;
+        if (distToThisRoute(ring[0][0], ring[0][1], 62) > 60) continue;
+        routeCsdiIslands.push(ring);
+        for (let i = 0; i < ring.length; i++) {
+          const nxt = ring[(i + 1) % ring.length];
+          addKerbSegToGrid(ring[i][0], ring[i][1], nxt[0], nxt[1]);
+        }
+      }
+
+      // Ray-cast left & right from every route sample against real 1:1000 surveyed kerbs & islands
+      const rayCastKerbDist = (ox, oz, dx, dz, maxDist) => {
+        const rad = Math.ceil(maxDist / kerbCell);
+        const cx = Math.floor(ox / kerbCell);
+        const cz = Math.floor(oz / kerbCell);
+        let best = Infinity;
+        for (let gx = cx - rad; gx <= cx + rad; gx++) {
+          for (let gz = cz - rad; gz <= cz + rad; gz++) {
+            const segs = kerbSegGrid.get(`${gx},${gz}`);
+            if (!segs) continue;
+            for (let i = 0; i < segs.length; i++) {
+              const s = segs[i];
+              const vx = s[2] - s[0];
+              const vz = s[3] - s[1];
+              const denom = dx * vz - dz * vx;
+              if (Math.abs(denom) < 1e-8) continue;
+              const rx = s[0] - ox;
+              const rz = s[1] - oz;
+              const t = (rx * vz - rz * vx) / denom;
+              if (t < 0 || t >= best || t > maxDist) continue;
+              const u = (rx * dz - rz * dx) / denom;
+              if (u >= 0 && u <= 1) best = t;
+            }
+          }
+        }
+        return best;
+      };
+
+      for (let i = 0; i < nS; i++) {
+        const s = samples[i];
+        const dL = rayCastKerbDist(s.x, s.z, -s.rx, -s.rz, 24.0);
+        const dR = rayCastKerbDist(s.x, s.z, s.rx, s.rz, 24.0);
+        const minSpan = Math.max(2.6, s.halfW * 0.72);
+        const maxTight = s.halfW + 9.0;
+        if (dL >= minSpan && dL <= maxTight) {
+          s.csdiLeft = -(dL + 0.12);
+          s.csdiHitL = true;
+        } else if (dL > maxTight) {
+          // Real open side-street / intersection mouth: expand asphalt smoothly to meet side-street kerbs
+          s.csdiLeft = -(s.halfW + 10.5);
+          s.csdiHitL = false;
+        } else {
+          s.csdiLeft = -s.halfW;
+          s.csdiHitL = true;
+        }
+        if (dR >= minSpan && dR <= maxTight) {
+          s.csdiRight = dR + 0.12;
+          s.csdiHitR = true;
+        } else if (dR > maxTight) {
+          s.csdiRight = s.halfW + 10.5;
+          s.csdiHitR = false;
+        } else {
+          s.csdiRight = s.halfW;
+          s.csdiHitR = true;
+        }
+      }
+
+      // Light-grey HK concrete urban footpath apron under & alongside the surveyed road corridor
+      const footpathMat = new THREE.MeshLambertMaterial({ color: 0x9ca3af, side: THREE.DoubleSide });
+      const footpathRibbon = buildVariableRibbon(samples, () => -42, () => 42, -0.016, footpathMat);
+      if (footpathRibbon) roadGroup.add(footpathRibbon);
+
+      // Exact surveyed-width dark asphalt carriageway
+      const mainAsphalt = buildVariableRibbon(samples, (s) => s.csdiLeft, (s) => s.csdiRight, 0.004, asphaltMat);
+      if (mainAsphalt) roadGroup.add(mainAsphalt);
+
+      // Batch ALL real 1:1000 surveyed kerbstones (0.26m wide x 0.22m tall) into 2 single-draw-call meshes!
+      const kerbTopQuads = [];
+      const kerbSideQuads = [];
+      const pushKerbWallChain = (pts, isClosed, hKerb, halfThick) => {
+        const n = pts.length;
+        const segCount = isClosed ? n : n - 1;
+        for (let i = 0; i < segCount; i++) {
+          const a = pts[i];
+          const b = pts[(i + 1) % n];
+          const dx = b[0] - a[0];
+          const dz = b[1] - a[1];
+          const l = Math.hypot(dx, dz);
+          if (l < 0.08) continue;
+          const nx = (-dz / l) * halfThick;
+          const nz = (dx / l) * halfThick;
+          // Top cap
+          kerbTopQuads.push([
+            { x: a[0] - nx, y: hKerb, z: a[1] - nz },
+            { x: a[0] + nx, y: hKerb, z: a[1] + nz },
+            { x: b[0] - nx, y: hKerb, z: b[1] - nz },
+            { x: b[0] + nx, y: hKerb, z: b[1] + nz }
+          ]);
+          // Left & right vertical kerb faces
+          kerbSideQuads.push([
+            { x: a[0] - nx, y: 0, z: a[1] - nz },
+            { x: a[0] - nx, y: hKerb, z: a[1] - nz },
+            { x: b[0] - nx, y: 0, z: b[1] - nz },
+            { x: b[0] - nx, y: hKerb, z: b[1] - nz }
+          ]);
+          kerbSideQuads.push([
+            { x: a[0] + nx, y: hKerb, z: a[1] + nz },
+            { x: a[0] + nx, y: 0, z: a[1] + nz },
+            { x: b[0] + nx, y: hKerb, z: b[1] + nz },
+            { x: b[0] + nx, y: 0, z: b[1] + nz }
+          ]);
+        }
+      };
+
+      const islandConcreteTris = [];
+      const islandGreenTris = [];
+      for (let ci = 0; ci < routeCsdiKerbs.length; ci++) {
+        const ch = routeCsdiKerbs[ci];
+        pushKerbWallChain(ch, false, curbH, 0.13);
+        const objPoly = ch.map((p) => ({ x: p[0], z: p[1] }));
+        if (primaryLeftCurb.length === 0) primaryLeftCurb = objPoly;
+        else if (primaryRightCurb.length === 0) primaryRightCurb = objPoly;
+        else extraCurbs.push(objPoly);
+      }
+
+      for (let ii = 0; ii < routeCsdiIslands.length; ii++) {
+        const ring = routeCsdiIslands[ii];
+        pushKerbWallChain(ring, true, curbH + 0.02, 0.12);
+        let area2 = 0;
+        for (let k = 0; k < ring.length; k++) {
+          const p1 = ring[k], p2 = ring[(k + 1) % ring.length];
+          area2 += p1[0] * p2[1] - p2[0] * p1[1];
+        }
+        const area = Math.abs(area2) * 0.5;
+        const tris = triangulatePoly2D(ring);
+        const target = area >= 120 ? islandGreenTris : islandConcreteTris;
+        const capY = curbH + 0.02;
+        for (let t = 0; t < tris.length; t++) {
+          target.push(tris[t][0], capY, tris[t][1]);
+        }
+        const closedObj = ring.map((p) => ({ x: p[0], z: p[1] }));
+        closedObj.push({ x: ring[0][0], z: ring[0][1] });
+        extraCurbs.push(closedObj);
+      }
+
+      addMergedQuadsMesh(kerbTopQuads, new THREE.MeshLambertMaterial({ color: 0xcbd5e1, side: THREE.DoubleSide }));
+      addMergedQuadsMesh(kerbSideQuads, new THREE.MeshLambertMaterial({ color: 0x64748b, side: THREE.DoubleSide }));
+      addMergedTrisMesh(islandConcreteTris, new THREE.MeshLambertMaterial({ color: 0x94a3b8, side: THREE.DoubleSide }));
+      addMergedTrisMesh(islandGreenTris, new THREE.MeshLambertMaterial({ color: 0x4d7c0f, side: THREE.DoubleSide }));
+
+      // Paint yellow kerbside lines ONLY alongside actual surveyed kerbs (breaking cleanly across open cross-streets!)
+      csdiYellowLinesOut = [];
+      const emitCsdiYellowSide = (isLeft) => {
+        let cur = [];
+        for (let i = 0; i < nS; i++) {
+          const s = samples[i];
+          const hit = isLeft ? s.csdiHitL : s.csdiHitR;
+          if (hit && !isInsideCutout(s.x, s.z, -0.5)) {
+            cur.push(s);
+          } else {
+            if (cur.length >= 2) {
+              const rib = buildVariableRibbon(
+                cur,
+                (p) => isLeft ? (p.csdiLeft + 0.24) : (p.csdiRight - 0.34),
+                (p) => isLeft ? (p.csdiLeft + 0.34) : (p.csdiRight - 0.24),
+                0.015,
+                yellowMat
+              );
+              if (rib) roadGroup.add(rib);
+              csdiYellowLinesOut.push(cur.map((p) => {
+                const off = isLeft ? (p.csdiLeft + 0.29) : (p.csdiRight - 0.29);
+                return { x: p.x + p.rx * off, z: p.z + p.rz * off };
+              }));
+            }
+            cur = [];
+          }
+        }
+        if (cur.length >= 2) {
+          const rib = buildVariableRibbon(
+            cur,
+            (p) => isLeft ? (p.csdiLeft + 0.24) : (p.csdiRight - 0.34),
+            (p) => isLeft ? (p.csdiLeft + 0.34) : (p.csdiRight - 0.24),
+            0.015,
+            yellowMat
+          );
+          if (rib) roadGroup.add(rib);
+          csdiYellowLinesOut.push(cur.map((p) => {
+            const off = isLeft ? (p.csdiLeft + 0.29) : (p.csdiRight - 0.29);
+            return { x: p.x + p.rx * off, z: p.z + p.rz * off };
+          }));
+        }
+      };
+      emitCsdiYellowSide(true);
+      emitCsdiYellowSide(false);
+    } else {
+      const mainAsphalt = buildVariableRibbon(samples, (s) => -s.halfW, (s) => s.halfW, 0.004, asphaltMat);
+      if (mainAsphalt) roadGroup.add(mainAsphalt);
+
+      // Render Open Right-Turn Junction Asphalt Boxes & Stop/Give-Way Bars (simplified 2-lane practice)
+      if (openRightJunctions.length > 0) {
+        const openAsphaltQuads = [];
+        const openWhiteQuads = [];
+        const pushOrientedRect = (targetArr, ox, oz, tx, tz, startAlong, endAlong, leftOff, rightOff, y) => {
+          const rx = -tz;
+          const rz = tx;
+          const bx = ox + tx * startAlong;
+          const bz = oz + tz * startAlong;
+          const fx = ox + tx * endAlong;
+          const fz = oz + tz * endAlong;
+          targetArr.push([
+            { x: bx + rx * leftOff, y, z: bz + rz * leftOff },
+            { x: bx + rx * rightOff, y, z: bz + rz * rightOff },
+            { x: fx + rx * leftOff, y, z: fz + rz * leftOff },
+            { x: fx + rx * rightOff, y, z: fz + rz * rightOff }
+          ]);
+        };
+        openRightJunctions.forEach((rj) => {
+          const { entry, exit, apexX, apexZ, hw, stubExt } = rj;
+          const entryDistToApex = Math.hypot(entry.x - apexX, entry.z - apexZ);
+          const exitDistToApex = Math.hypot(exit.x - apexX, exit.z - apexZ);
+          // 1. Straight-ahead open road continuation through junction box (no curved outer-left kerb blocking pull-out!)
+          pushOrientedRect(openAsphaltQuads, apexX, apexZ, entry.tx, entry.tz, -entryDistToApex - 1.0, stubExt, -hw, hw + 3.5, 0.0030);
+          // 2. Left-cross open road continuation across junction box
+          pushOrientedRect(openAsphaltQuads, apexX, apexZ, exit.tx, exit.tz, -stubExt, exitDistToApex + 1.0, -hw, hw + 3.5, 0.0032);
+          // 3. Open outer-left corner quadrant around apex so the entire intersection is seamless asphalt
+          pushOrientedRect(openAsphaltQuads, apexX, apexZ, entry.tx, entry.tz, -hw - 4.0, hw + 4.0, -hw - 4.0, hw + 3.5, 0.0028);
+          // 4. Crisp HK White Stop / Give-Way bar across incoming 2 lanes right before entering the open junction
+          pushOrientedRect(openWhiteQuads, entry.x, entry.z, entry.tx, entry.tz, -0.55, -0.10, -hw + 0.25, hw - 0.25, 0.018);
+          // 5. Subtle dashed white mouth-edge cues at the straight-ahead & left-cross open exits
+          for (let d = -hw + 0.4; d < hw - 0.4; d += 1.8) {
+            pushOrientedRect(openWhiteQuads, apexX, apexZ, entry.tx, entry.tz, stubExt - 0.35, stubExt - 0.05, d, Math.min(hw - 0.3, d + 0.9), 0.017);
+            pushOrientedRect(openWhiteQuads, apexX, apexZ, exit.tx, exit.tz, -stubExt + 0.05, -stubExt + 0.35, d, Math.min(hw - 0.3, d + 0.9), 0.017);
+          }
+        });
+        addMergedQuadsMesh(openAsphaltQuads, asphaltMat);
+        addMergedQuadsMesh(openWhiteQuads, whiteMat);
+      }
+
+      // Split kerbstones around crossroads cutouts AND open right-turn junctions; use crisp 0.38m central median kerb wherever an opposite carriageway sits on the right!
+      const rawLeftCurb = [];
+      const rawRightCurbWide = [];
+      const rawRightCurbMedian = [];
+      const allRightCurb = [];
+      for (let i = 0; i < nS; i++) {
+        const s = samples[i];
+        rawLeftCurb.push({ x: s.x - s.rx * s.halfW, z: s.z - s.rz * s.halfW, openRight: !!s.isOpenRightCorner });
+        const rp = { x: s.x + s.rx * s.halfW, z: s.z + s.rz * s.halfW, narrow: !!s.narrowRightMedian, openRight: !!s.isOpenRightCorner };
+        allRightCurb.push(rp);
+      }
+      const leftCurbChunks = splitOutsideCutouts(rawLeftCurb, 0);
+      leftCurbChunks.forEach((ch) => addCleanCurbAndSidewalk(ch, 1, curbH, 2.40));
+
+      // Split right curb into wide sidewalk vs narrow central median chunks (and outside cutouts)
+      const rightCurbChunks = splitOutsideCutouts(allRightCurb, 0);
+      rightCurbChunks.forEach((ch) => {
+        let cur = [ch[0]];
+        let curNarrow = !!ch[0].narrow;
+        for (let i = 1; i < ch.length; i++) {
+          if (!!ch[i].narrow !== curNarrow) {
+            cur.push(ch[i]);
+            if (cur.length >= 2) {
+              if (curNarrow) rawRightCurbMedian.push(cur);
+              else rawRightCurbWide.push(cur);
+            }
+            cur = [ch[i]];
+            curNarrow = !!ch[i].narrow;
+          } else {
+            cur.push(ch[i]);
+          }
+        }
+        if (cur.length >= 2) {
+          if (curNarrow) rawRightCurbMedian.push(cur);
+          else rawRightCurbWide.push(cur);
         }
       });
-      addMergedQuadsMesh(openAsphaltQuads, asphaltMat);
-      addMergedQuadsMesh(openWhiteQuads, whiteMat);
+      rawRightCurbWide.forEach((ch) => addCleanCurbAndSidewalk(ch, -1, curbH, 2.40));
+      rawRightCurbMedian.forEach((ch) => addCleanCurbAndSidewalk(ch, -1, curbH, 0.38));
+
+      primaryLeftCurb = leftCurbChunks[0] || [];
+      primaryRightCurb = rightCurbChunks[0] || [];
+      for (let i = 1; i < leftCurbChunks.length; i++) extraCurbs.push(leftCurbChunks[i]);
+      for (let i = 1; i < rightCurbChunks.length; i++) extraCurbs.push(rightCurbChunks[i]);
+
+      // 8. HK Multi-Lane Road Markings: Yellow Kerbside Lines
+      sampleChunks = splitOutsideCutouts(samples, -0.5);
+      sampleChunks.forEach((ch) => {
+        const yL = buildVariableRibbon(ch, (s) => -s.halfW + 0.14, (s) => -s.halfW + 0.24, 0.015, yellowMat);
+        const yR = buildVariableRibbon(ch, (s) => s.halfW - 0.24, (s) => s.halfW - 0.14, 0.015, yellowMat);
+        if (yL) roadGroup.add(yL);
+        if (yR) roadGroup.add(yR);
+      });
     }
-
-    // Split kerbstones around crossroads cutouts AND open right-turn junctions; use crisp 0.38m central median kerb wherever an opposite carriageway sits on the right!
-    const rawLeftCurb = [];
-    const rawRightCurbWide = [];
-    const rawRightCurbMedian = [];
-    const allRightCurb = [];
-    for (let i = 0; i < nS; i++) {
-      const s = samples[i];
-      rawLeftCurb.push({ x: s.x - s.rx * s.halfW, z: s.z - s.rz * s.halfW, openRight: !!s.isOpenRightCorner });
-      const rp = { x: s.x + s.rx * s.halfW, z: s.z + s.rz * s.halfW, narrow: !!s.narrowRightMedian, openRight: !!s.isOpenRightCorner };
-      allRightCurb.push(rp);
-    }
-    const leftCurbChunks = splitOutsideCutouts(rawLeftCurb, 0);
-    leftCurbChunks.forEach((ch) => addCleanCurbAndSidewalk(ch, 1, curbH, 2.40));
-
-    // Split right curb into wide sidewalk vs narrow central median chunks (and outside cutouts)
-    const rightCurbChunks = splitOutsideCutouts(allRightCurb, 0);
-    rightCurbChunks.forEach((ch) => {
-      let cur = [ch[0]];
-      let curNarrow = !!ch[0].narrow;
-      for (let i = 1; i < ch.length; i++) {
-        if (!!ch[i].narrow !== curNarrow) {
-          cur.push(ch[i]);
-          if (cur.length >= 2) {
-            if (curNarrow) rawRightCurbMedian.push(cur);
-            else rawRightCurbWide.push(cur);
-          }
-          cur = [ch[i]];
-          curNarrow = !!ch[i].narrow;
-        } else {
-          cur.push(ch[i]);
-        }
-      }
-      if (cur.length >= 2) {
-        if (curNarrow) rawRightCurbMedian.push(cur);
-        else rawRightCurbWide.push(cur);
-      }
-    });
-    rawRightCurbWide.forEach((ch) => addCleanCurbAndSidewalk(ch, -1, curbH, 2.40));
-    rawRightCurbMedian.forEach((ch) => addCleanCurbAndSidewalk(ch, -1, curbH, 0.38));
-
-    const primaryLeftCurb = leftCurbChunks[0] || [];
-    const primaryRightCurb = rightCurbChunks[0] || [];
-    const extraCurbs = [];
-    for (let i = 1; i < leftCurbChunks.length; i++) extraCurbs.push(leftCurbChunks[i]);
-    for (let i = 1; i < rightCurbChunks.length; i++) extraCurbs.push(rightCurbChunks[i]);
-
-    // 8. HK Multi-Lane Road Markings: Yellow Kerbside Lines + Exact Per-Way Lane Dividers + Two-Way Double White Centerlines
-    const sampleChunks = splitOutsideCutouts(samples, -0.5);
-    sampleChunks.forEach((ch) => {
-      const yL = buildVariableRibbon(ch, (s) => -s.halfW + 0.14, (s) => -s.halfW + 0.24, 0.015, yellowMat);
-      const yR = buildVariableRibbon(ch, (s) => s.halfW - 0.24, (s) => s.halfW - 0.14, 0.015, yellowMat);
-      if (yL) roadGroup.add(yL);
-      if (yR) roadGroup.add(yR);
-    });
 
     const whiteMarkingQuads = [];
     const examDoubleWhiteLines = [];
@@ -5097,8 +5464,30 @@
       }
     }
 
-    // 14. Real Diagonal Shing Mun River (城門河) along Tai Chung Kiu Rd
-    if (cfg.riverPts && cfg.riverPts.length >= 2) {
+    // 14. Shing Mun River & Nullahs (CSDI 1:1000 Surveyed HydroPolygons on detail routes; simplified ribbon otherwise)
+    if (useCsdi && csdiData.waters && csdiData.waters.length > 0) {
+      const waterTris = [];
+      for (let wi = 0; wi < csdiData.waters.length; wi++) {
+        const ring = csdiData.waters[wi];
+        const tris = triangulatePoly2D(ring);
+        for (let t = 0; t < tris.length; t++) {
+          waterTris.push(tris[t][0], -0.025, tris[t][1]);
+        }
+      }
+      addMergedTrisMesh(waterTris, new THREE.MeshLambertMaterial({ color: 0x0284c7, side: THREE.DoubleSide }));
+      if (cfg.riverPts && cfg.riverPts.length >= 2) {
+        const midR = cfg.riverPts[Math.floor(cfg.riverPts.length / 2)];
+        const rAng = Math.atan2(cfg.riverPts[cfg.riverPts.length - 1][1] - cfg.riverPts[0][1], cfg.riverPts[cfg.riverPts.length - 1][0] - cfg.riverPts[0][0]);
+        const riverLabel = new THREE.Mesh(
+          new THREE.PlaneGeometry(54, 13),
+          new THREE.MeshBasicMaterial({ map: createGroundLabelTexture('城門河', 'SHING MUN RIVER', '#e0f2fe'), transparent: true, depthWrite: false })
+        );
+        riverLabel.rotation.x = -Math.PI / 2;
+        riverLabel.rotation.z = -rAng;
+        riverLabel.position.set(midR[0], 0.01, midR[1]);
+        roadGroup.add(riverLabel);
+      }
+    } else if (cfg.riverPts && cfg.riverPts.length >= 2) {
       const rHalf = (cfg.riverWidth || 92) / 2;
       const rMat = new THREE.MeshLambertMaterial({ color: 0x0284c7, side: THREE.DoubleSide });
       const rPts = cfg.riverPts;
@@ -5125,49 +5514,128 @@
       roadGroup.add(riverLabel);
     }
 
-    // 15. Real-Scale Sha Tin 3D Landmarks
-    cfg.landmarks.forEach((lm) => {
-      const b = new THREE.Mesh(
-        new THREE.BoxGeometry(lm.w, lm.h, lm.d),
-        new THREE.MeshLambertMaterial({ color: lm.color })
-      );
-      b.position.set(lm.x, lm.h / 2, lm.z);
-      roadGroup.add(b);
-      const crown = new THREE.Mesh(
-        new THREE.BoxGeometry(lm.w + 0.4, Math.min(2.0, lm.h * 0.14), lm.d + 0.4),
-        new THREE.MeshLambertMaterial({ color: lm.accent })
-      );
-      crown.position.set(lm.x, lm.h - 0.9, lm.z);
-      roadGroup.add(crown);
+    // 15. Real-Scale Sha Tin 3D Buildings (CSDI 1:1000 Surveyed Real-Height Towers & Podiums on detail routes) + Landmark Signs
+    if (useCsdi && csdiData.buildings && csdiData.buildings.length > 0) {
+      const towerWallQuads = [];
+      const towerRoofTris = [];
+      const podiumWallQuads = [];
+      const podiumRoofTris = [];
 
-      const signTex = createCanvasSignTexture([
-        { text: lm.title, font: 'bold 36px "Microsoft JhengHei", Arial, sans-serif', color: '#ffffff' },
-        { text: lm.sub, font: 'bold 22px Arial, sans-serif', color: '#fde047' }
-      ], { w: 768, h: 144, bg: '#0f172a', border: '#f8fafc', accentBar: '#f59e0b' });
-      const signW = Math.min(34, Math.max(18, Math.max(lm.w, lm.d) * 0.65));
-      const sign = new THREE.Mesh(
-        new THREE.PlaneGeometry(signW, 4.4),
-        new THREE.MeshBasicMaterial({ map: signTex, side: THREE.DoubleSide })
-      );
-      sign.position.set(lm.x, lm.h + 2.8, lm.z);
-      roadGroup.add(sign);
-      const sign2 = sign.clone();
-      sign2.rotation.y = Math.PI / 2;
-      roadGroup.add(sign2);
-    });
+      for (let bi = 0; bi < csdiData.buildings.length; bi++) {
+        const b = csdiData.buildings[bi];
+        const ring = b.p;
+        if (!ring || ring.length < 3) continue;
+        let cx = 0, cz = 0;
+        for (let k = 0; k < ring.length; k++) { cx += ring[k][0]; cz += ring[k][1]; }
+        cx /= ring.length;
+        cz /= ring.length;
+        if (distToThisRoute(cx, cz, 118) > 115) continue;
+        // Never allow any building footprint corner to intrude onto the carriageway
+        let blocked = false;
+        for (let k = 0; k < ring.length; k++) {
+          if (isTooCloseToAnyRoad(ring[k][0], ring[k][1], 0.45)) { blocked = true; break; }
+        }
+        if (blocked) continue;
 
-    // 16. Roadside Streetlamps strictly outside outer kerb every 54m (skipping cutouts & adjacent roads!)
-    for (let d = 24; d < totalLen - 18; d += 54) {
-      let st = samples[0];
-      for (let i = 0; i < nS - 1; i++) {
-        if (samples[i].dist >= d) { st = samples[i]; break; }
+        const h = b.h || 16;
+        const isTower = b.t === 'T';
+        const wallTarget = isTower ? towerWallQuads : podiumWallQuads;
+        const roofTarget = isTower ? towerRoofTris : podiumRoofTris;
+        for (let k = 0; k < ring.length; k++) {
+          const a = ring[k];
+          const nxt = ring[(k + 1) % ring.length];
+          wallTarget.push([
+            { x: a[0], y: 0, z: a[1] },
+            { x: nxt[0], y: 0, z: nxt[1] },
+            { x: a[0], y: h, z: a[1] },
+            { x: nxt[0], y: h, z: nxt[1] }
+          ]);
+        }
+        const rTris = triangulatePoly2D(ring);
+        for (let t = 0; t < rTris.length; t++) {
+          roofTarget.push(rTris[t][0], h, rTris[t][1]);
+        }
       }
-      const lx = st.x - st.rx * (st.halfW + 2.1);
-      const lz = st.z - st.rz * (st.halfW + 2.1);
-      if (isInsideCutout(lx, lz, 2.5) || isTooCloseToAnyRoad(lx, lz, 0.95)) continue;
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.12, 6.2, 6), poleMat);
-      pole.position.set(lx, 3.1, lz);
-      roadGroup.add(pole);
+
+      addMergedQuadsMesh(towerWallQuads, new THREE.MeshLambertMaterial({ color: 0xe2e8f0, side: THREE.DoubleSide }));
+      addMergedTrisMesh(towerRoofTris, new THREE.MeshLambertMaterial({ color: 0x64748b, side: THREE.DoubleSide }));
+      addMergedQuadsMesh(podiumWallQuads, new THREE.MeshLambertMaterial({ color: 0xcbd5e1, side: THREE.DoubleSide }));
+      addMergedTrisMesh(podiumRoofTris, new THREE.MeshLambertMaterial({ color: 0x475569, side: THREE.DoubleSide }));
+
+      // Keep crisp floating HK Landmark signs hovering above the real surveyed estates/hospital/depot
+      cfg.landmarks.forEach((lm) => {
+        const signTex = createCanvasSignTexture([
+          { text: lm.title, font: 'bold 36px "Microsoft JhengHei", Arial, sans-serif', color: '#ffffff' },
+          { text: lm.sub, font: 'bold 22px Arial, sans-serif', color: '#fde047' }
+        ], { w: 768, h: 144, bg: '#0f172a', border: '#f8fafc', accentBar: '#f59e0b' });
+        const signW = Math.min(34, Math.max(18, Math.max(lm.w, lm.d) * 0.65));
+        const signY = Math.max(lm.h + 6, 36);
+        const sign = new THREE.Mesh(
+          new THREE.PlaneGeometry(signW, 4.4),
+          new THREE.MeshBasicMaterial({ map: signTex, side: THREE.DoubleSide })
+        );
+        sign.position.set(lm.x, signY, lm.z);
+        roadGroup.add(sign);
+        const sign2 = sign.clone();
+        sign2.rotation.y = Math.PI / 2;
+        roadGroup.add(sign2);
+      });
+    } else {
+      cfg.landmarks.forEach((lm) => {
+        const b = new THREE.Mesh(
+          new THREE.BoxGeometry(lm.w, lm.h, lm.d),
+          new THREE.MeshLambertMaterial({ color: lm.color })
+        );
+        b.position.set(lm.x, lm.h / 2, lm.z);
+        roadGroup.add(b);
+        const crown = new THREE.Mesh(
+          new THREE.BoxGeometry(lm.w + 0.4, Math.min(2.0, lm.h * 0.14), lm.d + 0.4),
+          new THREE.MeshLambertMaterial({ color: lm.accent })
+        );
+        crown.position.set(lm.x, lm.h - 0.9, lm.z);
+        roadGroup.add(crown);
+
+        const signTex = createCanvasSignTexture([
+          { text: lm.title, font: 'bold 36px "Microsoft JhengHei", Arial, sans-serif', color: '#ffffff' },
+          { text: lm.sub, font: 'bold 22px Arial, sans-serif', color: '#fde047' }
+        ], { w: 768, h: 144, bg: '#0f172a', border: '#f8fafc', accentBar: '#f59e0b' });
+        const signW = Math.min(34, Math.max(18, Math.max(lm.w, lm.d) * 0.65));
+        const sign = new THREE.Mesh(
+          new THREE.PlaneGeometry(signW, 4.4),
+          new THREE.MeshBasicMaterial({ map: signTex, side: THREE.DoubleSide })
+        );
+        sign.position.set(lm.x, lm.h + 2.8, lm.z);
+        roadGroup.add(sign);
+        const sign2 = sign.clone();
+        sign2.rotation.y = Math.PI / 2;
+        roadGroup.add(sign2);
+      });
+    }
+
+    // 16. Roadside Streetlamps (CSDI 1:1000 surveyed LPO lamp posts on detail routes; strictly outside ALL roads & cutouts!)
+    if (useCsdi && csdiData.lamps && csdiData.lamps.length > 0) {
+      for (let li = 0; li < csdiData.lamps.length; li++) {
+        const lx = csdiData.lamps[li][0];
+        const lz = csdiData.lamps[li][1];
+        if (distToThisRoute(lx, lz, 24) > 22) continue;
+        if (isInsideCutout(lx, lz, 2.5) || isTooCloseToAnyRoad(lx, lz, 1.15)) continue;
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.12, 6.2, 6), poleMat);
+        pole.position.set(lx, 3.1, lz);
+        roadGroup.add(pole);
+      }
+    } else {
+      for (let d = 24; d < totalLen - 18; d += 54) {
+        let st = samples[0];
+        for (let i = 0; i < nS - 1; i++) {
+          if (samples[i].dist >= d) { st = samples[i]; break; }
+        }
+        const lx = st.x - st.rx * (st.halfW + 2.1);
+        const lz = st.z - st.rz * (st.halfW + 2.1);
+        if (isInsideCutout(lx, lz, 2.5) || isTooCloseToAnyRoad(lx, lz, 0.95)) continue;
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.12, 6.2, 6), poleMat);
+        pole.position.set(lx, 3.1, lz);
+        roadGroup.add(pole);
+      }
     }
 
     // 17. Direction-Accurate HK Traffic: Forward ONLY in forward lanes >= 2, Oncoming in reverse on two-way streets! (Disabled in 2-Lane Turning Practice)
@@ -5236,14 +5704,16 @@
       });
     }
 
-    // Split yellow lines around open crossroads cutouts
-    const examYellowLines = [];
-    sampleChunks.forEach((ch) => {
-      examYellowLines.push(
-        ch.map((s) => ({ x: s.x - s.rx * (s.halfW - 0.19), z: s.z - s.rz * (s.halfW - 0.19) })),
-        ch.map((s) => ({ x: s.x + s.rx * (s.halfW - 0.19), z: s.z + s.rz * (s.halfW - 0.19) }))
-      );
-    });
+    // Split yellow lines around open crossroads cutouts (or use CSDI 1:1000 surveyed kerb-aligned yellow lines)
+    const examYellowLines = csdiYellowLinesOut ? csdiYellowLinesOut : [];
+    if (!csdiYellowLinesOut) {
+      sampleChunks.forEach((ch) => {
+        examYellowLines.push(
+          ch.map((s) => ({ x: s.x - s.rx * (s.halfW - 0.19), z: s.z - s.rz * (s.halfW - 0.19) })),
+          ch.map((s) => ({ x: s.x + s.rx * (s.halfW - 0.19), z: s.z + s.rz * (s.halfW - 0.19) }))
+        );
+      });
+    }
 
     return {
       sc,
@@ -6039,15 +6509,18 @@
       if (leftTrailLine) leftTrailLine.visible = showTrails;
       if (rightTrailLine) rightTrailLine.visible = showTrails;
 
-      // 5. Curb Clearance Telemetry (including T-junction far kerb & slip-road splitter island)
+      // 5. Curb Clearance Telemetry (including T-junction far kerb, slip-road splitter island & CSDI 1:1000 surveyed kerbs)
       const lr = localToWorld(-BUS.halfWidth + 0.14, BUS.zRearAxle);
       const rr = localToWorld(BUS.halfWidth - 0.14, BUS.zRearAxle);
-      let dL = Math.min(distToPoly(lr, roadData.leftCurb), distToPoly(lr, roadData.rightCurb));
-      let dR = Math.min(distToPoly(rr, roadData.rightCurb), distToPoly(rr, roadData.leftCurb));
+      let dL = Math.min(distToPoly(lr, roadData.leftCurb, 12), distToPoly(lr, roadData.rightCurb, 12));
+      let dR = Math.min(distToPoly(rr, roadData.rightCurb, 12), distToPoly(rr, roadData.leftCurb, 12));
       if (roadData.extraCurbs && roadData.extraCurbs.length) {
         for (let i = 0; i < roadData.extraCurbs.length; i++) {
-          dL = Math.min(dL, distToPoly(lr, roadData.extraCurbs[i]));
-          dR = Math.min(dR, distToPoly(rr, roadData.extraCurbs[i]));
+          const cPoly = roadData.extraCurbs[i];
+          const dl2 = distToPoly(lr, cPoly, Math.min(dL, 12));
+          if (dl2 < dL) dL = dl2;
+          const dr2 = distToPoly(rr, cPoly, Math.min(dR, 12));
+          if (dr2 < dR) dR = dr2;
         }
       }
       telemetry.clearLeft = Math.max(0, dL - 0.14);
@@ -6070,7 +6543,8 @@
         for (let i = 0; i < roadData.yellowLines.length; i++) {
           const poly = roadData.yellowLines[i];
           if (!poly || poly.length < 2) continue;
-          minYellowDist = Math.min(minYellowDist, distToPoly(lr, poly), distToPoly(rr, poly));
+          const cap = Math.min(minYellowDist, 2.5);
+          minYellowDist = Math.min(minYellowDist, distToPoly(lr, poly, cap), distToPoly(rr, poly, cap));
         }
       }
       let minDoubleWhiteDist = Infinity;
@@ -6078,7 +6552,8 @@
         for (let i = 0; i < roadData.doubleWhiteLines.length; i++) {
           const poly = roadData.doubleWhiteLines[i];
           if (!poly || poly.length < 2) continue;
-          minDoubleWhiteDist = Math.min(minDoubleWhiteDist, distToPoly(lr, poly), distToPoly(rr, poly));
+          const cap = Math.min(minDoubleWhiteDist, 2.5);
+          minDoubleWhiteDist = Math.min(minDoubleWhiteDist, distToPoly(lr, poly, cap), distToPoly(rr, poly, cap));
         }
       }
 
