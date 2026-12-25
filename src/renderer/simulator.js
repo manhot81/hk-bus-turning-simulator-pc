@@ -1447,24 +1447,25 @@
     busGroup.add(refsGroup);
 
     // Build Vehicle-Matched Mirror Cameras (Dual Split for Bus/12m DD/Van, Single Landscape for 4-Door Car)
+    // near = 0.45 gives 4.5x higher depth-buffer precision at 10-150m to eliminate mirror Z-fighting!
     const ms = BUS.mirrors;
-    mirrorCams.lUpper = new THREE.PerspectiveCamera(ms.lUpper.fov, 1.0, 0.1, 200);
+    mirrorCams.lUpper = new THREE.PerspectiveCamera(ms.lUpper.fov, 1.0, 0.45, 220);
     mirrorCams.lUpper.position.set(...ms.lUpper.pos);
     mirrorCams.lUpper.up.set(0, 1, 0);
     busGroup.add(mirrorCams.lUpper);
 
-    mirrorCams.rUpper = new THREE.PerspectiveCamera(ms.rUpper.fov, 1.0, 0.1, 200);
+    mirrorCams.rUpper = new THREE.PerspectiveCamera(ms.rUpper.fov, 1.0, 0.45, 220);
     mirrorCams.rUpper.position.set(...ms.rUpper.pos);
     mirrorCams.rUpper.up.set(0, 1, 0);
     busGroup.add(mirrorCams.rUpper);
 
     if (ms.lLower && ms.rLower) {
-      mirrorCams.lLower = new THREE.PerspectiveCamera(ms.lLower.fov, 1.5, 0.1, 150);
+      mirrorCams.lLower = new THREE.PerspectiveCamera(ms.lLower.fov, 1.5, 0.45, 160);
       mirrorCams.lLower.position.set(...ms.lLower.pos);
       mirrorCams.lLower.up.set(0, 1, 0);
       busGroup.add(mirrorCams.lLower);
 
-      mirrorCams.rLower = new THREE.PerspectiveCamera(ms.rLower.fov, 1.5, 0.1, 150);
+      mirrorCams.rLower = new THREE.PerspectiveCamera(ms.rLower.fov, 1.5, 0.45, 160);
       mirrorCams.rLower.position.set(...ms.rLower.pos);
       mirrorCams.rLower.up.set(0, 1, 0);
       busGroup.add(mirrorCams.rLower);
@@ -3868,9 +3869,9 @@
     const osmWays = (window.SHATIN_OSM_ROUTES && window.SHATIN_OSM_ROUTES[cfg.osmRouteId || cfg.id]) || [];
     const curbH = 0.22;
 
-    const asphaltMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
-    const whiteMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
-    const yellowMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+    const asphaltMat = new THREE.MeshLambertMaterial({ color: 0x334155, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+    const whiteMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const yellowMat = new THREE.MeshBasicMaterial({ color: 0xfacc15, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     const poleMat = new THREE.MeshLambertMaterial({ color: 0x475569 });
     const darkMat = new THREE.MeshLambertMaterial({ color: 0x0f172a });
 
@@ -4851,35 +4852,100 @@
         const s = samples[i];
         const dL = rayCastKerbDist(s.x, s.z, -s.rx, -s.rz, 24.0);
         const dR = rayCastKerbDist(s.x, s.z, s.rx, s.rz, 24.0);
-        const minSpan = Math.max(2.6, s.halfW * 0.72);
+        const minSpan = Math.max(2.0, s.halfW * 0.50);
         const maxTight = s.halfW + 9.0;
+        const openExp = s.isCorner ? 5.5 : 9.0;
         if (dL >= minSpan && dL <= maxTight) {
           s.csdiLeft = -(dL + 0.12);
           s.csdiHitL = true;
+          s.csdiRawL = dL;
         } else if (dL > maxTight) {
-          // Real open side-street / intersection mouth: expand asphalt smoothly to meet side-street kerbs
-          s.csdiLeft = -(s.halfW + 10.5);
+          s.csdiLeft = -(s.halfW + openExp);
           s.csdiHitL = false;
+          s.csdiRawL = null;
         } else {
-          s.csdiLeft = -s.halfW;
+          s.csdiLeft = -Math.max(s.halfW, dL + 0.12);
           s.csdiHitL = true;
+          s.csdiRawL = Math.max(minSpan, dL);
         }
         if (dR >= minSpan && dR <= maxTight) {
           s.csdiRight = dR + 0.12;
           s.csdiHitR = true;
+          s.csdiRawR = dR;
         } else if (dR > maxTight) {
-          s.csdiRight = s.halfW + 10.5;
+          s.csdiRight = s.halfW + openExp;
           s.csdiHitR = false;
+          s.csdiRawR = null;
         } else {
-          s.csdiRight = s.halfW;
+          s.csdiRight = Math.max(s.halfW, dR + 0.12);
           s.csdiHitR = true;
+          s.csdiRawR = Math.max(minSpan, dR);
+        }
+
+        // Anchor lane dividers & bus spawn directly to the real 1:1000 surveyed kerbs so Lane 1 is NEVER squeezed narrow!
+        const nomW = s.nLanes * (s.laneW || 3.30);
+        const minLaneSpan = s.nLanes * 3.05;
+        if (s.csdiRawL !== null && s.csdiRawR !== null) {
+          const realW = s.csdiRawL + s.csdiRawR;
+          if (realW >= minLaneSpan && realW <= s.nLanes * 4.35) {
+            s.laneLeft = -s.csdiRawL;
+            s.laneRight = s.csdiRawR;
+          } else if (realW > s.nLanes * 4.35) {
+            s.laneLeft = -s.csdiRawL;
+            s.laneRight = -s.csdiRawL + nomW;
+          } else {
+            s.laneLeft = -s.csdiRawL;
+            s.laneRight = -s.csdiRawL + minLaneSpan;
+          }
+        } else if (s.csdiRawL !== null) {
+          s.laneLeft = -s.csdiRawL;
+          s.laneRight = -s.csdiRawL + nomW;
+        } else if (s.csdiRawR !== null) {
+          s.laneRight = s.csdiRawR;
+          s.laneLeft = s.csdiRawR - nomW;
+        } else {
+          s.laneLeft = -s.halfW;
+          s.laneRight = s.halfW;
         }
       }
 
-      // Light-grey HK concrete urban footpath apron under & alongside the surveyed road corridor
-      const footpathMat = new THREE.MeshLambertMaterial({ color: 0x9ca3af, side: THREE.DoubleSide });
-      const footpathRibbon = buildVariableRibbon(samples, () => -42, () => 42, -0.016, footpathMat);
-      if (footpathRibbon) roadGroup.add(footpathRibbon);
+      // Smooth laneLeft/laneRight gently across adjacent same-lane-count samples so white lane lines never wobble
+      for (let pass = 0; pass < 2; pass++) {
+        const nextL = new Float64Array(nS);
+        const nextR = new Float64Array(nS);
+        for (let i = 0; i < nS; i++) {
+          const prev = samples[(i - 1 + nLoop) % nLoop];
+          const curr = samples[i];
+          const nxt = samples[(i + 1) % nLoop];
+          if (prev.nLanes === curr.nLanes && nxt.nLanes === curr.nLanes) {
+            nextL[i] = prev.laneLeft * 0.25 + curr.laneLeft * 0.5 + nxt.laneLeft * 0.25;
+            nextR[i] = prev.laneRight * 0.25 + curr.laneRight * 0.5 + nxt.laneRight * 0.25;
+          } else {
+            nextL[i] = curr.laneLeft;
+            nextR[i] = curr.laneRight;
+          }
+        }
+        for (let i = 0; i < nS; i++) {
+          const s = samples[i];
+          s.laneLeft = nextL[i];
+          s.laneRight = Math.max(nextR[i], nextL[i] + s.nLanes * 3.05);
+          // Ensure asphalt always covers the full lane span cleanly
+          if (s.csdiLeft > s.laneLeft - 0.15) s.csdiLeft = s.laneLeft - 0.15;
+          if (s.csdiRight < s.laneRight + 0.15) s.csdiRight = s.laneRight + 0.15;
+        }
+      }
+
+      // Single flat non-overlapping concrete urban basin plane at y=-0.06 (60mm above grass -0.12, 35mm below water -0.025, 64mm below asphalt +0.004 -> ZERO Z-fighting!)
+      const bnd = cfg.bounds || { minX: -2800, maxX: 300, minZ: -900, maxZ: 1500 };
+      const cityW = (bnd.maxX - bnd.minX) + 500;
+      const cityD = (bnd.maxZ - bnd.minZ) + 500;
+      const cityGround = new THREE.Mesh(
+        new THREE.PlaneGeometry(cityW, cityD),
+        new THREE.MeshLambertMaterial({ color: 0x9ca3af, polygonOffset: true, polygonOffsetFactor: 3, polygonOffsetUnits: 3 })
+      );
+      cityGround.rotation.x = -Math.PI / 2;
+      cityGround.position.set((bnd.minX + bnd.maxX) / 2, -0.06, (bnd.minZ + bnd.maxZ) / 2);
+      roadGroup.add(cityGround);
 
       // Exact surveyed-width dark asphalt carriageway
       const mainAsphalt = buildVariableRibbon(samples, (s) => s.csdiLeft, (s) => s.csdiRight, 0.004, asphaltMat);
@@ -4959,7 +5025,7 @@
       addMergedTrisMesh(islandConcreteTris, new THREE.MeshLambertMaterial({ color: 0x94a3b8, side: THREE.DoubleSide }));
       addMergedTrisMesh(islandGreenTris, new THREE.MeshLambertMaterial({ color: 0x4d7c0f, side: THREE.DoubleSide }));
 
-      // Paint yellow kerbside lines ONLY alongside actual surveyed kerbs (breaking cleanly across open cross-streets!)
+      // Paint yellow kerbside lines ONLY alongside actual surveyed kerbs (y=0.026 + polygonOffset -> zero mirror flicker!)
       csdiYellowLinesOut = [];
       const emitCsdiYellowSide = (isLeft) => {
         let cur = [];
@@ -4974,7 +5040,7 @@
                 cur,
                 (p) => isLeft ? (p.csdiLeft + 0.24) : (p.csdiRight - 0.34),
                 (p) => isLeft ? (p.csdiLeft + 0.34) : (p.csdiRight - 0.24),
-                0.015,
+                0.026,
                 yellowMat
               );
               if (rib) roadGroup.add(rib);
@@ -4991,7 +5057,7 @@
             cur,
             (p) => isLeft ? (p.csdiLeft + 0.24) : (p.csdiRight - 0.34),
             (p) => isLeft ? (p.csdiLeft + 0.34) : (p.csdiRight - 0.24),
-            0.015,
+            0.026,
             yellowMat
           );
           if (rib) roadGroup.add(rib);
@@ -5119,10 +5185,17 @@
       ]);
     };
 
+    const getLaneBounds = (s) => {
+      const l = (s.laneLeft !== undefined) ? s.laneLeft : -s.halfW;
+      const r = (s.laneRight !== undefined) ? s.laneRight : s.halfW;
+      return { l, r, w: Math.max(2.8, r - l) };
+    };
+
     const getDividerOffset = (s, k) => {
       if (s.isTaper || k >= s.nLanes) return null;
-      const effLaneW = (s.halfW * 2) / s.nLanes;
-      return -s.halfW + k * effLaneW;
+      const lb = getLaneBounds(s);
+      const effLaneW = lb.w / s.nLanes;
+      return lb.l + k * effLaneW;
     };
 
     for (let i = 0; i < nS - 1; i++) {
@@ -5131,7 +5204,7 @@
       const mx = (a.x + b.x) / 2;
       const mz = (a.z + b.z) / 2;
       const inCut = isInsideCutout(mx, mz, 0);
-      const yMark = 0.017;
+      const yMark = 0.028;
       const isOpenRight = !!(a.isOpenRightCorner || b.isOpenRightCorner);
       const isDashOn = isOpenRight
         ? (Math.floor(a.dist / 2.2) % 2 === 0)
@@ -5191,13 +5264,14 @@
         }
         if (best && bestDiff < 12) {
           const laneCount = best.nLanes || 2;
-          const effLaneW = (best.halfW * 2) / laneCount;
+          const lb = getLaneBounds(best);
+          const effLaneW = lb.w / laneCount;
           for (let ln = 0; ln < laneCount; ln++) {
-            const off = -best.halfW + (ln + 0.5) * effLaneW;
+            const off = lb.l + (ln + 0.5) * effLaneW;
             const arrowMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.42, 3.9), getLaneArrowMaterial(turnKind));
             arrowMesh.rotation.x = -Math.PI / 2;
             arrowMesh.rotation.z = -(best.h + Math.PI / 2);
-            arrowMesh.position.set(best.x + best.rx * off, 0.020, best.z + best.rz * off);
+            arrowMesh.position.set(best.x + best.rx * off, 0.032, best.z + best.rz * off);
             roadGroup.add(arrowMesh);
           }
         }
@@ -5224,9 +5298,10 @@
           if (!best) return;
           const laneCount = best.nLanes;
           const fwdCount = best.fwdLanes || laneCount;
-          const effLaneW = (best.halfW * 2) / laneCount;
+          const lb = getLaneBounds(best);
+          const effLaneW = lb.w / laneCount;
           for (let ln = 0; ln < laneCount; ln++) {
-            const off = -best.halfW + (ln + 0.5) * effLaneW;
+            const off = lb.l + (ln + 0.5) * effLaneW;
             const isOncoming = ln >= fwdCount;
             let kind = 'S';
             if (!isOncoming && parsedArrows && parsedArrows.length > 0) {
@@ -5235,7 +5310,7 @@
             const arrowMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.42, 3.9), getLaneArrowMaterial(kind));
             arrowMesh.rotation.x = -Math.PI / 2;
             arrowMesh.rotation.z = -(best.h + Math.PI / 2) + (isOncoming ? Math.PI : 0);
-            arrowMesh.position.set(best.x + best.rx * off, 0.020, best.z + best.rz * off);
+            arrowMesh.position.set(best.x + best.rx * off, 0.032, best.z + best.rz * off);
             roadGroup.add(arrowMesh);
           }
         });
@@ -5341,11 +5416,13 @@
 
     // 12. HKSM Start / Finish Line & Overhead Exam Gantry at Sample 0
     const s0 = samples[0];
-    const lane1Off0 = -s0.halfW + s0.laneW * 0.5;
-    const startBar = new THREE.Mesh(new THREE.PlaneGeometry(0.65, s0.laneW - 0.3), whiteMat);
+    const lb0 = getLaneBounds(s0);
+    const effW0 = lb0.w / (s0.nLanes || 2);
+    const lane1Off0 = lb0.l + effW0 * 0.5;
+    const startBar = new THREE.Mesh(new THREE.PlaneGeometry(0.65, Math.max(2.4, effW0 - 0.3)), whiteMat);
     startBar.rotation.x = -Math.PI / 2;
     startBar.rotation.z = -s0.h;
-    startBar.position.set(s0.x + s0.rx * lane1Off0, 0.019, s0.z + s0.rz * lane1Off0);
+    startBar.position.set(s0.x + s0.rx * lane1Off0, 0.030, s0.z + s0.rz * lane1Off0);
     roadGroup.add(startBar);
 
     const startLbl = new THREE.Mesh(
@@ -5354,30 +5431,33 @@
     );
     startLbl.rotation.x = -Math.PI / 2;
     startLbl.rotation.z = -(s0.h + Math.PI / 2);
-    startLbl.position.set(s0.x + s0.tx * 5.2 + s0.rx * lane1Off0, 0.021, s0.z + s0.tz * 5.2 + s0.rz * lane1Off0);
+    startLbl.position.set(s0.x + s0.tx * 5.2 + s0.rx * lane1Off0, 0.032, s0.z + s0.tz * 5.2 + s0.rz * lane1Off0);
     roadGroup.add(startLbl);
 
     const hksmBlueMat = new THREE.MeshLambertMaterial({ color: 0x1e3a8a });
-    const gantryHalf = s0.halfW + 1.8;
-    [-1, 1].forEach((side) => {
+    const gantryL = (s0.csdiLeft !== undefined ? Math.min(s0.csdiLeft, lb0.l) : -s0.halfW) - 1.8;
+    const gantryR = (s0.csdiRight !== undefined ? Math.max(s0.csdiRight, lb0.r) : s0.halfW) + 1.8;
+    const gantryMid = (gantryL + gantryR) * 0.5;
+    const gantrySpan = gantryR - gantryL;
+    [gantryL, gantryR].forEach((gOff) => {
       const col = new THREE.Mesh(new THREE.BoxGeometry(0.6, 6.2, 0.6), hksmBlueMat);
-      col.position.set(s0.x + s0.rx * side * gantryHalf, 3.1, s0.z + s0.rz * side * gantryHalf);
+      col.position.set(s0.x + s0.rx * gOff, 3.1, s0.z + s0.rz * gOff);
       roadGroup.add(col);
     });
-    const gBeam = new THREE.Mesh(new THREE.BoxGeometry(0.65, 1.35, gantryHalf * 2 + 0.6), hksmBlueMat);
-    gBeam.position.set(s0.x, 6.2, s0.z);
+    const gBeam = new THREE.Mesh(new THREE.BoxGeometry(0.65, 1.35, gantrySpan + 0.6), hksmBlueMat);
+    gBeam.position.set(s0.x + s0.rx * gantryMid, 6.2, s0.z + s0.rz * gantryMid);
     gBeam.rotation.y = -s0.h;
     roadGroup.add(gBeam);
     const gSign = new THREE.Mesh(
-      new THREE.PlaneGeometry(gantryHalf * 1.9, 1.15),
+      new THREE.PlaneGeometry(gantrySpan * 0.92, 1.15),
       new THREE.MeshBasicMaterial({
         map: createCanvasSignTexture([
-          { text: `沙田安全駕駛中心 · ${cfg.badge} (${(totalLen / 1000).toFixed(1)} km · Real OSM)`, font: 'bold 34px "Microsoft JhengHei", Arial, sans-serif', color: '#fde047' }
+          { text: `沙田安全駕駛中心 · ${cfg.badge} (${(totalLen / 1000).toFixed(1)} km · ${useCsdi ? 'CSDI 1:1000' : 'Real OSM'})`, font: 'bold 34px "Microsoft JhengHei", Arial, sans-serif', color: '#fde047' }
         ], { w: 1024, h: 96, bg: '#0f172a', border: '#38bdf8' }),
         side: THREE.DoubleSide
       })
     );
-    gSign.position.set(s0.x + s0.tx * 0.38, 6.2, s0.z + s0.tz * 0.38);
+    gSign.position.set(s0.x + s0.rx * gantryMid + s0.tx * 0.38, 6.2, s0.z + s0.rz * gantryMid + s0.tz * 0.38);
     gSign.rotation.y = Math.atan2(-s0.tx, -s0.tz);
     roadGroup.add(gSign);
 
@@ -5646,8 +5726,9 @@
         for (let i = 0; i < nS; i++) {
           const s = samples[i];
           if (predicate(s) && !s.isTaper) {
-            const effW = (s.halfW * 2) / (s.nLanes || 2);
-            const off = laneOffFn(s, effW);
+            const lb = getLaneBounds(s);
+            const effW = lb.w / (s.nLanes || 2);
+            const off = laneOffFn(s, lb, effW);
             cur.push({ x: s.x + s.rx * off, z: s.z + s.rz * off });
           } else {
             if (cur.length >= 6) stretches.push(reverseDir ? cur.reverse() : cur);
@@ -5666,7 +5747,7 @@
 
       const fwdL2Stretches = buildTrafficStretches(
         (s) => (s.fwdLanes || s.nLanes || 2) >= 2,
-        (s, effW) => -s.halfW + effW * 1.5,
+        (s, lb, effW) => lb.l + effW * 1.5,
         false
       );
       fwdL2Stretches.forEach((pts) => {
@@ -5679,7 +5760,7 @@
 
       const fwdL3Stretches = buildTrafficStretches(
         (s) => (s.fwdLanes || s.nLanes || 2) >= 3,
-        (s, effW) => -s.halfW + effW * 2.5,
+        (s, lb, effW) => lb.l + effW * 2.5,
         false
       );
       fwdL3Stretches.forEach((pts) => {
@@ -5692,7 +5773,7 @@
 
       const oppStretches = buildTrafficStretches(
         (s) => (s.oppLanes || 0) >= 1,
-        (s, effW) => -s.halfW + ((s.fwdLanes || 1) + 0.5) * effW,
+        (s, lb, effW) => lb.l + ((s.fwdLanes || 1) + 0.5) * effW,
         true
       );
       oppStretches.forEach((pts) => {
@@ -5936,9 +6017,11 @@
 
     const sampleIdx = er.legSpawnSamples[safeLeg] || 0;
     const s = er.samples[sampleIdx];
-    // Place vehicle dead-center in HK Lane 1 (leftmost slow/bus lane) for any 2, 3, or 4 lane road!
-    const effLaneW = (s.halfW * 2) / (s.nLanes || 2);
-    const lane1Off = -s.halfW + effLaneW * 0.5;
+    // Place vehicle dead-center in HK Lane 1 (leftmost slow/bus lane) aligned to CSDI 1:1000 surveyed kerbs!
+    const lEdge = (s.laneLeft !== undefined) ? s.laneLeft : -s.halfW;
+    const rEdge = (s.laneRight !== undefined) ? s.laneRight : s.halfW;
+    const effLaneW = Math.max(2.8, rEdge - lEdge) / (s.nLanes || 2);
+    const lane1Off = lEdge + effLaneW * 0.5;
     const cx = s.x + s.rx * lane1Off;
     const cz = s.z + s.rz * lane1Off;
     const h = s.h;
@@ -7262,10 +7345,10 @@
 
       const grass = new THREE.Mesh(
         new THREE.PlaneGeometry(8000, 8000),
-        new THREE.MeshLambertMaterial({ color: 0x3a6b48 })
+        new THREE.MeshLambertMaterial({ color: 0x3a6b48, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 4 })
       );
       grass.rotation.x = -Math.PI / 2;
-      grass.position.set(-1200, -0.02, 300);
+      grass.position.set(-1200, -0.12, 300);
       scene.add(grass);
 
       roadGroup = new THREE.Group();
