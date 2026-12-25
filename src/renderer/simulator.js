@@ -3652,8 +3652,8 @@
       ],
       legSpecs: [
         { match: '沙田圍路', nextTurn: '↱ 燈位右轉 牛皮沙街 · Right → Ngau Pei Sha St', tip: '3線單程 (直/左 | 直/右 | 右轉 · 3.3m)：出沙田駕院靠左線，提早切入右轉線入牛皮沙街' },
-        { match: '牛皮沙街', nextTurn: '↱ 擴闊3線後右轉 源順圍 (1+1雙向) · Right → Yuen Shun Circuit', tip: '接駁2線→擴闊3線 (直 | 直 | 右轉)：靠右線準備右轉入雙向1+1源順圍' },
-        { match: '源順圍', nextTurn: '↱ 過巴士廠真實90°左彎後右轉 源康街 · Bus Depot Bend → Right → Yuen Hong St', tip: '雙向1+1 (3.3m/線)：右邊雙白線對面為對頭車！收慢過九巴沙田車廠彎位後右轉源康街' },
+        { match: '牛皮沙街', nextTurn: '↱ 擴闊3線後右轉 源順圍 (2+2雙向) · Right → Yuen Shun Circuit', tip: '接駁2線→擴闊3線 (直 | 直 | 右轉)：靠右線準備右轉入雙向2+2源順圍' },
+        { match: '源順圍', nextTurn: '↱ 過巴士廠真實90°左彎後右轉 源康街 · Bus Depot Bend → Right → Yuen Hong St', tip: '雙向2+2 (左邊2條前行線 · 3.3m/線)：右邊雙白線對面為對頭車！收慢過九巴沙田車廠彎位後右轉源康街' },
         { match: '源康街', nextTurn: '↰ 燈位左轉 小瀝源路西行 (3線接駁) · Left → Siu Lek Yuen Rd W', tip: '雙向2+2 (左轉 | 直/左 · 3.2m)：右邊兩線為對頭車，燈位左轉入小瀝源路西行3線大道' },
         { match: '小瀝源路', nextTurn: '↰ 第一城4線路口 (雙左轉線) 入2線左轉支路 → 大涌橋路 · 2L Slip Rd → Tai Chung Kiu Rd', tip: '3線→4線單程 (左 | 左 | 直/右 | 右)：經沙田第一城，靠最左線駛入2線左轉支路' },
         { match: '小瀝源路左轉支路', nextTurn: '↰ 順暢匯入 大涌橋路南行 (4線接駁) · Merge → Tai Chung Kiu Rd (4L)', tip: '2線左轉支路 (3.55m/線)：留意右方匯入車輛，匯入大涌橋路4線→5線→3線大道' },
@@ -3666,7 +3666,7 @@
       ],
       quickJumps: [
         { label: '1. 出學院 沙田圍路(3L)', legIdx: 0 },
-        { label: '2. 源順圍 巴士廠(1+1雙)', legIdx: 2 },
+        { label: '2. 源順圍 巴士廠(2+2雙)', legIdx: 2 },
         { label: '3. 小瀝源 2線支路(3→4L)', legIdx: 4 },
         { label: '4. 大涌橋 麗豪酒店(4→5L)', legIdx: 6 },
         { label: '5. 沙田圍 威院銀城(2→5L)', legIdx: 8 },
@@ -4891,16 +4891,27 @@
             s.laneLeft = -s.csdiRawL;
             s.laneRight = s.csdiRawR;
           } else if (realW > s.nLanes * 4.35) {
-            s.laneLeft = -s.csdiRawL;
-            s.laneRight = -s.csdiRawL + nomW;
+            // Wide lay-by or depot forecourt flare on one side: anchor to the non-lay-by kerb (closer to halfW) so lanes stay straight
+            const errR = Math.abs(s.csdiRawR - s.halfW);
+            const errL = Math.abs(s.csdiRawL - s.halfW);
+            if (errR < errL && s.csdiRawR <= s.halfW + 2.8) {
+              s.laneRight = s.csdiRawR;
+              s.laneLeft = s.csdiRawR - nomW;
+            } else if (s.csdiRawL <= s.halfW + 2.8) {
+              s.laneLeft = -s.csdiRawL;
+              s.laneRight = -s.csdiRawL + nomW;
+            } else {
+              s.laneLeft = -s.halfW;
+              s.laneRight = s.halfW;
+            }
           } else {
             s.laneLeft = -s.csdiRawL;
             s.laneRight = -s.csdiRawL + minLaneSpan;
           }
-        } else if (s.csdiRawL !== null) {
+        } else if (s.csdiRawL !== null && s.csdiRawL <= s.halfW + 2.8) {
           s.laneLeft = -s.csdiRawL;
           s.laneRight = -s.csdiRawL + nomW;
-        } else if (s.csdiRawR !== null) {
+        } else if (s.csdiRawR !== null && s.csdiRawR <= s.halfW + 2.8) {
           s.laneRight = s.csdiRawR;
           s.laneLeft = s.csdiRawR - nomW;
         } else {
