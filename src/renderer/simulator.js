@@ -190,8 +190,8 @@
     { name: 'HKSM Sha Tin Driving Centre (沙田駕院)', turnDir: -1, turnDeg: -90, curbRadius: 8.0, exitLanes: 2, targetLaneIdx: 0, isHksmShatin: true, tip: 'HKSM Sha Tin Safety Driving Centre (沙田安全駕駛中心 · 138 Sha Tin Wai Rd): Free-drive the 440m outer circuit, North S-Curve, Central Roundabout, Give Way junctions, S/L Parking Bays, Narrow 3-Point Turn, and 7m/12m Bus Bays — or click any Zone button to jump directly there.' },
     { name: 'HKSM Bus Exam — 麗豪線 (Regal Riverside)', turnDir: -1, turnDeg: -90, curbRadius: 10.0, exitLanes: 3, targetLaneIdx: 0, isBusExamRoute: true, examRouteId: 'laiho', tip: 'Official HKSM Apr 2025 麗豪線 · Real Sha Tin OSM Map (5.7 km, 2–5 Lanes, 50 km/h): Real GPS curves, slip roads, 1+1/2+2 two-way depot streets & OSM turn:lanes.' },
     { name: 'HKSM Bus Exam — 新田圍線 (Sun Tin Wai)', turnDir: -1, turnDeg: -90, curbRadius: 10.0, exitLanes: 3, targetLaneIdx: 0, isBusExamRoute: true, examRouteId: 'suntinwai', tip: 'Official HKSM Apr 2025 新田圍線 · Real Sha Tin OSM Map (7.5 km, 2–5 Lanes, 50 km/h): Real GPS curves, slip roads, Ø20.7m Sun Tin Wai Roundabout & OSM turn:lanes.' },
-    { name: 'Turning Practice — 麗豪線 (1-Lane Real Map)', turnDir: -1, turnDeg: -90, curbRadius: 6.2, exitLanes: 1, targetLaneIdx: 0, isBusExamRoute: true, examRouteId: 'laiho_1lane', tip: '1-Lane Real-Map Turning Practice (麗豪線 · 單線轉彎專練): Keeps every real Sha Tin OSM corner, slip road & true HK kerb radius (6.2m local / 7.8m arterial) in a focused 1-lane corridor (3.5m straight, curve-widened corners, zero traffic). Click any checkpoint to jump 38m before that corner!' },
-    { name: 'Turning Practice — 新田圍線 (1-Lane Real Map)', turnDir: -1, turnDeg: -90, curbRadius: 6.2, exitLanes: 1, targetLaneIdx: 0, isBusExamRoute: true, examRouteId: 'suntinwai_1lane', tip: '1-Lane Real-Map Turning Practice (新田圍線 · 單線轉彎專練): Keeps every real Sha Tin OSM corner, slip road & exact Ø20.7m Sun Tin Wai Roundabout in a focused 1-lane corridor (3.5m straight, curve-widened corners, zero traffic). Click any checkpoint to jump 38m before that corner!' }
+    { name: 'Turning Practice — 麗豪線 (2-Lane Real Map)', turnDir: -1, turnDeg: -90, curbRadius: 6.2, exitLanes: 2, targetLaneIdx: 0, isBusExamRoute: true, examRouteId: 'laiho_1lane', tip: '2-Lane Real-Map Turning Practice (麗豪線 · 2線轉彎專練): Uniform 2-lane corridor (6.7m wide, zero traffic) keeping every real Sha Tin OSM corner, slip road & true HK kerb radius (6.2m local / 7.8m arterial) with full turning space for 7m & 12m buses. Click any checkpoint to jump 38m before that corner!' },
+    { name: 'Turning Practice — 新田圍線 (2-Lane Real Map)', turnDir: -1, turnDeg: -90, curbRadius: 6.2, exitLanes: 2, targetLaneIdx: 0, isBusExamRoute: true, examRouteId: 'suntinwai_1lane', tip: '2-Lane Real-Map Turning Practice (新田圍線 · 2線轉彎專練): Uniform 2-lane corridor (6.7m wide, zero traffic) keeping every real Sha Tin OSM corner, slip road & exact Ø20.7m Sun Tin Wai Roundabout with full turning space for 7m & 12m buses. Click any checkpoint to jump 38m before that corner!' }
   ];
 
   // Quick-spawn points inside the HKSM Sha Tin Safety Driving Centre compound
@@ -3724,16 +3724,16 @@
   BUS_EXAM_ROUTES.laiho_1lane = Object.assign({}, BUS_EXAM_ROUTES.laiho, {
     id: 'laiho_1lane',
     osmRouteId: 'laiho',
-    singleLane: true,
-    badge: '麗豪線 單線專練',
-    tag: '麗豪線 · 1-LANE TURNING PRACTICE (REAL SHA TIN CORNERS & RADII)',
+    simplifiedPractice: true,
+    badge: '麗豪線 2線專練',
+    tag: '麗豪線 · 2-LANE TURNING PRACTICE (REAL SHA TIN CORNERS & RADII)',
     panelTitle: '麗豪線 轉彎專練 Jump (38m前)',
     quickJumps: [
       { label: '1. 駕院起點 沙田圍路', legIdx: 0 },
       { label: '2. 沙田圍→牛皮沙 右彎', legIdx: 1 },
       { label: '3. 源順圍 巴士廠真實彎', legIdx: 2 },
       { label: '4. 小瀝源 左轉支路彎', legIdx: 5 },
-      { label: '5. 大涌橋 1線支路彎', legIdx: 7 },
+      { label: '5. 大涌橋 左轉支路彎', legIdx: 7 },
       { label: '6. 威院→銀城→插桅杆', legIdx: 9 }
     ]
   });
@@ -3741,11 +3741,11 @@
   BUS_EXAM_ROUTES.suntinwai_1lane = Object.assign({}, BUS_EXAM_ROUTES.suntinwai, {
     id: 'suntinwai_1lane',
     osmRouteId: 'suntinwai',
-    singleLane: true,
-    badge: '新田圍線 單線專練',
-    tag: '新田圍線 · 1-LANE TURNING PRACTICE (REAL SHA TIN CORNERS & Ø20.7m ROUNDABOUT)',
+    simplifiedPractice: true,
+    badge: '新田圍線 2線專練',
+    tag: '新田圍線 · 2-LANE TURNING PRACTICE (REAL SHA TIN CORNERS & Ø20.7m ROUNDABOUT)',
     panelTitle: '新田圍線 轉彎專練 Jump (38m前)',
-    roundabout: { x: -2450.0, z: 1204.4, r: 7.45, ringR: 10.35, laneW: 2.30, isSingleLaneRing: true, label: '新田圍迴旋處 (單線)' },
+    roundabout: { x: -2450.0, z: 1204.4, r: 6.15, ringR: 10.35, laneW: 3.55, label: '新田圍迴旋處 (2線)' },
     quickJumps: [
       { label: '1. 駕院起點 沙田圍路', legIdx: 0 },
       { label: '2. 沙角邨 左轉支路彎', legIdx: 1 },
@@ -3843,7 +3843,7 @@
 
   function buildBusExamRouteScenario(sc) {
     const cfg = BUS_EXAM_ROUTES[sc.examRouteId] || BUS_EXAM_ROUTES.laiho;
-    const isSingleLane = !!cfg.singleLane;
+    const isSimplified = !!cfg.simplifiedPractice;
     const osmWays = (window.SHATIN_OSM_ROUTES && window.SHATIN_OSM_ROUTES[cfg.osmRouteId || cfg.id]) || [];
     const curbH = 0.22;
 
@@ -3888,10 +3888,9 @@
       return nm.includes(matchStr);
     };
     const getLaneWidthForWay = (way) => {
-      if (isSingleLane) {
-        if (way.j === 'roundabout') return 4.60;
-        if (way.hw === 'primary_link') return 4.20;
-        return 3.50;
+      if (isSimplified) {
+        if (way.j === 'roundabout') return 3.55;
+        return 3.35;
       }
       const fl = way.fl || 2;
       const ol = way.ol || 0;
@@ -3924,8 +3923,8 @@
     let rawCumDist = 0;
     for (let wi = 0; wi < osmWays.length; wi++) {
       const way = osmWays[wi];
-      const fl = isSingleLane ? 1 : (way.fl || 2);
-      const ol = isSingleLane ? 0 : (way.ol || 0);
+      const fl = isSimplified ? 2 : (way.fl || 2);
+      const ol = isSimplified ? 0 : (way.ol || 0);
       const tot = fl + ol;
       const laneW = getLaneWidthForWay(way);
       const halfW = (tot * laneW) / 2;
@@ -4068,8 +4067,7 @@
         reqR = 10.35;
       } else if (defl > 0.65) {
         // True HK TPDM urban kerb corner radius: ~6.2m local/industrial, ~7.8m arterial
-        const effHalfW = isSingleLane ? Math.max(pCurr.maxHalfW, 2.325) : pCurr.maxHalfW;
-        reqR = effHalfW + (pCurr.isLocal ? 6.2 : 7.8);
+        reqR = pCurr.maxHalfW + (pCurr.isLocal ? 6.2 : 7.8);
       } else {
         // Gentle road bend or slip road curve
         reqR = pCurr.maxHalfW + 12.0;
@@ -4101,8 +4099,6 @@
         return;
       }
       const sp = lookupWayAtDist(rawD);
-      const cornerHalfW = (isSingleLane && isSharpCorner) ? Math.max(sp.halfW, 2.325) : sp.halfW;
-      const cornerLaneW = (isSingleLane && isSharpCorner) ? Math.max(sp.laneW, 4.65) : sp.laneW;
       samples.push({
         x: px,
         z: pz,
@@ -4117,9 +4113,9 @@
         fwdLanes: sp.fl,
         oppLanes: sp.ol,
         nLanes: sp.nLanes,
-        laneW: cornerLaneW,
-        targetHalfW: cornerHalfW,
-        halfW: cornerHalfW,
+        laneW: sp.laneW,
+        targetHalfW: sp.halfW,
+        halfW: sp.halfW,
         isTaper: false,
         isJunctionMouth: false,
         narrowRightMedian: false
@@ -4299,8 +4295,8 @@
       const maxF = legWays.length ? Math.max(...legWays.map((w) => w.fl)) : 2;
       const maxO = legWays.length ? Math.max(...legWays.map((w) => w.ol)) : 0;
       const streetName = legWays.length ? legWays[0].nm : spec.match;
-      const laneBadge = isSingleLane
-        ? '1-Lane Turning (3.5m)'
+      const laneBadge = isSimplified
+        ? '2-Lane Turning (3.35m)'
         : (maxO > 0
           ? `${maxF}+${maxO} Two-Way`
           : (maxF > minF ? `${minF}→${maxF}L One-Way` : `${minF}L One-Way`));
@@ -4322,8 +4318,8 @@
         if (samples[i].legIdx === l) { firstLegSample = i; break; }
       }
       let spawnIdx = -1;
-      if (isSingleLane && l > 0 && firstLegSample > 0) {
-        // In 1-Lane Turning Practice mode, jump 38m BEFORE entering this corner / slip road / roundabout!
+      if (isSimplified && l > 0 && firstLegSample > 0) {
+        // In 2-Lane Turning Practice mode, jump 38m BEFORE entering this corner / slip road / roundabout!
         const targetDist = Math.max(0, samples[firstLegSample].dist - 38);
         let bestIdx = firstLegSample;
         let bestDiff = Infinity;
@@ -4547,8 +4543,8 @@
     }
     addMergedQuadsMesh(whiteMarkingQuads, whiteMat);
 
-    // 9. Exact Per-Way OSM Painted Lane Direction Arrows (or Single-Lane Corner Turn Arrows in 1-Lane Practice Mode!)
-    if (isSingleLane) {
+    // 9. Exact Per-Way OSM Painted Lane Direction Arrows (or Dual-Lane Corner Turn Arrows in 2-Lane Practice Mode!)
+    if (isSimplified) {
       let ai = 0;
       while (ai < nLoop) {
         if (!samples[ai].isCorner) { ai++; continue; }
@@ -4570,11 +4566,16 @@
           if (diff < bestDiff) { bestDiff = diff; best = s; }
         }
         if (best && bestDiff < 12) {
-          const arrowMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.42, 3.9), getLaneArrowMaterial(turnKind));
-          arrowMesh.rotation.x = -Math.PI / 2;
-          arrowMesh.rotation.z = -(best.h + Math.PI / 2);
-          arrowMesh.position.set(best.x, 0.020, best.z);
-          roadGroup.add(arrowMesh);
+          const laneCount = best.nLanes || 2;
+          const effLaneW = (best.halfW * 2) / laneCount;
+          for (let ln = 0; ln < laneCount; ln++) {
+            const off = -best.halfW + (ln + 0.5) * effLaneW;
+            const arrowMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.42, 3.9), getLaneArrowMaterial(turnKind));
+            arrowMesh.rotation.x = -Math.PI / 2;
+            arrowMesh.rotation.z = -(best.h + Math.PI / 2);
+            arrowMesh.position.set(best.x + best.rx * off, 0.020, best.z + best.rz * off);
+            roadGroup.add(arrowMesh);
+          }
         }
       }
     } else {
@@ -4910,8 +4911,8 @@
       roadGroup.add(pole);
     }
 
-    // 17. Direction-Accurate HK Traffic: Forward ONLY in forward lanes >= 2, Oncoming in reverse on two-way streets! (Disabled in 1-Lane Turning Practice)
-    if (!isSingleLane) {
+    // 17. Direction-Accurate HK Traffic: Forward ONLY in forward lanes >= 2, Oncoming in reverse on two-way streets! (Disabled in 2-Lane Turning Practice)
+    if (!isSimplified) {
       const buildTrafficStretches = (predicate, laneOffFn, reverseDir) => {
         const stretches = [];
         let cur = [];
@@ -5031,8 +5032,8 @@
     const pct = Math.min(100, Math.round((st.dist / Math.max(1, er.totalLen)) * 100));
     const curFwd = st.fwdLanes || st.nLanes || 2;
     const curOpp = st.oppLanes || 0;
-    const laneModeStr = er.cfg.singleLane
-      ? '1L Practice'
+    const laneModeStr = er.cfg.simplifiedPractice
+      ? '2L Practice'
       : (curOpp > 0 ? `${curFwd}+${curOpp} Two-Way` : `${curFwd}L One-Way`);
     const curLaneW = (st.laneW || 3.30).toFixed(2).replace(/0$/, '');
     const kmNow = (st.dist / 1000).toFixed(2);
