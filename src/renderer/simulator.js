@@ -2349,26 +2349,29 @@
     NT010: { cycle: 90,  green: 30, label: 'NT010 沙角街' }
   };
 
-  function getHkSignalTimingPlan(ref, kind, streetName, routeDist) {
+  function getHkSignalTimingPlan(ref, kind, streetName, routeDist, seqIdx) {
     const cleanRef = (ref || '').trim().toUpperCase();
-    // Standalone mid-block pedestrian crossings (60s HK cycle: 38s green, 3s amber, 17s red, 2s red+amber)
+    // Spread junctions independently across the cycle using golden-ratio + controller hash
+    // so driving across Sha Tin naturally encounters a real mix of RED, AMBER, RED+AMBER & GREEN
+    // instead of riding an artificial 5.7km continuous green wave.
+    const hashSeed = (seqIdx || 0) * 37 + cleanRef.split('').reduce((acc, ch) => acc * 31 + ch.charCodeAt(0), 7) + Math.round((routeDist || 0) * 0.13);
+    const makeOffset = (cycle) => ((Math.abs(hashSeed) % cycle) + cycle) % cycle;
+
+    // Standalone mid-block pedestrian crossings (55s HK cycle: 26s green, 3s amber, 24s red, 2s red+amber)
     if (kind === 'C') {
-      const cycle = 60;
-      const offset = Math.round((routeDist || 0) / 10.5) % cycle;
+      const cycle = 55;
       return {
         ref: cleanRef || 'PED',
         label: cleanRef ? `${cleanRef} 行人過路燈` : '行人過路燈',
         cycleSec: cycle,
-        greenSec: 38,
+        greenSec: 26,
         amberSec: HK_SIGNAL_AMBER_SEC,
         redAmberSec: HK_SIGNAL_RED_AMBER_SEC,
-        offsetSec: offset
+        offsetSec: makeOffset(cycle)
       };
     }
     const known = HK_SHATIN_SIGNAL_PLANS[cleanRef];
     if (known) {
-      // Sha Tin ATC corridor progression (~38 km/h = 10.5 m/s green-wave offset)
-      const offset = Math.round((routeDist || 0) / 10.5) % known.cycle;
       return {
         ref: cleanRef,
         label: known.label,
@@ -2376,13 +2379,12 @@
         greenSec: known.green,
         amberSec: HK_SIGNAL_AMBER_SEC,
         redAmberSec: HK_SIGNAL_RED_AMBER_SEC,
-        offsetSec: offset
+        offsetSec: makeOffset(known.cycle)
       };
     }
     const isMajorRoad = /大涌橋|沙田圍/.test(streetName || '');
     const cycle = isMajorRoad ? 100 : 90;
     const green = isMajorRoad ? 34 : 30;
-    const offset = Math.round((routeDist || 0) / 10.5) % cycle;
     return {
       ref: cleanRef || 'ATC',
       label: cleanRef || (streetName || 'HK Signal'),
@@ -2390,7 +2392,7 @@
       greenSec: green,
       amberSec: HK_SIGNAL_AMBER_SEC,
       redAmberSec: HK_SIGNAL_RED_AMBER_SEC,
-      offsetSec: offset
+      offsetSec: makeOffset(cycle)
     };
   }
 
@@ -2439,10 +2441,13 @@
       sig.phase = st.phase;
       sig.remSec = st.remSec;
 
-      // Update 3D aspect bulb colors (shared by primary + secondary poles at this junction)
-      if (sig.redMat) sig.redMat.color.setHex(st.redOn ? 0xff2626 : 0x2d0707);
-      if (sig.ambMat) sig.ambMat.color.setHex(st.ambOn ? 0xffb000 : 0x2e1503);
-      if (sig.grnMat) sig.grnMat.color.setHex(st.grnOn ? 0x22ff66 : 0x062912);
+      // Update 3D aspect bulb colors + active glowing halos (shared by primary + secondary poles)
+      if (sig.redMat) sig.redMat.color.setHex(st.redOn ? 0xff1e1e : 0x260606);
+      if (sig.ambMat) sig.ambMat.color.setHex(st.ambOn ? 0xffb300 : 0x261202);
+      if (sig.grnMat) sig.grnMat.color.setHex(st.grnOn ? 0x18ff5c : 0x05220e);
+      if (sig.redHalos) sig.redHalos.forEach((h) => { h.visible = st.redOn; });
+      if (sig.ambHalos) sig.ambHalos.forEach((h) => { h.visible = st.ambOn; });
+      if (sig.grnHalos) sig.grnHalos.forEach((h) => { h.visible = st.grnOn; });
 
       // Compute signed distance from front bumper to this signal's stop line along approach direction
       const dx = sig.stopX - frontPt.x;
@@ -2471,8 +2476,8 @@
         sig.wasAhead = false;
       }
 
-      // Track nearest upcoming signal ahead (within 110m) for live HUD indicator
-      if (align > 0.55 && lat <= 11.0 && ahead >= -1.5 && ahead <= 110.0 && ahead < nearestAhead) {
+      // Track nearest upcoming signal ahead (within 145m) for live HUD indicator
+      if (align > 0.55 && lat <= 11.5 && ahead >= -1.5 && ahead <= 145.0 && ahead < nearestAhead) {
         nearestAhead = ahead;
         nearestSig = { sig, st, ahead };
       }
@@ -6720,10 +6725,10 @@
     const trafficSignals = [];
 
     const createSignalController = (st, kind, ref, routeDist) => {
-      const plan = getHkSignalTimingPlan(ref, kind, st.nm || '', routeDist);
-      const redMat = new THREE.MeshBasicMaterial({ color: 0x2d0707 });
-      const ambMat = new THREE.MeshBasicMaterial({ color: 0x2e1503 });
-      const grnMat = new THREE.MeshBasicMaterial({ color: 0x22ff66 });
+      const plan = getHkSignalTimingPlan(ref, kind, st.nm || '', routeDist, trafficSignals.length);
+      const redMat = new THREE.MeshBasicMaterial({ color: 0x260606 });
+      const ambMat = new THREE.MeshBasicMaterial({ color: 0x261202 });
+      const grnMat = new THREE.MeshBasicMaterial({ color: 0x05220e });
       const ctrl = {
         ref: plan.ref,
         label: plan.label,
@@ -6742,8 +6747,11 @@
         redMat,
         ambMat,
         grnMat,
-        phase: 'GREEN',
-        remSec: plan.greenSec,
+        redHalos: [],
+        ambHalos: [],
+        grnHalos: [],
+        phase: 'RED',
+        remSec: plan.cycleSec - plan.greenSec,
         wasAhead: false,
         violatedCooldown: 0
       };
@@ -6760,8 +6768,12 @@
       return isLeft ? -s.halfW : s.halfW;
     };
 
+    const haloRedMat = new THREE.MeshBasicMaterial({ color: 0xff3b3b, transparent: true, opacity: 0.42, depthWrite: false });
+    const haloAmbMat = new THREE.MeshBasicMaterial({ color: 0xffc024, transparent: true, opacity: 0.42, depthWrite: false });
+    const haloGrnMat = new THREE.MeshBasicMaterial({ color: 0x22ff77, transparent: true, opacity: 0.42, depthWrite: false });
+
     const addHkTrafficSignal = (px, pz, st, ctrl) => {
-      // Authentic HK black-and-white striped signal pole + matte-black 3-aspect head with sun visors
+      // Authentic HK black-and-white striped signal pole + high-visibility 300mm LED 3-aspect head
       const g = new THREE.Group();
       g.position.set(px, 0, pz);
       g.rotation.y = Math.atan2(-st.tx, -st.tz);
@@ -6777,23 +6789,28 @@
       upperPole.position.y = 2.52 + 0.775;
       g.add(upperPole);
       // White backing board + matte black signal housing
-      const backPlate = new THREE.Mesh(new THREE.BoxGeometry(0.46, 1.12, 0.05), hkHeadBorderMat);
-      backPlate.position.set(0, 3.55, -0.02);
+      const backPlate = new THREE.Mesh(new THREE.BoxGeometry(0.54, 1.28, 0.05), hkHeadBorderMat);
+      backPlate.position.set(0, 3.62, -0.02);
       g.add(backPlate);
-      const tlBox = new THREE.Mesh(new THREE.BoxGeometry(0.36, 1.02, 0.34), darkMat);
-      tlBox.position.set(0, 3.55, 0.14);
+      const tlBox = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.18, 0.34), darkMat);
+      tlBox.position.set(0, 3.62, 0.14);
       g.add(tlBox);
       [
-        { y: 3.85, mat: ctrl.redMat },
-        { y: 3.55, mat: ctrl.ambMat },
-        { y: 3.25, mat: ctrl.grnMat }
+        { y: 3.98, mat: ctrl.redMat, haloMat: haloRedMat, halos: ctrl.redHalos },
+        { y: 3.62, mat: ctrl.ambMat, haloMat: haloAmbMat, halos: ctrl.ambHalos },
+        { y: 3.26, mat: ctrl.grnMat, haloMat: haloGrnMat, halos: ctrl.grnHalos }
       ].forEach((lamp) => {
-        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.112, 8, 8), lamp.mat);
+        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.142, 10, 10), lamp.mat);
         bulb.position.set(0, lamp.y, 0.31);
         g.add(bulb);
-        // Sun visor hood above each aspect lens for crisp daytime readability
-        const visor = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.035, 0.16), darkMat);
-        visor.position.set(0, lamp.y + 0.115, 0.37);
+        const halo = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 10), lamp.haloMat);
+        halo.position.set(0, lamp.y, 0.33);
+        halo.visible = false;
+        g.add(halo);
+        lamp.halos.push(halo);
+        // Sun visor hood above each aspect lens
+        const visor = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.035, 0.17), darkMat);
+        visor.position.set(0, lamp.y + 0.145, 0.37);
         g.add(visor);
       });
       roadGroup.add(g);

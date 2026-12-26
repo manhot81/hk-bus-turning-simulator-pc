@@ -92,6 +92,7 @@ jobs:
           gh release view $tag 2>$null
           if ($LASTEXITCODE -eq 0) {
             gh release upload $tag $exes --clobber
+            gh release edit $tag --title $title --notes $notes
           } else {
             if ($extra) {
               gh release create $tag $exes --title $title --notes $notes --prerelease --target $env:BRANCH_NAME
