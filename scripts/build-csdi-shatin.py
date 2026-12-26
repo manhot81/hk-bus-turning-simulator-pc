@@ -486,17 +486,40 @@ for feat in blds_raw:
 print(f"Buildings within 115m: {len(buildings_out)} ({named_count} named towers/podiums)")
 
 # ---------------------------------------------------------------------------
-# 5. Parse TD Traffic Signals, Bus-Only Lanes & Downsampled LPO Lamps
+# 5. Parse Real Sha Tin Traffic Signals (OSM + HK TD NT### refs), Bus-Only Lanes & LPO Lamps
 # ---------------------------------------------------------------------------
-td_traffic = json.load(open(os.path.join(SCRATCH_DIR, "api", "td_traffic.json")))
+LAT0_OSM, LON0_OSM = 22.38315, 114.21005
+M_LAT_OSM = 111320.0
+M_LON_OSM = 111320.0 * math.cos(math.radians(LAT0_OSM))
+osm_sig_path = os.path.join(SCRATCH_DIR, "api", "osm_traffic_signals.json")
 signals_out = []
-for f in td_traffic:
-    g = f.get("geometry") or {}
-    if "x" not in g or "y" not in g:
-        continue
-    lx, lz = hk_to_local(g["x"], g["y"])
-    if dist_to_route(lx, lz, 28.0) < 25.0:
-        signals_out.append([round1(lx), round1(lz)])
+if os.path.exists(osm_sig_path):
+    osm_sig = json.load(open(osm_sig_path, encoding="utf-8")).get("elements", [])
+    for el in osm_sig:
+        if "lat" not in el or "lon" not in el:
+            continue
+        lx = (el["lon"] - LON0_OSM) * M_LON_OSM
+        lz = -(el["lat"] - LAT0_OSM) * M_LAT_OSM
+        if dist_to_route(lx, lz, 14.0) < 12.0:
+            tags = el.get("tags") or {}
+            kind = "C" if tags.get("highway") == "crossing" else "S"
+            ref = (tags.get("ref") or tags.get("traffic_signals:ref") or "").strip()
+            tdir = (tags.get("traffic_signals:direction") or "").strip()
+            rec = {"x": round1(lx), "z": round1(lz), "k": kind}
+            if ref:
+                rec["r"] = ref
+            if tdir:
+                rec["d"] = tdir
+            signals_out.append(rec)
+else:
+    td_traffic = json.load(open(os.path.join(SCRATCH_DIR, "api", "td_traffic.json")))
+    for f in td_traffic:
+        g = f.get("geometry") or {}
+        if "x" not in g or "y" not in g:
+            continue
+        lx, lz = hk_to_local(g["x"], g["y"])
+        if dist_to_route(lx, lz, 28.0) < 25.0:
+            signals_out.append({"x": round1(lx), "z": round1(lz), "k": "S"})
 
 td_buslane = json.load(open(os.path.join(SCRATCH_DIR, "api", "td_buslane.json")))
 buslanes_out = []

@@ -4579,15 +4579,37 @@
       }
     }
 
-    // Spatial helper: verify a roadside pole/sign never intrudes onto ANY road segment or open right-turn junction box!
+    // Spatial helper: verify a roadside pole/sign/traffic light never intrudes onto ANY road segment, bus bay, opposite carriageway, roundabout, or junction apron!
     const isTooCloseToAnyRoad = (px, pz, extraPad) => {
-      const pad = extraPad || 0.85;
+      const pad = extraPad !== undefined ? extraPad : 0.85;
       for (let i = 0; i < nLoop; i++) {
         const s = samples[i];
-        const minClear = s.halfW + pad;
         const dx = px - s.x;
         const dz = pz - s.z;
-        if (dx * dx + dz * dz < minClear * minClear) return true;
+        const d2 = dx * dx + dz * dz;
+        if (useCsdi && s.csdiLeft !== undefined) {
+          if (d2 > 676) continue; // > 26m fast reject
+          const along = dx * s.tx + dz * s.tz;
+          if (Math.abs(along) <= 3.6 + pad) {
+            const lat = dx * s.rx + dz * s.rz;
+            const asphL = Math.min(s.csdiLeft, s.laneLeft !== undefined ? s.laneLeft : -s.halfW);
+            const asphR = Math.max(s.csdiRight, s.laneRight !== undefined ? s.laneRight : s.halfW);
+            if (lat >= asphL - pad && lat <= asphR + pad) return true;
+            if (s.oppAsphL !== null && s.oppAsphL !== undefined && lat >= s.oppAsphL - pad && lat <= s.oppAsphR + pad) return true;
+          }
+        } else {
+          const minClear = s.halfW + pad;
+          if (d2 < minClear * minClear) return true;
+        }
+      }
+      if (cfg.roundabout) {
+        const rb = cfg.roundabout;
+        const dr = Math.hypot(px - rb.x, pz - rb.z);
+        const outerR = (rb.ringR || 10.35) + (rb.laneW || 3.55);
+        if (dr >= rb.r - 0.3 && dr <= outerR + pad) return true;
+      }
+      if (useCsdi && cfg.id === 'laiho') {
+        if (px >= -1636 - pad && px <= -1600.5 && pz >= 228 - pad && pz <= 276 + pad) return true;
       }
       for (let j = 0; j < openRightJunctions.length; j++) {
         const rj = openRightJunctions[j];
@@ -5892,40 +5914,99 @@
     gSign.rotation.y = Math.atan2(-s0.tx, -s0.tz);
     roadGroup.add(gSign);
 
-    // 13. Leg Blue Street Signs, Corner Chevrons & Traffic Lights (strictly outside ALL roads & cutouts!)
+    // 13. Leg Blue Street Signs, Corner Chevrons & Accurate HK Traffic Lights (strictly outside ALL car roads & junction boxes!)
     const trafficGreenMat = new THREE.MeshBasicMaterial({ color: 0x22c55e });
     const trafficRedMat = new THREE.MeshBasicMaterial({ color: 0x450a0a });
     const trafficAmbMat = new THREE.MeshBasicMaterial({ color: 0x451a03 });
+    const hkPoleWhiteMat = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
+    const hkPoleBlackMat = new THREE.MeshLambertMaterial({ color: 0x0f172a });
+    const hkHeadBorderMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+
+    const getAsphEdge = (s, isLeft) => {
+      if (useCsdi && s.csdiLeft !== undefined) {
+        return isLeft
+          ? Math.min(s.csdiLeft, s.laneLeft !== undefined ? s.laneLeft : -s.halfW)
+          : Math.max(s.csdiRight, s.laneRight !== undefined ? s.laneRight : s.halfW);
+      }
+      return isLeft ? -s.halfW : s.halfW;
+    };
+
+    const addHkTrafficSignal = (px, pz, st) => {
+      // Authentic HK black-and-white striped signal pole + matte-black 3-aspect head facing approaching drivers
+      const g = new THREE.Group();
+      g.position.set(px, 0, pz);
+      g.rotation.y = Math.atan2(-st.tx, -st.tz);
+      for (let b = 0; b < 6; b++) {
+        const seg = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.068, 0.072, 0.42, 8),
+          b % 2 === 0 ? hkPoleBlackMat : hkPoleWhiteMat
+        );
+        seg.position.y = 0.21 + b * 0.42;
+        g.add(seg);
+      }
+      const upperPole = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.068, 1.55, 8), hkPoleBlackMat);
+      upperPole.position.y = 2.52 + 0.775;
+      g.add(upperPole);
+      // White backing board + matte black signal housing
+      const backPlate = new THREE.Mesh(new THREE.BoxGeometry(0.46, 1.12, 0.05), hkHeadBorderMat);
+      backPlate.position.set(0, 3.55, -0.02);
+      g.add(backPlate);
+      const tlBox = new THREE.Mesh(new THREE.BoxGeometry(0.36, 1.02, 0.34), darkMat);
+      tlBox.position.set(0, 3.55, 0.14);
+      g.add(tlBox);
+      [
+        { y: 3.85, mat: trafficRedMat },
+        { y: 3.55, mat: trafficAmbMat },
+        { y: 3.25, mat: trafficGreenMat }
+      ].forEach((lamp) => {
+        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.105, 8, 8), lamp.mat);
+        bulb.position.set(0, lamp.y, 0.31);
+        g.add(bulb);
+      });
+      roadGroup.add(g);
+    };
 
     for (let l = 0; l < nL; l++) {
-      const idx = legSpawnSamples[l];
-      const st = samples[idx];
+      const baseIdx = legSpawnSamples[l];
       const meta = legMeta[l];
-      if (!st || !meta) continue;
+      if (baseIdx === undefined || !meta) continue;
 
-      const sx = st.x - st.rx * (st.halfW + 1.95);
-      const sz = st.z - st.rz * (st.halfW + 1.95);
-      if (!isInsideCutout(sx, sz, 2.0) && !isTooCloseToAnyRoad(sx, sz, 0.95)) {
-        const sp = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.075, 3.6, 8), poleMat);
-        sp.position.set(sx, 1.8, sz);
-        roadGroup.add(sp);
-        const sBoard = new THREE.Mesh(
-          new THREE.PlaneGeometry(3.6, 1.15),
-          new THREE.MeshBasicMaterial({
-            map: createCanvasSignTexture([
-              { text: meta.street, font: 'bold 26px "Microsoft JhengHei", Arial, sans-serif', color: '#ffffff' },
-              { text: `${meta.laneBadge} · ${meta.speedLimit} km/h`, font: 'bold 22px Arial, sans-serif', color: '#fde047' }
-            ], { w: 512, h: 152, bg: '#0369a1', border: '#f8fafc', borderW: 6 }),
-            side: THREE.DoubleSide
-          })
-        );
-        sBoard.position.set(sx, 3.35, sz);
-        sBoard.rotation.y = Math.atan2(-st.tx, -st.tz);
-        roadGroup.add(sBoard);
+      // Pick the first clean non-junction sidewalk position near leg start so signs never stand on asphalt or in intersections
+      let placedSign = false;
+      for (let shift = 0; shift <= 10 && !placedSign; shift++) {
+        const idx = (baseIdx + shift) % nLoop;
+        const st = samples[idx];
+        if (!st || st.inJunctionBox) continue;
+        if (shift > 0 && (st.nm || '') !== (samples[baseIdx].nm || '')) break;
+        const leftEdge = getAsphEdge(st, true);
+        for (const extra of [1.55, 2.35]) {
+          const sx = st.x + st.rx * (leftEdge - extra);
+          const sz = st.z + st.rz * (leftEdge - extra);
+          if (!isInsideCutout(sx, sz, 2.5) && !isTooCloseToAnyRoad(sx, sz, 1.05)) {
+            const sp = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.075, 3.6, 8), poleMat);
+            sp.position.set(sx, 1.8, sz);
+            roadGroup.add(sp);
+            const sBoard = new THREE.Mesh(
+              new THREE.PlaneGeometry(3.6, 1.15),
+              new THREE.MeshBasicMaterial({
+                map: createCanvasSignTexture([
+                  { text: meta.street, font: 'bold 26px "Microsoft JhengHei", Arial, sans-serif', color: '#ffffff' },
+                  { text: `${meta.laneBadge} · ${meta.speedLimit} km/h`, font: 'bold 22px Arial, sans-serif', color: '#fde047' }
+                ], { w: 512, h: 152, bg: '#0369a1', border: '#f8fafc', borderW: 6 }),
+                side: THREE.DoubleSide
+              })
+            );
+            sBoard.position.set(sx, 3.35, sz);
+            sBoard.rotation.y = Math.atan2(-st.tx, -st.tz);
+            roadGroup.add(sBoard);
+            placedSign = true;
+            break;
+          }
+        }
       }
     }
 
-    // Place chevrons & traffic lights cleanly at each detected sharp corner run
+    // Place corner chevrons strictly outside the real outer kerb (non-junction road curves only on CSDI routes)
     let ci = 0;
     while (ci < nLoop) {
       if (!samples[ci].isCorner) { ci++; continue; }
@@ -5941,9 +6022,12 @@
         const chevMat = new THREE.MeshBasicMaterial({ map: createChevronTexture(turnSign), side: THREE.DoubleSide });
         [0.25, 0.55, 0.80].forEach((f) => {
           const cp = cRun[Math.floor(f * (cRun.length - 1))];
-          const cx = cp.x + cp.rx * outerSide * (cp.halfW + 1.85);
-          const cz = cp.z + cp.rz * outerSide * (cp.halfW + 1.85);
-          if (isInsideCutout(cx, cz, 2.0) || isTooCloseToAnyRoad(cx, cz, 0.95)) return;
+          if (useCsdi && cp.inJunctionBox) return;
+          const edge = getAsphEdge(cp, outerSide < 0);
+          const off = edge + outerSide * 1.35;
+          const cx = cp.x + cp.rx * off;
+          const cz = cp.z + cp.rz * off;
+          if (isInsideCutout(cx, cz, 2.5) || isTooCloseToAnyRoad(cx, cz, 1.0)) return;
           const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 1.45, 8), poleMat);
           post.position.set(cx, 0.725, cz);
           roadGroup.add(post);
@@ -5953,25 +6037,102 @@
           roadGroup.add(brd);
         });
       }
-      const tlx = entry.x - entry.rx * (entry.halfW + 1.9) - entry.tx * 2.8;
-      const tlz = entry.z - entry.rz * (entry.halfW + 1.9) - entry.tz * 2.8;
-      if (!isInsideCutout(tlx, tlz, 2.0) && !isTooCloseToAnyRoad(tlx, tlz, 0.95)) {
-        const tlPole = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.085, 3.8, 8), poleMat);
-        tlPole.position.set(tlx, 1.9, tlz);
-        roadGroup.add(tlPole);
-        const tlBox = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.96, 0.32), darkMat);
-        tlBox.position.set(tlx, 3.55, tlz);
-        tlBox.rotation.y = -entry.h;
-        roadGroup.add(tlBox);
-        [
-          { y: 3.83, mat: trafficRedMat },
-          { y: 3.55, mat: trafficAmbMat },
-          { y: 3.27, mat: trafficGreenMat }
-        ].forEach((lamp) => {
-          const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.095, 8, 8), lamp.mat);
-          bulb.position.set(tlx - entry.tx * 0.15, lamp.y, tlz - entry.tz * 0.15);
-          roadGroup.add(bulb);
-        });
+      // Simplified non-CSDI routes keep corner traffic lights strictly outside the kerb
+      if (!useCsdi) {
+        const tlx = entry.x - entry.rx * (entry.halfW + 1.9) - entry.tx * 2.8;
+        const tlz = entry.z - entry.rz * (entry.halfW + 1.9) - entry.tz * 2.8;
+        if (!isInsideCutout(tlx, tlz, 2.0) && !isTooCloseToAnyRoad(tlx, tlz, 0.95)) {
+          addHkTrafficSignal(tlx, tlz, entry);
+        }
+      }
+    }
+
+    // Accurate Real-World HK Traffic Light Positions (CSDI/OSM NT### surveyed signals on detail routes!)
+    if (useCsdi && csdiData.signals && csdiData.signals.length > 0) {
+      const matchedRaw = [];
+      for (let si = 0; si < csdiData.signals.length; si++) {
+        const sig = csdiData.signals[si];
+        if (!sig || typeof sig.x !== 'number') continue;
+        if (sig.d === 'backward') continue;
+        // Find all route passes within 5.5m (handles roads driven in both directions like Sha Tin Wai Rd!)
+        let bestIdx = -1;
+        let bestD = 5.6;
+        let inWindow = false;
+        for (let i = 0; i < nLoop; i++) {
+          const s = samples[i];
+          const d = Math.hypot(sig.x - s.x, sig.z - s.z);
+          if (d < 5.6) {
+            if (!inWindow) { inWindow = true; bestIdx = i; bestD = d; }
+            else if (d < bestD) { bestIdx = i; bestD = d; }
+          } else if (inWindow) {
+            if (bestIdx >= 0) matchedRaw.push({ idx: bestIdx, dist: samples[bestIdx].dist, kind: sig.k || 'S', ref: sig.r || '' });
+            inWindow = false;
+            bestIdx = -1;
+            bestD = 5.6;
+          }
+        }
+        if (inWindow && bestIdx >= 0) {
+          matchedRaw.push({ idx: bestIdx, dist: samples[bestIdx].dist, kind: sig.k || 'S', ref: sig.r || '' });
+        }
+      }
+      // Prioritize junction signals ('S'); keep standalone signalized crossings ('C') only if >= 42m from any 'S'
+      const primaryS = matchedRaw.filter((m) => m.kind === 'S').sort((a, b) => a.dist - b.dist);
+      const dedupSignals = [];
+      for (let i = 0; i < primaryS.length; i++) {
+        if (dedupSignals.length === 0 || primaryS[i].dist - dedupSignals[dedupSignals.length - 1].dist >= 28.0) {
+          dedupSignals.push(primaryS[i]);
+        }
+      }
+      const crossC = matchedRaw.filter((m) => m.kind === 'C').sort((a, b) => a.dist - b.dist);
+      for (let i = 0; i < crossC.length; i++) {
+        const c = crossC[i];
+        if (dedupSignals.every((m) => Math.abs(m.dist - c.dist) >= 42.0)) {
+          dedupSignals.push(c);
+        }
+      }
+      dedupSignals.sort((a, b) => a.dist - b.dist);
+
+      for (let i = 0; i < dedupSignals.length; i++) {
+        let idx = dedupSignals[i].idx;
+        // Walk cleanly back to the exact stop-line sample right before the intersection box
+        let backSteps = 0;
+        while (idx > 0 && samples[idx].inJunctionBox && backSteps < 7) {
+          idx--;
+          backSteps++;
+        }
+        const st = samples[idx];
+        if (!st || (st.nm || '').includes('迴旋處')) continue;
+
+        // 1. Primary Left-Sidewalk Signal Pole (strictly off the carriageway & bus bay!)
+        const leftEdge = getAsphEdge(st, true);
+        for (const extra of [1.05, 1.55, 2.25]) {
+          const lx = st.x + st.rx * (leftEdge - extra);
+          const lz = st.z + st.rz * (leftEdge - extra);
+          if (!isInsideCutout(lx, lz, 2.0) && !isTooCloseToAnyRoad(lx, lz, 0.70)) {
+            addHkTrafficSignal(lx, lz, st);
+            break;
+          }
+        }
+
+        // 2. Secondary Right-Side Signal Pole (on raised central median if >= 0.85m wide, or right sidewalk on one-way roads)
+        if (st.oppMedL !== null && st.oppMedR !== null && (st.oppMedR - st.oppMedL) >= 0.85) {
+          const medOff = (st.oppMedL + st.oppMedR) * 0.5;
+          const rx = st.x + st.rx * medOff;
+          const rz = st.z + st.rz * medOff;
+          if (!isInsideCutout(rx, rz, 2.0) && !isTooCloseToAnyRoad(rx, rz, 0.12)) {
+            addHkTrafficSignal(rx, rz, st);
+          }
+        } else if ((st.oppLanes || 0) === 0) {
+          const rightEdge = getAsphEdge(st, false);
+          for (const extra of [1.05, 1.65]) {
+            const rx = st.x + st.rx * (rightEdge + extra);
+            const rz = st.z + st.rz * (rightEdge + extra);
+            if (!isInsideCutout(rx, rz, 2.0) && !isTooCloseToAnyRoad(rx, rz, 0.70)) {
+              addHkTrafficSignal(rx, rz, st);
+              break;
+            }
+          }
+        }
       }
     }
 
