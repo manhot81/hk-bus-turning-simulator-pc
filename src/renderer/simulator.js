@@ -5184,6 +5184,18 @@
         }
       }
 
+      // Clamp non-junction missing-kerb roadsides (e.g. Ngan Shing St hospital hoarding, Sha Tin Tau Rd, Tai Chung Kiu Rd riverbank)
+      // tightly to the running lane edge instead of spilling 9m of unbound asphalt onto sidewalks/buildings!
+      for (let i = 0; i < nS; i++) {
+        const s = samples[i];
+        s.synthKerbL = false;
+        s.synthKerbR = false;
+        if (!s.inJunctionBox) {
+          if (!s.csdiHitL) s.csdiLeft = s.laneLeft - 0.16;
+          if (!s.csdiHitR) s.csdiRight = s.laneRight + 0.16;
+        }
+      }
+
       // Single flat non-overlapping concrete urban basin plane at y=-0.06 (60mm above grass -0.12, 35mm below water -0.025, 64mm below asphalt +0.004 -> ZERO Z-fighting!)
       const bnd = cfg.bounds || { minX: -2800, maxX: 300, minZ: -900, maxZ: 1500 };
       const cityW = (bnd.maxX - bnd.minX) + 500;
@@ -5355,20 +5367,65 @@
         extraCurbs.push(closedObj);
       }
 
+      // Synthesize real 3D kerbstones & curb bounds along long non-junction missing-kerb stretches
+      // (e.g. Ngan Shing St past Prince of Wales Hospital construction hoarding, Sha Tin Tau Rd, Tai Chung Kiu Rd riverbank)
+      {
+        const synthMissingKerbSide = (isLeft) => {
+          const minRunLen = isLeft ? 12.0 : 18.0;
+          let i = 0;
+          while (i < nLoop) {
+            const s = samples[i];
+            const isMissing = isLeft
+              ? (!s.csdiHitL && !s.inJunctionBox)
+              : (!s.csdiHitR && !s.inJunctionBox && !s.narrowRightMedian && !(s.nm || '').includes('迴旋處'));
+            if (!isMissing) { i++; continue; }
+            let j = i + 1;
+            while (j < nLoop) {
+              const sj = samples[j];
+              const m = isLeft
+                ? (!sj.csdiHitL && !sj.inJunctionBox)
+                : (!sj.csdiHitR && !sj.inJunctionBox && !sj.narrowRightMedian && !(sj.nm || '').includes('迴旋處'));
+              if (!m || (sj.nm || '') !== (s.nm || '')) break;
+              j++;
+            }
+            const runLen = samples[j - 1].dist - samples[i].dist;
+            if (j - i >= 2 && runLen >= minRunLen) {
+              const pts = [];
+              const objPoly = [];
+              for (let k = i; k < j; k++) {
+                const sk = samples[k];
+                const off = isLeft ? (sk.csdiLeft - 0.06) : (sk.csdiRight + 0.06);
+                const px = sk.x + sk.rx * off;
+                const pz = sk.z + sk.rz * off;
+                pts.push([px, pz]);
+                objPoly.push({ x: px, z: pz });
+                if (isLeft) sk.synthKerbL = true;
+                else sk.synthKerbR = true;
+              }
+              pushKerbWallChain(pts, false, curbH, 0.13);
+              extraCurbs.push(objPoly);
+            }
+            i = j;
+          }
+        };
+        synthMissingKerbSide(true);
+        synthMissingKerbSide(false);
+      }
+
       addMergedQuadsMesh(kerbTopQuads, new THREE.MeshLambertMaterial({ color: 0xcbd5e1, side: THREE.DoubleSide }));
       addMergedQuadsMesh(kerbSideQuads, new THREE.MeshLambertMaterial({ color: 0x64748b, side: THREE.DoubleSide }));
       addMergedTrisMesh(islandConcreteTris, new THREE.MeshLambertMaterial({ color: 0x94a3b8, side: THREE.DoubleSide }));
       addMergedTrisMesh(islandGreenTris, new THREE.MeshLambertMaterial({ color: 0x4d7c0f, side: THREE.DoubleSide }));
 
-      // Paint yellow kerbside lines ONLY alongside actual surveyed kerbs (y=0.026 + polygonOffset -> zero mirror flicker!)
+      // Paint yellow kerbside lines alongside actual & synthesized kerbs (y=0.026 + polygonOffset -> zero mirror flicker!)
       csdiYellowLinesOut = [];
       const emitCsdiYellowSide = (isLeft) => {
         let cur = [];
         for (let i = 0; i < nS; i++) {
           const s = samples[i];
           const hit = isLeft
-            ? s.csdiHitL
-            : (s.csdiHitR && (s.csdiRawR === null || s.csdiRawR <= s.laneRight + 2.5));
+            ? (s.csdiHitL || s.synthKerbL)
+            : (s.synthKerbR || (s.csdiHitR && (s.csdiRawR === null || s.csdiRawR <= s.laneRight + 2.5)));
           if (hit && !s.inJunctionBox && !isInsideCutout(s.x, s.z, -0.5)) {
             cur.push(s);
           } else {
