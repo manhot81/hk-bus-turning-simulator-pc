@@ -396,6 +396,10 @@
   const btnSignalLeft = document.getElementById('btnSignalLeft');
   const btnSignalHazard = document.getElementById('btnSignalHazard');
   const btnSignalRight = document.getElementById('btnSignalRight');
+  const hudHandbrake = document.getElementById('hudHandbrake');
+  const btnHandbrake = document.getElementById('btnHandbrake');
+  const handbrakeIcon = document.getElementById('handbrakeIcon');
+  const handbrakeBtnState = document.getElementById('handbrakeBtnState');
 
   const btnGas = document.getElementById('btnGas');
   const btnBrake = document.getElementById('btnBrake');
@@ -500,6 +504,7 @@
   let rightSignalMat = null;
   let leftDashSignalMat = null;
   let rightDashSignalMat = null;
+  let handbrakeDashMat = null;
   let frontWheelPivots = [];
   let wheelMeshes = [];
   let mirrorCams = { lUpper: null, lLower: null, rUpper: null, rLower: null };
@@ -558,7 +563,9 @@
     signalMode: 'off',
     signalTimer: 0,
     signalLit: false,
-    signalCancelArmed: false
+    signalCancelArmed: false,
+    // Handbrake / parking brake state
+    handbrakeOn: false
   };
 
   function resetPowertrainState() {
@@ -576,6 +583,7 @@
     busState.signalTimer = 0;
     busState.signalLit = false;
     busState.signalCancelArmed = false;
+    busState.handbrakeOn = false;
     if (gasBarFill) gasBarFill.style.width = '0%';
     if (gasEffBarFill) gasEffBarFill.style.width = '0%';
     if (brakeBarFill) brakeBarFill.style.width = '0%';
@@ -587,6 +595,7 @@
       powertrainStateBadge.className = 'text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-slate-900 border border-slate-600 text-slate-300 truncate';
     }
     if (typeof syncTurnSignalVisuals === 'function') syncTurnSignalVisuals();
+    if (typeof syncHandbrakeUI === 'function') syncHandbrakeUI();
   }
 
   const trails = { front: [], rear: [] };
@@ -625,8 +634,74 @@
     : null;
 
   // =========================================================================
-  // 3. SUBTLE AUDIO CUE FOR CURB HIT, LINE TOUCH, AIR BRAKE & TURN RELAY
+  // 3. SUBTLE AUDIO CUE FOR CURB HIT, LINE TOUCH, AIR BRAKE, HANDBRAKE & RELAY
   // =========================================================================
+  function playHandbrakeSound(engaged, isAirBrake) {
+    try {
+      const AudioCtor = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtor) return;
+      if (!audioCtx) audioCtx = new AudioCtor();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const now = audioCtx.currentTime;
+
+      if (isAirBrake) {
+        // Authentic HK bus pneumatic spring-brake air exhaust / charge puff
+        const dur = engaged ? 0.24 : 0.14;
+        const sr = audioCtx.sampleRate || 44100;
+        const len = Math.max(1, Math.floor(sr * dur));
+        const buf = audioCtx.createBuffer(1, len, sr);
+        const ch = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) {
+          ch[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.45));
+        }
+        const src = audioCtx.createBufferSource();
+        src.buffer = buf;
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(engaged ? 1350 : 2100, now);
+        filter.Q.setValueAtTime(1.2, now);
+        const gain = audioCtx.createGain();
+        gain.gain.setValueAtTime(engaged ? 0.075 : 0.045, now);
+        gain.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+        src.connect(filter);
+        filter.connect(gain);
+        gain.connect(audioCtx.destination);
+        src.start(now);
+      } else if (engaged) {
+        // Mechanical car/van handbrake ratchet zip (4 crisp clicks)
+        for (let i = 0; i < 4; i++) {
+          const t = now + i * 0.024;
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(920 + i * 110, t);
+          osc.frequency.exponentialRampToValueAtTime(340, t + 0.015);
+          gain.gain.setValueAtTime(0.06, t);
+          gain.gain.exponentialRampToValueAtTime(0.0008, t + 0.017);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(t);
+          osc.stop(t + 0.019);
+        }
+      } else {
+        // Mechanical handbrake release click
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(420, now);
+        osc.frequency.exponentialRampToValueAtTime(150, now + 0.045);
+        gain.gain.setValueAtTime(0.075, now);
+        gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.05);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.055);
+      }
+    } catch (_e) {
+      // Ignore audio autoplay blocks
+    }
+  }
+
   function playSignalRelayClick(isOn, isCancelClick) {
     try {
       const AudioCtor = window.AudioContext || window.webkitAudioContext;
@@ -959,6 +1034,44 @@
     }
   }
 
+  function syncHandbrakeUI() {
+    const on = !!busState.handbrakeOn;
+    if (handbrakeDashMat) handbrakeDashMat.color.setHex(on ? 0xf43f5e : 0x450a0a);
+    if (hudHandbrake) hudHandbrake.classList.toggle('hidden', !on);
+    if (btnHandbrake) {
+      btnHandbrake.className = on
+        ? 'w-full min-h-[38px] flex items-center justify-between px-3 rounded-xl bg-rose-700 hover:bg-rose-600 border border-rose-300 text-white text-xs font-extrabold shadow-[0_0_12px_rgba(244,63,94,0.65)] transition-colors'
+        : 'w-full min-h-[38px] flex items-center justify-between px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 text-xs font-extrabold shadow-sm transition-colors';
+    }
+    if (handbrakeIcon) {
+      handbrakeIcon.className = on
+        ? 'inline-flex items-center justify-center px-1.5 py-0.5 rounded bg-rose-950 border border-rose-200 text-[10px] font-extrabold text-rose-100'
+        : 'inline-flex items-center justify-center px-1.5 py-0.5 rounded bg-slate-900 border border-slate-600 text-[10px] font-extrabold text-slate-300';
+    }
+    if (handbrakeBtnState) {
+      handbrakeBtnState.textContent = on ? 'ENGAGED · [P]' : 'OFF · [P]';
+      handbrakeBtnState.className = on
+        ? 'text-[10px] font-mono font-extrabold text-rose-100'
+        : 'text-[10px] font-mono text-slate-400';
+    }
+  }
+
+  function setHandbrake(on, silent) {
+    const next = !!on;
+    const changed = next !== busState.handbrakeOn;
+    busState.handbrakeOn = next;
+    if (next && controls.cruiseOn) setCruise(false);
+    if (changed && !silent) {
+      const isAir = !!(BUS.dynamics && BUS.dynamics.airHiss);
+      playHandbrakeSound(next, isAir);
+    }
+    syncHandbrakeUI();
+  }
+
+  function toggleHandbrake() {
+    setHandbrake(!busState.handbrakeOn, false);
+  }
+
   function handleHardwareAction(action) {
     if (wheelModalOpen) return;
     if (action === 'shiftUp') shiftGear(1);
@@ -966,6 +1079,7 @@
     else if (action === 'signalLeft') toggleTurnSignal('left');
     else if (action === 'signalRight') toggleTurnSignal('right');
     else if (action === 'signalHazard') toggleTurnSignal('hazard');
+    else if (action === 'toggleHandbrake') toggleHandbrake();
     else if (action === 'cycleCam') {
       const order = ['chase', 'driver', 'top'];
       setCameraMode(order[(order.indexOf(cameraMode) + 1) % order.length]);
@@ -977,6 +1091,7 @@
   function setCruise(on) {
     controls.cruiseOn = !!on;
     if (controls.cruiseOn && controls.gear !== 'D') setGear('D');
+    if (controls.cruiseOn && busState.handbrakeOn) setHandbrake(false, false);
     if (!btnCruise) return;
     btnCruise.classList.toggle('cruise-active', controls.cruiseOn);
     const sub = btnCruise.querySelector('span:last-child');
@@ -1412,6 +1527,7 @@
     rightSignalMat = new THREE.MeshBasicMaterial({ color: 0x78350f });
     leftDashSignalMat = new THREE.MeshBasicMaterial({ color: 0x14532d });
     rightDashSignalMat = new THREE.MeshBasicMaterial({ color: 0x14532d });
+    handbrakeDashMat = new THREE.MeshBasicMaterial({ color: 0x450a0a });
     const tireMat = new THREE.MeshLambertMaterial({ color: 0x111827 });
     const rimMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
 
@@ -1797,8 +1913,12 @@
     const dashLedR = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.032, 0.03), rightDashSignalMat);
     dashLedR.position.set(sigCfg.dashX + 0.12, sigCfg.dashY, sigCfg.dashZ);
     driverDashGroup.add(dashLedR);
+    const dashLedP = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.032, 0.03), handbrakeDashMat);
+    dashLedP.position.set(sigCfg.dashX, sigCfg.dashY, sigCfg.dashZ);
+    driverDashGroup.add(dashLedP);
 
     syncTurnSignalVisuals();
+    syncHandbrakeUI();
 
     driverDashGroup.visible = (cameraMode === 'driver');
     cabShellGroup.visible = (cameraMode !== 'driver');
@@ -7576,8 +7696,19 @@
     let stateTag = 'IDLE';
     let stateTone = 'slate';
 
-    // Apply forces cleanly: service braking always halts smoothly without reversing
-    if (brakeActiveInput || (brakeDecel > 0.12 && busState.effGas < 0.05)) {
+    // Apply forces cleanly: handbrake & service braking always halt smoothly without reversing
+    if (busState.handbrakeOn) {
+      if (controls.cruiseOn) setCruise(false);
+      const hbDecel = Math.max(4.6, dyn.maxBrake * 0.82);
+      const totalStop = (Math.max(hbDecel, brakeDecel) + passiveDrag) * dt;
+      if (absSpeed <= totalStop) {
+        busState.speed = 0;
+      } else {
+        busState.speed -= Math.sign(busState.speed) * totalStop;
+      }
+      stateTag = (rawGasPedal > 0.06 || quickRev) ? '(P) RELEASE!' : 'HANDBRAKE';
+      stateTone = 'rose';
+    } else if (brakeActiveInput || (brakeDecel > 0.12 && busState.effGas < 0.05)) {
       if (controls.cruiseOn && brakeActiveInput) setCruise(false);
       const totalStop = (brakeDecel + passiveDrag) * dt;
       if (absSpeed <= totalStop) {
@@ -8228,6 +8359,7 @@
     if (btnSignalLeft) btnSignalLeft.addEventListener('click', () => toggleTurnSignal('left'));
     if (btnSignalHazard) btnSignalHazard.addEventListener('click', () => toggleTurnSignal('hazard'));
     if (btnSignalRight) btnSignalRight.addEventListener('click', () => toggleTurnSignal('right'));
+    if (btnHandbrake) btnHandbrake.addEventListener('click', () => toggleHandbrake());
 
     steerBtns.forEach((b) => {
       b.addEventListener('click', () => {
@@ -8573,6 +8705,7 @@
       if ((e.code === 'Comma' || e.code === 'BracketLeft') && !e.repeat) toggleTurnSignal('left');
       if ((e.code === 'Period' || e.code === 'BracketRight') && !e.repeat) toggleTurnSignal('right');
       if (e.code === 'KeyH' && !e.repeat) toggleTurnSignal('hazard');
+      if (e.code === 'KeyP' && !e.repeat) toggleHandbrake();
       if (e.code === 'KeyC' && !e.repeat) {
         const order = ['chase', 'driver', 'top'];
         setCameraMode(order[(order.indexOf(cameraMode) + 1) % order.length]);

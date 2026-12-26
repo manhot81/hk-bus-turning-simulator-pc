@@ -117,6 +117,7 @@
           <span id="statusText" class="font-bold text-emerald-300 uppercase">Clean</span>
           <span class="text-slate-500">|</span>
           <span id="hudGear" class="font-extrabold px-1.5 py-0.2 rounded bg-emerald-700/80 text-white text-[10px]">D</span>
+          <span id="hudHandbrake" class="hidden font-extrabold px-1.5 py-0.2 rounded bg-rose-600 text-white text-[10px] border border-rose-300 shadow-[0_0_8px_rgba(244,63,94,0.85)]" title="Handbrake Engaged (手掣已拉)">(P)</span>
           <span id="speedText" class="font-bold text-white tabular-nums">0.0 km/h</span>
           <span class="text-slate-500">|</span>
           <span id="clearText" class="font-bold text-emerald-300 tabular-nums">Min: &gt;5m</span>
@@ -274,6 +275,15 @@
         </button>
       </div>
 
+      <!-- Handbrake / Parking Brake Toggle (手掣 (P)) -->
+      <button id="btnHandbrake" type="button" class="w-full min-h-[38px] flex items-center justify-between px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 text-xs font-extrabold shadow-sm transition-colors" title="Toggle Handbrake / Parking Brake (Key: P or bound MOZA wheel button)">
+        <span class="flex items-center gap-1.5">
+          <span id="handbrakeIcon" class="inline-flex items-center justify-center px-1.5 py-0.5 rounded bg-slate-900 border border-slate-600 text-[10px] font-extrabold text-slate-300">(P)</span>
+          <span>Handbrake 手掣</span>
+        </span>
+        <span id="handbrakeBtnState" class="text-[10px] font-mono text-slate-400">OFF · [P]</span>
+      </button>
+
       <!-- HKSM Sha Tin Quick-Spawn Zones / Exam Route Checkpoints -->
       <div id="compoundZonesPanel" class="hidden bg-slate-800/90 border border-amber-500/40 rounded-xl p-2.5 text-xs w-full shrink-0 space-y-1.5">
         <div class="flex items-center justify-between">
@@ -376,7 +386,7 @@
       </div>
 
       <div class="desktop-only text-[10px] text-slate-400 text-center pb-1">
-        A/D steer · W/S gas/brake · ,/. or [/] signal · H hazard · Q/E gear · C cam · R reset
+        A/D steer · W/S gas/brake · P handbrake · ,/. signal · H hazard · Q/E gear · C cam · R reset
       </div>
     </aside>
   </div>
@@ -555,6 +565,10 @@
             <button data-btn-action="signalHazard" class="btn-bind-action bg-slate-900 hover:bg-slate-700 border border-slate-600 rounded-lg p-2 text-left">
               <div class="text-[10px] text-slate-400">Hazard Lights (⚠ 死火燈)</div>
               <div id="btnLabel_signalHazard" class="font-mono font-bold text-rose-300 text-[11px] truncate">Unbound</div>
+            </button>
+            <button data-btn-action="toggleHandbrake" class="btn-bind-action bg-slate-900 hover:bg-slate-700 border border-slate-600 rounded-lg p-2 text-left">
+              <div class="text-[10px] text-slate-400">Handbrake ((P) 手掣)</div>
+              <div id="btnLabel_toggleHandbrake" class="font-mono font-bold text-rose-300 text-[11px] truncate">Unbound</div>
             </button>
             <button data-btn-action="lookLeft" class="btn-bind-action bg-slate-900 hover:bg-slate-700 border border-slate-600 rounded-lg p-2 text-left">
               <div class="text-[10px] text-slate-400">Look Left (Hold)</div>

@@ -50,6 +50,7 @@
       signalLeft: null,
       signalRight: null,
       signalHazard: null,
+      toggleHandbrake: null,
       lookLeft: null,
       lookRight: null,
       cycleCam: null,
