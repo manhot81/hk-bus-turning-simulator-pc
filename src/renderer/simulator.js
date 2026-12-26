@@ -5051,6 +5051,139 @@
         }
       }
 
+      // Smooth short open-kerb asphalt gaps (<=24m, e.g. pedestrian crossings on slip roads like Garden Rivera 河畔花園)
+      // so mainAsphalt hugs the real kerb line instead of shooting an 11m black spike onto the sidewalk!
+      {
+        const smoothAsphSide = (isLeft) => {
+          let gStart = 0;
+          while (gStart < nLoop) {
+            const hit = isLeft ? samples[gStart].csdiHitL : samples[gStart].csdiHitR;
+            if (hit) { gStart++; continue; }
+            let gEnd = gStart + 1;
+            while (gEnd < nLoop && !(isLeft ? samples[gEnd].csdiHitL : samples[gEnd].csdiHitR)) gEnd++;
+            const prevIdx = gStart - 1;
+            const nextIdx = gEnd < nLoop ? gEnd : -1;
+            if (prevIdx >= 0 && nextIdx >= 0) {
+              const gapLen = samples[nextIdx].dist - samples[prevIdx].dist;
+              const isSlip = (samples[gStart].nm || '').includes('支路');
+              let hasJTag = false;
+              let hasNmChg = false;
+              for (let k = gStart; k < gEnd; k++) {
+                if (samples[k].j === 'intersection') hasJTag = true;
+                if (k > prevIdx && (samples[k].nm || '') !== (samples[prevIdx].nm || '')) hasNmChg = true;
+              }
+              // Interpolate cleanly across slip-road pedestrian crossings & short non-crossroads kerb breaks
+              if ((isSlip && gapLen <= 32) || (!hasJTag && !hasNmChg && gapLen <= 22)) {
+                const v0 = isLeft ? samples[prevIdx].csdiLeft : samples[prevIdx].csdiRight;
+                const v1 = isLeft ? samples[nextIdx].csdiLeft : samples[nextIdx].csdiRight;
+                for (let k = gStart; k < gEnd; k++) {
+                  const t = (samples[k].dist - samples[prevIdx].dist) / Math.max(0.01, gapLen);
+                  const interp = v0 + (v1 - v0) * t;
+                  if (isLeft) {
+                    samples[k].csdiLeft = Math.min(interp, samples[k].laneLeft - 0.15);
+                  } else {
+                    samples[k].csdiRight = Math.max(interp, samples[k].laneRight + 0.15);
+                  }
+                }
+              }
+            }
+            gStart = gEnd;
+          }
+        };
+        smoothAsphSide(true);
+        smoothAsphSide(false);
+        if (nS > nLoop) {
+          samples[nLoop].csdiLeft = samples[0].csdiLeft;
+          samples[nLoop].csdiRight = samples[0].csdiRight;
+        }
+      }
+
+      // Automatic Junction & Intersection Box Detector (useCsdi):
+      // Stops all lane dividers, double white lines & yellow lines cleanly outside every intersection box (no stray lines inside junctions!).
+      {
+        const isRoundaboutArea = (s) => (s.nm || '').includes('迴旋處');
+        for (let i = 0; i < nS; i++) {
+          samples[i].inJunctionBox = false;
+          samples[i].junctionStopEntry = false;
+        }
+
+        // 1. Explicit OSM junction=intersection tags (+ 1 sample padding to reach stop line)
+        for (let i = 0; i < nLoop; i++) {
+          const s = samples[i];
+          if (s.j === 'intersection' && !isRoundaboutArea(s)) {
+            s.inJunctionBox = true;
+            if (i > 0 && !isRoundaboutArea(samples[i - 1])) samples[i - 1].inJunctionBox = true;
+            if (i + 1 < nLoop && !isRoundaboutArea(samples[i + 1])) samples[i + 1].inJunctionBox = true;
+          }
+        }
+
+        // 2. Real CSDI 1:1000 open intersection boxes (both left & right kerbs open, length <= 42m so bridges/underpasses stay marked)
+        let oStart = 0;
+        while (oStart < nLoop) {
+          if (samples[oStart].csdiHitL || samples[oStart].csdiHitR || isRoundaboutArea(samples[oStart])) { oStart++; continue; }
+          let oEnd = oStart + 1;
+          while (oEnd < nLoop && !samples[oEnd].csdiHitL && !samples[oEnd].csdiHitR && !isRoundaboutArea(samples[oEnd])) oEnd++;
+          const runLen = samples[Math.min(nLoop - 1, oEnd)].dist - samples[Math.max(0, oStart - 1)].dist;
+          if (runLen <= 44) {
+            for (let k = oStart; k < oEnd; k++) samples[k].inJunctionBox = true;
+          }
+          oStart = oEnd;
+        }
+
+        // 3. Street-to-street turning junctions & slip-road merge mouths (e.g. Garden Rivera slip road -> Sha Tin Wai Rd)
+        for (let i = 0; i < nLoop - 1; i++) {
+          const a = samples[i];
+          const b = samples[i + 1];
+          if ((a.nm || '') === (b.nm || '')) continue;
+          if (isRoundaboutArea(a) || isRoundaboutArea(b)) continue;
+          const isSlipTransition = (a.nm || '').includes('支路') || (b.nm || '').includes('支路');
+          const dCenter = a.dist;
+          const halfPad = isSlipTransition ? 10.5 : 13.5;
+          for (let k = Math.max(0, i - 8); k <= Math.min(nLoop - 1, i + 8); k++) {
+            const sk = samples[k];
+            if (isRoundaboutArea(sk)) continue;
+            if (Math.abs(sk.dist - dCenter) <= halfPad || (sk.isCorner && Math.abs(sk.dist - dCenter) <= 20)) {
+              sk.inJunctionBox = true;
+            }
+          }
+        }
+
+        // 4. Explicit junctionCutouts
+        for (let i = 0; i < nLoop; i++) {
+          if (isInsideCutout(samples[i].x, samples[i].z, 0)) samples[i].inJunctionBox = true;
+        }
+
+        // 5. Mark clean HK white stop-bar positions right before entering each major intersection box
+        let jStart = 0;
+        while (jStart < nLoop) {
+          if (!samples[jStart].inJunctionBox) { jStart++; continue; }
+          let jEnd = jStart + 1;
+          while (jEnd < nLoop && samples[jEnd].inJunctionBox) jEnd++;
+          const boxLen = samples[Math.min(nLoop - 1, jEnd - 1)].dist - samples[jStart].dist;
+          let hasMajor = boxLen >= 8.0;
+          for (let k = jStart; k < jEnd && !hasMajor; k++) {
+            if (samples[k].j === 'intersection') hasMajor = true;
+            if (k > jStart && (samples[k].nm || '') !== (samples[k - 1].nm || '')) hasMajor = true;
+          }
+          const entryIdx = jStart - 1;
+          if (
+            hasMajor &&
+            entryIdx >= 0 &&
+            !samples[entryIdx].isTaper &&
+            !(samples[entryIdx].nm || '').includes('支路') &&
+            !isRoundaboutArea(samples[entryIdx])
+          ) {
+            samples[entryIdx].junctionStopEntry = true;
+          }
+          jStart = jEnd;
+        }
+
+        if (nS > nLoop) {
+          samples[nLoop].inJunctionBox = samples[0].inJunctionBox;
+          samples[nLoop].junctionStopEntry = samples[0].junctionStopEntry;
+        }
+      }
+
       // Single flat non-overlapping concrete urban basin plane at y=-0.06 (60mm above grass -0.12, 35mm below water -0.025, 64mm below asphalt +0.004 -> ZERO Z-fighting!)
       const bnd = cfg.bounds || { minX: -2800, maxX: 300, minZ: -900, maxZ: 1500 };
       const cityW = (bnd.maxX - bnd.minX) + 500;
@@ -5066,6 +5199,25 @@
       // Exact surveyed-width dark asphalt carriageway
       const mainAsphalt = buildVariableRibbon(samples, (s) => s.csdiLeft, (s) => s.csdiRight, 0.004, asphaltMat);
       if (mainAsphalt) roadGroup.add(mainAsphalt);
+
+      // Clean paved merge apron at Garden Rivera (河畔花園: 大涌橋路 SW arm + 沙田圍路 NW arm merging cleanly with the left-turn slip road)
+      if (cfg.id === 'laiho') {
+        const apronMat = new THREE.MeshLambertMaterial({ color: 0x1e293b, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 });
+        const addApronQuad = (pts) => {
+          const pos = new Float32Array([
+            pts[0][0], 0.001, pts[0][1], pts[1][0], 0.001, pts[1][1], pts[2][0], 0.001, pts[2][1],
+            pts[0][0], 0.001, pts[0][1], pts[2][0], 0.001, pts[2][1], pts[3][0], 0.001, pts[3][1]
+          ]);
+          const geo = new THREE.BufferGeometry();
+          geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+          geo.computeVertexNormals();
+          roadGroup.add(new THREE.Mesh(geo, apronMat));
+        };
+        // Tai Chung Kiu Rd continuing SW past the splitter island (strictly west of Garden Rivera kerb)
+        addApronQuad([[-1603.5, 232.0], [-1618.5, 226.5], [-1636.0, 266.0], [-1611.0, 269.0]]);
+        // Sha Tin Wai Rd arriving from NW into the slip-road merge mouth (strictly west of Garden Rivera kerb)
+        addApronQuad([[-1636.0, 240.0], [-1602.5, 249.0], [-1599.5, 270.0], [-1632.0, 278.0]]);
+      }
 
       // Opposite carriageway asphalt, raised central median cap & dashed white lane dividers on divided dual carriageways
       {
@@ -5107,6 +5259,7 @@
               const mz = (a.z + b.z) * 0.5;
               if (isInsideCutout(mx, mz, 0)) continue;
               pushBandQuad(oppAsphQuads, a, b, a.oppAsphL, a.oppAsphR, b.oppAsphL, b.oppAsphR, 0.002);
+              if (a.inJunctionBox || b.inJunctionBox) continue;
               pushBandQuad(oppMedQuads, a, b, a.oppMedL, a.oppMedR, b.oppMedL, b.oppMedR, curbH);
               if (Math.floor(a.dist / 4.8) % 2 === 0) {
                 const lw = effOppW / oppN;
@@ -5216,7 +5369,7 @@
           const hit = isLeft
             ? s.csdiHitL
             : (s.csdiHitR && (s.csdiRawR === null || s.csdiRawR <= s.laneRight + 2.5));
-          if (hit && !isInsideCutout(s.x, s.z, -0.5)) {
+          if (hit && !s.inJunctionBox && !isInsideCutout(s.x, s.z, -0.5)) {
             cur.push(s);
           } else {
             if (cur.length >= 2) {
@@ -5387,7 +5540,7 @@
       const b = samples[i + 1];
       const mx = (a.x + b.x) / 2;
       const mz = (a.z + b.z) / 2;
-      const inCut = isInsideCutout(mx, mz, 0);
+      const inCut = isInsideCutout(mx, mz, 0) || !!(a.inJunctionBox || b.inJunctionBox);
       const yMark = 0.028;
       const isOpenRight = !!(a.isOpenRightCorner || b.isOpenRightCorner);
       const isDashOn = isOpenRight
@@ -5400,8 +5553,11 @@
         const offB = getDividerOffset(b, k);
         const valid = !inCut && sameLaneLayout && offA !== null && offB !== null;
         const isTwoWayCenter = (a.oppLanes || 0) > 0 && k === (a.fwdLanes || 1);
+        const isCornerDouble = useCsdi
+          ? (a.isCorner && !isOpenRight && a.nLanes <= 2)
+          : (a.isCorner && !isOpenRight);
 
-        if (valid && ((a.isCorner && !isOpenRight) || isTwoWayCenter)) {
+        if (valid && (isCornerDouble || isTwoWayCenter)) {
           pushSegQuad(a, b, offA - 0.11, offB - 0.11, 0.052, yMark);
           pushSegQuad(a, b, offA + 0.11, offB + 0.11, 0.052, yMark);
           if (!activeDWPolys[k - 1]) {
@@ -5416,6 +5572,26 @@
           if (valid && isDashOn) {
             pushSegQuad(a, b, offA, offB, 0.070, yMark);
           }
+        }
+      }
+
+      // Crisp HK white stop bar across forward lanes right before entering each major intersection box
+      if (useCsdi && a.junctionStopEntry && !a.isTaper) {
+        const lb = getLaneBounds(a);
+        const fwdW = (a.fwdLanes || a.nLanes) * (lb.w / a.nLanes);
+        const sL = lb.l + 0.18;
+        const sR = lb.l + fwdW - 0.18;
+        if (sR > sL + 1.0) {
+          const bx = a.x - a.tx * 0.21;
+          const bz = a.z - a.tz * 0.21;
+          const fx = a.x + a.tx * 0.21;
+          const fz = a.z + a.tz * 0.21;
+          whiteMarkingQuads.push([
+            { x: bx + a.rx * sL, y: 0.029, z: bz + a.rz * sL },
+            { x: bx + a.rx * sR, y: 0.029, z: bz + a.rz * sR },
+            { x: fx + a.rx * sL, y: 0.029, z: fz + a.rz * sL },
+            { x: fx + a.rx * sR, y: 0.029, z: fz + a.rz * sR }
+          ]);
         }
       }
 
