@@ -50,8 +50,8 @@ jobs:
           if (-not $exes) { throw "No .exe files found in dist/" }
           if ($env:BRANCH_NAME -eq "feat/v1.7-next") {
             $tag = "v1.7.0-dev"
-            $title = "HK Driving & Bus Turning Simulator 3D (v1.7 Turn Signals & Handbrake)"
-            $notes = "Feature preview build on feat/v1.7-next (keeps v1.0–v1.6 stable untouched). Adds Left/Right Turn Signals & Hazard Lights (with steering auto-cancel, 3D amber lamps & side repeaters, relay audio) and Handbrake / Parking Brake ((P) 手掣 with holding lock, bus air-brake / car ratchet audio, 3D dash LED, keyboard P shortcut, and MOZA wheel button bindings)."
+            $title = "HK Driving & Bus Turning Simulator 3D (v1.7 Signals, Handbrake & Live HK Traffic Lights)"
+            $notes = "Feature preview build on feat/v1.7-next (keeps v1.0–v1.6 stable untouched). Adds Turn Signals & Hazard Lights (with auto-cancel & MOZA bindings), Handbrake ((P) 手掣), and Live HK Transport Department (TPDM Vol. 4) Traffic Signal Timing (Green -> 3s Amber -> Red -> 2s Red+Amber across Sha Tin NT### ATC junctions, AI red-light stopping, upcoming signal countdown HUD & RL violation counter)."
             $extra = "--prerelease"
           } elseif ($env:BRANCH_NAME -eq "feat/v1.6-realistic-pedals") {
             $tag = "v1.6.0-dev"

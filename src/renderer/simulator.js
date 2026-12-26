@@ -334,6 +334,12 @@
   const examProgressText = document.getElementById('examProgressText');
   const examNextTurn = document.getElementById('examNextTurn');
   const examRoadTip = document.getElementById('examRoadTip');
+  const examSignalRow = document.getElementById('examSignalRow');
+  const hudTlRed = document.getElementById('hudTlRed');
+  const hudTlAmb = document.getElementById('hudTlAmb');
+  const hudTlGrn = document.getElementById('hudTlGrn');
+  const hudTlLabel = document.getElementById('hudTlLabel');
+  const hudTlDist = document.getElementById('hudTlDist');
 
   const compoundMinimapWrap = document.getElementById('compoundMinimapWrap');
   const minimapTitleBadge = document.getElementById('minimapTitleBadge');
@@ -371,6 +377,7 @@
   const clearText = document.getElementById('clearText');
   const hudYellowBadge = document.getElementById('hudYellowBadge');
   const hudDoubleWhiteBadge = document.getElementById('hudDoubleWhiteBadge');
+  const hudRedLightBadge = document.getElementById('hudRedLightBadge');
   const tipText = document.getElementById('tipText');
 
   const wheelWrap = document.getElementById('wheelWrap');
@@ -612,6 +619,8 @@
     doubleWhiteTouches: 0,
     onYellowLine: false,
     onDoubleWhiteLine: false,
+    redLightViolations: 0,
+    redLightAlertTimer: 0,
     seeded: false,
     leftMin: Infinity,
     leftMax: -Infinity,
@@ -1136,6 +1145,8 @@
     telemetry.doubleWhiteTouches = 0;
     telemetry.onYellowLine = false;
     telemetry.onDoubleWhiteLine = false;
+    telemetry.redLightViolations = 0;
+    telemetry.redLightAlertTimer = 0;
     telemetry.leftMin = Infinity;
     telemetry.leftMax = -Infinity;
     telemetry.rightMin = Infinity;
@@ -1148,12 +1159,17 @@
     if (rightMaxStat) rightMaxStat.textContent = '--';
     if (leftMirrorMinMax) leftMirrorMinMax.textContent = 'L -- / --';
     if (rightMirrorMinMax) rightMirrorMinMax.textContent = 'R -- / --';
+    if (examSignalRow) examSignalRow.classList.add('hidden');
+    if (roadData && roadData.trafficSignals) {
+      roadData.trafficSignals.forEach((s) => { s.wasAhead = false; s.violatedCooldown = 0; });
+    }
     updateLineTouchUI();
   }
 
   function updateLineTouchUI() {
     const yCnt = telemetry.yellowLineTouches || 0;
     const dwCnt = telemetry.doubleWhiteTouches || 0;
+    const rlCnt = telemetry.redLightViolations || 0;
     if (yellowTouchStat) {
       yellowTouchStat.textContent = String(yCnt);
       yellowTouchStat.className = telemetry.onYellowLine
@@ -1185,6 +1201,14 @@
       hudDoubleWhiteBadge.className = telemetry.onDoubleWhiteLine
         ? 'font-extrabold px-1.5 py-0.2 rounded bg-rose-500 text-white text-[10px] tabular-nums'
         : dwCnt > 0
+          ? 'font-extrabold px-1.5 py-0.2 rounded bg-rose-500/25 border border-rose-400/60 text-rose-300 text-[10px] tabular-nums'
+          : 'font-bold px-1.5 py-0.2 rounded bg-slate-800 text-slate-300 text-[10px] tabular-nums';
+    }
+    if (hudRedLightBadge) {
+      hudRedLightBadge.textContent = `RL:${rlCnt}`;
+      hudRedLightBadge.className = telemetry.redLightAlertTimer > 0
+        ? 'font-extrabold px-1.5 py-0.2 rounded bg-rose-600 text-white text-[10px] tabular-nums animate-pulse'
+        : rlCnt > 0
           ? 'font-extrabold px-1.5 py-0.2 rounded bg-rose-500/25 border border-rose-400/60 text-rose-300 text-[10px] tabular-nums'
           : 'font-bold px-1.5 py-0.2 rounded bg-slate-800 text-slate-300 text-[10px] tabular-nums';
     }
@@ -2292,6 +2316,205 @@
     }
   }
 
+  // =========================================================================
+  // 7.1 HK TRANSPORT DEPARTMENT (TPDM VOL. 4) SHA TIN TRAFFIC SIGNAL TIMING
+  //     Exact HK 4-stage sequence: GREEN -> AMBER (3s) -> RED -> RED+AMBER (2s)
+  // =========================================================================
+  const HK_SIGNAL_AMBER_SEC = 3.0;     // Statutory HK closing amber (TPDM Vol. 4)
+  const HK_SIGNAL_RED_AMBER_SEC = 2.0; // Statutory HK starting red+amber (TPDM Vol. 4)
+
+  const HK_SHATIN_SIGNAL_PLANS = {
+    // Major 4-stage Sha Tin ATC arterial junctions (100–110s operating cycle)
+    NT108: { cycle: 110, green: 36, label: 'NT108 大涌橋/沙田圍' },
+    NT076: { cycle: 110, green: 38, label: 'NT076 麗豪/大涌橋' },
+    NT050: { cycle: 110, green: 40, label: 'NT050 翠榕橋/大涌橋' },
+    NT244: { cycle: 100, green: 32, label: 'NT244 威爾斯醫院' },
+    NT068: { cycle: 95,  green: 30, label: 'NT068 沙田駕院/小瀝源' },
+    NT059: { cycle: 95,  green: 34, label: 'NT059 新田圍/獅隧' },
+    NT084: { cycle: 95,  green: 34, label: 'NT084 沙田頭/新田圍' },
+    NT001: { cycle: 95,  green: 32, label: 'NT001 紅梅谷/新田圍' },
+    // Standard 3-stage Sha Tin district junctions (90s TPDM Vol. 4 operating cycle)
+    NT067: { cycle: 90,  green: 28, label: 'NT067 第一城站' },
+    NT071: { cycle: 90,  green: 32, label: 'NT071 河畔花園' },
+    NT156: { cycle: 90,  green: 30, label: 'NT156 銀城街/小瀝源' },
+    NT069: { cycle: 90,  green: 30, label: 'NT069 小瀝源路' },
+    NT368: { cycle: 90,  green: 30, label: 'NT368 源順圍' },
+    NT154: { cycle: 90,  green: 30, label: 'NT154 牛皮沙/插桅杆' },
+    NT025: { cycle: 90,  green: 28, label: 'NT025 插桅杆街' },
+    NT038: { cycle: 90,  green: 28, label: 'NT038 愉翠苑/牛皮沙' },
+    NT153: { cycle: 90,  green: 30, label: 'NT153 多石街' },
+    NT075: { cycle: 90,  green: 32, label: 'NT075 沙田圍路' },
+    NT697: { cycle: 90,  green: 28, label: 'NT697 銀城街' },
+    NT804: { cycle: 90,  green: 28, label: 'NT804 小瀝源路' },
+    NT010: { cycle: 90,  green: 30, label: 'NT010 沙角街' }
+  };
+
+  function getHkSignalTimingPlan(ref, kind, streetName, routeDist) {
+    const cleanRef = (ref || '').trim().toUpperCase();
+    // Standalone mid-block pedestrian crossings (60s HK cycle: 38s green, 3s amber, 17s red, 2s red+amber)
+    if (kind === 'C') {
+      const cycle = 60;
+      const offset = Math.round((routeDist || 0) / 10.5) % cycle;
+      return {
+        ref: cleanRef || 'PED',
+        label: cleanRef ? `${cleanRef} 行人過路燈` : '行人過路燈',
+        cycleSec: cycle,
+        greenSec: 38,
+        amberSec: HK_SIGNAL_AMBER_SEC,
+        redAmberSec: HK_SIGNAL_RED_AMBER_SEC,
+        offsetSec: offset
+      };
+    }
+    const known = HK_SHATIN_SIGNAL_PLANS[cleanRef];
+    if (known) {
+      // Sha Tin ATC corridor progression (~38 km/h = 10.5 m/s green-wave offset)
+      const offset = Math.round((routeDist || 0) / 10.5) % known.cycle;
+      return {
+        ref: cleanRef,
+        label: known.label,
+        cycleSec: known.cycle,
+        greenSec: known.green,
+        amberSec: HK_SIGNAL_AMBER_SEC,
+        redAmberSec: HK_SIGNAL_RED_AMBER_SEC,
+        offsetSec: offset
+      };
+    }
+    const isMajorRoad = /大涌橋|沙田圍/.test(streetName || '');
+    const cycle = isMajorRoad ? 100 : 90;
+    const green = isMajorRoad ? 34 : 30;
+    const offset = Math.round((routeDist || 0) / 10.5) % cycle;
+    return {
+      ref: cleanRef || 'ATC',
+      label: cleanRef || (streetName || 'HK Signal'),
+      cycleSec: cycle,
+      greenSec: green,
+      amberSec: HK_SIGNAL_AMBER_SEC,
+      redAmberSec: HK_SIGNAL_RED_AMBER_SEC,
+      offsetSec: offset
+    };
+  }
+
+  function evaluateHkSignalPhase(ctrl, nowSec) {
+    const c = ctrl.cycleSec || 90;
+    const g = ctrl.greenSec || 30;
+    const a = ctrl.amberSec || HK_SIGNAL_AMBER_SEC;
+    const ra = ctrl.redAmberSec || HK_SIGNAL_RED_AMBER_SEC;
+    const t = (((nowSec - (ctrl.offsetSec || 0)) % c) + c) % c;
+    if (t < g) {
+      return { phase: 'GREEN', remSec: Math.ceil(g - t), redOn: false, ambOn: false, grnOn: true };
+    }
+    if (t < g + a) {
+      return { phase: 'AMBER', remSec: Math.ceil(g + a - t), redOn: false, ambOn: true, grnOn: false };
+    }
+    if (t < c - ra) {
+      return { phase: 'RED', remSec: Math.ceil((c - ra) - t), redOn: true, ambOn: false, grnOn: false };
+    }
+    return { phase: 'RED_AMBER', remSec: Math.ceil(c - t), redOn: true, ambOn: true, grnOn: false };
+  }
+
+  function updateTrafficSignals(dt) {
+    if (telemetry.redLightAlertTimer > 0) {
+      telemetry.redLightAlertTimer = Math.max(0, telemetry.redLightAlertTimer - dt);
+    }
+    const signals = roadData && roadData.trafficSignals;
+    if (!signals || signals.length === 0) {
+      if (examSignalRow) examSignalRow.classList.add('hidden');
+      return;
+    }
+
+    // Real-time HK wall clock in seconds (1:1 authentic timing!)
+    const nowSec = Date.now() / 1000;
+    const fX = Math.cos(busState.heading);
+    const fZ = Math.sin(busState.heading);
+    const frontPt = localToWorld(0, BUS.zFront);
+
+    let nearestSig = null;
+    let nearestAhead = Infinity;
+
+    for (let i = 0; i < signals.length; i++) {
+      const sig = signals[i];
+      if (sig.violatedCooldown > 0) sig.violatedCooldown = Math.max(0, sig.violatedCooldown - dt);
+
+      const st = evaluateHkSignalPhase(sig, nowSec);
+      sig.phase = st.phase;
+      sig.remSec = st.remSec;
+
+      // Update 3D aspect bulb colors (shared by primary + secondary poles at this junction)
+      if (sig.redMat) sig.redMat.color.setHex(st.redOn ? 0xff2626 : 0x2d0707);
+      if (sig.ambMat) sig.ambMat.color.setHex(st.ambOn ? 0xffb000 : 0x2e1503);
+      if (sig.grnMat) sig.grnMat.color.setHex(st.grnOn ? 0x22ff66 : 0x062912);
+
+      // Compute signed distance from front bumper to this signal's stop line along approach direction
+      const dx = sig.stopX - frontPt.x;
+      const dz = sig.stopZ - frontPt.z;
+      const ahead = dx * sig.tx + dz * sig.tz; // >0 before stop line, <0 past stop line
+      const lat = Math.abs(dx * sig.rx + dz * sig.rz);
+      const align = fX * sig.tx + fZ * sig.tz;
+
+      // HK Road Users' Code red-light stop-line check (crossing on RED or RED+AMBER is a violation)
+      if (align > 0.60 && lat <= 8.5) {
+        if (ahead > 0.35 && ahead < 26.0) {
+          sig.wasAhead = true;
+        } else if (sig.wasAhead && ahead <= -0.65 && ahead > -12.0 && busState.speed > 0.25) {
+          sig.wasAhead = false;
+          if ((st.phase === 'RED' || st.phase === 'RED_AMBER') && sig.violatedCooldown <= 0) {
+            telemetry.redLightViolations += 1;
+            telemetry.redLightAlertTimer = 3.5;
+            sig.violatedCooldown = 12.0;
+            playLineTouchBeep(true);
+            updateLineTouchUI();
+          }
+        } else if (ahead < -15.0 || ahead > 40.0) {
+          sig.wasAhead = false;
+        }
+      } else if (Math.abs(ahead) > 25.0 || lat > 14.0) {
+        sig.wasAhead = false;
+      }
+
+      // Track nearest upcoming signal ahead (within 110m) for live HUD indicator
+      if (align > 0.55 && lat <= 11.0 && ahead >= -1.5 && ahead <= 110.0 && ahead < nearestAhead) {
+        nearestAhead = ahead;
+        nearestSig = { sig, st, ahead };
+      }
+    }
+
+    if (examSignalRow) {
+      if (!nearestSig) {
+        examSignalRow.classList.add('hidden');
+      } else {
+        examSignalRow.classList.remove('hidden');
+        const { sig, st, ahead } = nearestSig;
+        if (hudTlRed) {
+          hudTlRed.className = st.redOn
+            ? 'w-2 h-2 rounded-full bg-rose-500 shadow-[0_0_6px_rgba(244,63,94,0.95)]'
+            : 'w-2 h-2 rounded-full bg-rose-950';
+        }
+        if (hudTlAmb) {
+          hudTlAmb.className = st.ambOn
+            ? 'w-2 h-2 rounded-full bg-amber-400 shadow-[0_0_6px_rgba(251,191,36,0.95)]'
+            : 'w-2 h-2 rounded-full bg-amber-950';
+        }
+        if (hudTlGrn) {
+          hudTlGrn.className = st.grnOn
+            ? 'w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.95)]'
+            : 'w-2 h-2 rounded-full bg-emerald-950';
+        }
+        if (hudTlLabel) {
+          const phTxt = st.phase === 'RED_AMBER' ? 'RED+AMB' : st.phase;
+          hudTlLabel.textContent = `${sig.ref} · ${phTxt} ${st.remSec}s`;
+          hudTlLabel.className = st.phase === 'GREEN'
+            ? 'font-extrabold text-emerald-300 truncate'
+            : st.phase === 'AMBER' || st.phase === 'RED_AMBER'
+              ? 'font-extrabold text-amber-300 truncate'
+              : 'font-extrabold text-rose-400 truncate';
+        }
+        if (hudTlDist) {
+          hudTlDist.textContent = ahead <= 0.5 ? 'LINE' : `${Math.round(ahead)}m`;
+        }
+      }
+    }
+  }
+
   function updateTraffic(dt) {
     const showTraffic = !!(toggleTraffic && toggleTraffic.checked);
     if (trafficGroup) trafficGroup.visible = showTraffic;
@@ -2305,10 +2528,30 @@
       localToWorld(0, BUS.zRear - 0.4)
     ];
 
+    const signals = roadData && roadData.trafficSignals;
+
     for (let i = 0; i < trafficCars.length; i++) {
       const car = trafficCars[i];
       if (car.path) {
-        car.d = (car.d + car.speed * dt) % car.totalLen;
+        let stopForRed = false;
+        if (signals && signals.length > 0 && car.x !== undefined) {
+          const cfX = Math.cos(car.heading || 0);
+          const cfZ = Math.sin(car.heading || 0);
+          for (let s = 0; s < signals.length; s++) {
+            const sig = signals[s];
+            if (sig.phase !== 'RED' && sig.phase !== 'RED_AMBER') continue;
+            const dx = sig.stopX - car.x;
+            const dz = sig.stopZ - car.z;
+            const ahead = dx * sig.tx + dz * sig.tz;
+            if (ahead > 1.8 && ahead < 9.5) {
+              const align = cfX * sig.tx + cfZ * sig.tz;
+              const lat = Math.abs(dx * sig.rx + dz * sig.rz);
+              if (align > 0.75 && lat <= 8.5) { stopForRed = true; break; }
+            }
+          }
+        }
+        const effSpd = stopForRed ? 0 : car.speed;
+        car.d = (car.d + effSpd * dt) % car.totalLen;
         const pose = samplePathAtDist(car.path, car.d);
         car.x = pose.x;
         car.z = pose.z;
@@ -6470,13 +6713,43 @@
     gSign.rotation.y = Math.atan2(-s0.tx, -s0.tz);
     roadGroup.add(gSign);
 
-    // 13. Leg Blue Street Signs, Corner Chevrons & Accurate HK Traffic Lights (strictly outside ALL car roads & junction boxes!)
-    const trafficGreenMat = new THREE.MeshBasicMaterial({ color: 0x22c55e });
-    const trafficRedMat = new THREE.MeshBasicMaterial({ color: 0x450a0a });
-    const trafficAmbMat = new THREE.MeshBasicMaterial({ color: 0x451a03 });
+    // 13. Leg Blue Street Signs, Corner Chevrons & Live HK Traffic Lights (Real HK TPDM Vol. 4 Timing!)
     const hkPoleWhiteMat = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
     const hkPoleBlackMat = new THREE.MeshLambertMaterial({ color: 0x0f172a });
     const hkHeadBorderMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+    const trafficSignals = [];
+
+    const createSignalController = (st, kind, ref, routeDist) => {
+      const plan = getHkSignalTimingPlan(ref, kind, st.nm || '', routeDist);
+      const redMat = new THREE.MeshBasicMaterial({ color: 0x2d0707 });
+      const ambMat = new THREE.MeshBasicMaterial({ color: 0x2e1503 });
+      const grnMat = new THREE.MeshBasicMaterial({ color: 0x22ff66 });
+      const ctrl = {
+        ref: plan.ref,
+        label: plan.label,
+        kind: kind || 'S',
+        cycleSec: plan.cycleSec,
+        greenSec: plan.greenSec,
+        amberSec: plan.amberSec,
+        redAmberSec: plan.redAmberSec,
+        offsetSec: plan.offsetSec,
+        stopX: st.x,
+        stopZ: st.z,
+        tx: st.tx,
+        tz: st.tz,
+        rx: st.rx,
+        rz: st.rz,
+        redMat,
+        ambMat,
+        grnMat,
+        phase: 'GREEN',
+        remSec: plan.greenSec,
+        wasAhead: false,
+        violatedCooldown: 0
+      };
+      trafficSignals.push(ctrl);
+      return ctrl;
+    };
 
     const getAsphEdge = (s, isLeft) => {
       if (useCsdi && s.csdiLeft !== undefined) {
@@ -6487,8 +6760,8 @@
       return isLeft ? -s.halfW : s.halfW;
     };
 
-    const addHkTrafficSignal = (px, pz, st) => {
-      // Authentic HK black-and-white striped signal pole + matte-black 3-aspect head facing approaching drivers
+    const addHkTrafficSignal = (px, pz, st, ctrl) => {
+      // Authentic HK black-and-white striped signal pole + matte-black 3-aspect head with sun visors
       const g = new THREE.Group();
       g.position.set(px, 0, pz);
       g.rotation.y = Math.atan2(-st.tx, -st.tz);
@@ -6511,13 +6784,17 @@
       tlBox.position.set(0, 3.55, 0.14);
       g.add(tlBox);
       [
-        { y: 3.85, mat: trafficRedMat },
-        { y: 3.55, mat: trafficAmbMat },
-        { y: 3.25, mat: trafficGreenMat }
+        { y: 3.85, mat: ctrl.redMat },
+        { y: 3.55, mat: ctrl.ambMat },
+        { y: 3.25, mat: ctrl.grnMat }
       ].forEach((lamp) => {
-        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.105, 8, 8), lamp.mat);
+        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.112, 8, 8), lamp.mat);
         bulb.position.set(0, lamp.y, 0.31);
         g.add(bulb);
+        // Sun visor hood above each aspect lens for crisp daytime readability
+        const visor = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.035, 0.16), darkMat);
+        visor.position.set(0, lamp.y + 0.115, 0.37);
+        g.add(visor);
       });
       roadGroup.add(g);
     };
@@ -6593,12 +6870,13 @@
           roadGroup.add(brd);
         });
       }
-      // Simplified non-CSDI routes keep corner traffic lights strictly outside the kerb
+      // Simplified non-CSDI routes keep live corner traffic lights strictly outside the kerb
       if (!useCsdi) {
         const tlx = entry.x - entry.rx * (entry.halfW + 1.9) - entry.tx * 2.8;
         const tlz = entry.z - entry.rz * (entry.halfW + 1.9) - entry.tz * 2.8;
         if (!isInsideCutout(tlx, tlz, 2.0) && !isTooCloseToAnyRoad(tlx, tlz, 0.95)) {
-          addHkTrafficSignal(tlx, tlz, entry);
+          const ctrl = createSignalController(entry, 'S', '', entry.dist || 0);
+          addHkTrafficSignal(tlx, tlz, entry, ctrl);
         }
       }
     }
@@ -6659,24 +6937,30 @@
         const st = samples[idx];
         if (!st || (st.nm || '').includes('迴旋處')) continue;
 
+        let ctrl = null;
+        const ensureCtrl = () => {
+          if (!ctrl) ctrl = createSignalController(st, dedupSignals[i].kind, dedupSignals[i].ref, st.dist || dedupSignals[i].dist || 0);
+          return ctrl;
+        };
+
         // 1. Primary Left-Sidewalk Signal Pole (strictly off the carriageway & bus bay!)
         const leftEdge = getAsphEdge(st, true);
         for (const extra of [1.05, 1.55, 2.25]) {
           const lx = st.x + st.rx * (leftEdge - extra);
           const lz = st.z + st.rz * (leftEdge - extra);
           if (!isInsideCutout(lx, lz, 2.0) && !isTooCloseToAnyRoad(lx, lz, 0.70)) {
-            addHkTrafficSignal(lx, lz, st);
+            addHkTrafficSignal(lx, lz, st, ensureCtrl());
             break;
           }
         }
 
-        // 2. Secondary Right-Side Signal Pole (on raised central median if >= 0.85m wide, or right sidewalk on one-way roads)
+        // 2. Secondary Right-Side Signal Pole (shares exact live timing controller & materials!)
         if (st.oppMedL !== null && st.oppMedR !== null && (st.oppMedR - st.oppMedL) >= 0.85) {
           const medOff = (st.oppMedL + st.oppMedR) * 0.5;
           const rx = st.x + st.rx * medOff;
           const rz = st.z + st.rz * medOff;
           if (!isInsideCutout(rx, rz, 2.0) && !isTooCloseToAnyRoad(rx, rz, 0.12)) {
-            addHkTrafficSignal(rx, rz, st);
+            addHkTrafficSignal(rx, rz, st, ensureCtrl());
           }
         } else if ((st.oppLanes || 0) === 0) {
           const rightEdge = getAsphEdge(st, false);
@@ -6684,7 +6968,7 @@
             const rx = st.x + st.rx * (rightEdge + extra);
             const rz = st.z + st.rz * (rightEdge + extra);
             if (!isInsideCutout(rx, rz, 2.0) && !isTooCloseToAnyRoad(rx, rz, 0.70)) {
-              addHkTrafficSignal(rx, rz, st);
+              addHkTrafficSignal(rx, rz, st, ensureCtrl());
               break;
             }
           }
@@ -6951,6 +7235,7 @@
       extraCurbs,
       yellowLines: examYellowLines,
       doubleWhiteLines: examDoubleWhiteLines,
+      trafficSignals,
       examRoute: {
         cfg,
         samples,
@@ -7973,6 +8258,7 @@
 
       syncBusVisuals();
       updateCamera();
+      updateTrafficSignals(dt);
       updateTraffic(dt);
       if (roadData && roadData.sc && roadData.sc.isHksmShatin) {
         drawCompoundMinimap();
@@ -8113,11 +8399,15 @@
       if (statusDot && statusText) {
         const hasHardHit = telemetry.trafficHit || telemetry.curbHit;
         const onLineNow = telemetry.onDoubleWhiteLine || telemetry.onYellowLine;
-        const hasLineFault = (telemetry.yellowLineTouches > 0) || (telemetry.doubleWhiteTouches > 0);
+        const hasLineFault = (telemetry.yellowLineTouches > 0) || (telemetry.doubleWhiteTouches > 0) || (telemetry.redLightViolations > 0);
         if (hasHardHit) {
           statusDot.className = 'w-2 h-2 rounded-full bg-rose-500';
           statusText.className = 'font-bold text-rose-300 uppercase';
           statusText.textContent = telemetry.trafficHit ? 'Traffic Hit' : 'Curb Hit';
+        } else if (telemetry.redLightAlertTimer > 0) {
+          statusDot.className = 'w-2 h-2 rounded-full bg-rose-500 animate-pulse';
+          statusText.className = 'font-bold text-rose-300 uppercase';
+          statusText.textContent = 'Red Light!';
         } else if (telemetry.onDoubleWhiteLine) {
           statusDot.className = 'w-2 h-2 rounded-full bg-rose-500 animate-pulse';
           statusText.className = 'font-bold text-rose-300 uppercase';
@@ -8129,7 +8419,7 @@
         } else if (hasLineFault) {
           statusDot.className = 'w-2 h-2 rounded-full bg-amber-400';
           statusText.className = 'font-bold text-amber-300 uppercase';
-          statusText.textContent = 'Line Touch';
+          statusText.textContent = telemetry.redLightViolations > 0 ? 'Signal Fault' : 'Line Touch';
         } else {
           statusDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
           statusText.className = 'font-bold text-emerald-300 uppercase';

@@ -124,6 +124,7 @@
           <span class="text-slate-500">|</span>
           <span id="hudYellowBadge" class="font-bold px-1.5 py-0.2 rounded bg-slate-800 text-slate-300 text-[10px] tabular-nums" title="Rear wheel touches on Yellow Line (黃線)">Y:0</span>
           <span id="hudDoubleWhiteBadge" class="font-bold px-1.5 py-0.2 rounded bg-slate-800 text-slate-300 text-[10px] tabular-nums" title="Rear wheel touches on Double White Line (雙白線)">DW:0</span>
+          <span id="hudRedLightBadge" class="font-bold px-1.5 py-0.2 rounded bg-slate-800 text-slate-300 text-[10px] tabular-nums" title="Red-light stop-line violations (衝紅燈)">RL:0</span>
           <span class="text-slate-500">|</span>
           <span id="inputSourceBadge" class="text-[10px] font-semibold text-slate-300">KB / Mouse</span>
           <span id="hudSignalRight" class="text-xs font-extrabold leading-none text-slate-600 transition-colors" title="Right Turn Signal (右燈)">▶</span>
@@ -138,6 +139,17 @@
         </div>
         <div id="examNextTurn" class="text-[12px] font-extrabold text-white leading-snug mt-0.5 truncate">▲ 沙田圍路直駛 · Follow Sha Tin Wai Rd</div>
         <div id="examRoadTip" class="text-[10px] text-slate-300 leading-tight mt-0.5 truncate">Keep left lane, watch L MIRROR rear axle clearance</div>
+        <div id="examSignalRow" class="hidden mt-1 pt-1 border-t border-slate-700/80 flex items-center justify-between gap-2 text-[10px] font-mono">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-950 border border-slate-600 shrink-0">
+              <span id="hudTlRed" class="w-2 h-2 rounded-full bg-rose-950"></span>
+              <span id="hudTlAmb" class="w-2 h-2 rounded-full bg-amber-950"></span>
+              <span id="hudTlGrn" class="w-2 h-2 rounded-full bg-emerald-950"></span>
+            </span>
+            <span id="hudTlLabel" class="font-extrabold text-emerald-300 truncate">NT068 · GREEN 24s</span>
+          </div>
+          <span id="hudTlDist" class="text-slate-300 font-bold shrink-0 tabular-nums">40m</span>
+        </div>
       </div>
 
       <!-- Live HKSM Sha Tin Compound / Exam Route Minimap -->
