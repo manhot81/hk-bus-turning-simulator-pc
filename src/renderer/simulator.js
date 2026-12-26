@@ -60,6 +60,32 @@
         lLower: { fov: 56, pos: [-1.565, 1.38, -3.95], target: [-2.925, -0.35, 0.6] },
         rUpper: { fov: 40, pos: [1.545, 1.72, -3.80], target: [2.045, 0.65, 3.5] },
         rLower: { fov: 56, pos: [1.545, 1.38, -3.80], target: [2.925, -0.35, 0.6] }
+      },
+      dynamics: {
+        specLabel: '5.5t Diesel · Air-Hyd + Retarder',
+        gasLagIn: 0.36,
+        gasLagOut: 0.26,
+        gasExp: 1.30,
+        maxAccel: 1.82,
+        revMaxAccel: 1.35,
+        powerTaperKmh: 38,
+        gearsKmh: [0, 15, 29, 44],
+        shiftDur: 0.24,
+        creepKmh: 5.2,
+        creepAccel: 0.72,
+        brakeLagIn: 0.21,
+        brakeLagOut: 0.24,
+        brakeExp: 1.45,
+        retarderEnd: 0.26,
+        retarderMax: 1.45,
+        maxBrake: 5.0,
+        rollingDrag: 0.13,
+        coastDrag: 0.42,
+        aeroDrag: 0.0020,
+        airHiss: true,
+        diveGain: 0.0068,
+        squatGain: 0.0046,
+        maxPitchRad: 0.040
       }
     },
     dd12: {
@@ -96,6 +122,32 @@
         lLower: { fov: 62, pos: [-1.795, 1.68, -6.50], target: [-3.425, -0.45, 0.2] },
         rUpper: { fov: 36, pos: [1.755, 2.05, -6.25], target: [2.425, 0.70, 6.0] },
         rLower: { fov: 62, pos: [1.755, 1.68, -6.25], target: [3.425, -0.45, 0.2] }
+      },
+      dynamics: {
+        specLabel: '18t Diesel · Air Brake + Voith Retarder',
+        gasLagIn: 0.56,
+        gasLagOut: 0.35,
+        gasExp: 1.38,
+        maxAccel: 1.42,
+        revMaxAccel: 1.00,
+        powerTaperKmh: 36,
+        gearsKmh: [0, 13, 25, 38],
+        shiftDur: 0.32,
+        creepKmh: 4.4,
+        creepAccel: 0.52,
+        brakeLagIn: 0.32,
+        brakeLagOut: 0.36,
+        brakeExp: 1.52,
+        retarderEnd: 0.32,
+        retarderMax: 1.35,
+        maxBrake: 3.85,
+        rollingDrag: 0.11,
+        coastDrag: 0.28,
+        aeroDrag: 0.0022,
+        airHiss: true,
+        diveGain: 0.0085,
+        squatGain: 0.0055,
+        maxPitchRad: 0.044
       }
     },
     van: {
@@ -132,6 +184,32 @@
         lLower: { fov: 56, pos: [-1.14, 1.18, -1.78], target: [-2.14, -0.25, 0.7] },
         rUpper: { fov: 36, pos: [1.14, 1.38, -1.78], target: [1.67, 0.58, 2.5] },
         rLower: { fov: 56, pos: [1.14, 1.18, -1.78], target: [2.14, -0.25, 0.7] }
+      },
+      dynamics: {
+        specLabel: '2.4t Turbo Diesel · Vacuum Disc/Drum',
+        gasLagIn: 0.22,
+        gasLagOut: 0.18,
+        gasExp: 1.24,
+        maxAccel: 2.48,
+        revMaxAccel: 1.78,
+        powerTaperKmh: 42,
+        gearsKmh: [0, 18, 34, 54],
+        shiftDur: 0.17,
+        creepKmh: 6.2,
+        creepAccel: 1.02,
+        brakeLagIn: 0.12,
+        brakeLagOut: 0.14,
+        brakeExp: 1.38,
+        retarderEnd: 0,
+        retarderMax: 0,
+        maxBrake: 6.4,
+        rollingDrag: 0.12,
+        coastDrag: 0.48,
+        aeroDrag: 0.0018,
+        airHiss: false,
+        diveGain: 0.0055,
+        squatGain: 0.0040,
+        maxPitchRad: 0.035
       }
     },
     car: {
@@ -168,6 +246,32 @@
         lLower: null,
         rUpper: { fov: 32, pos: [1.08, 0.98, -0.98], target: [1.71, 0.50, 2.5] },
         rLower: null
+      },
+      dynamics: {
+        specLabel: '1.45t Petrol Auto · Hydraulic Discs',
+        gasLagIn: 0.10,
+        gasLagOut: 0.12,
+        gasExp: 1.18,
+        maxAccel: 3.35,
+        revMaxAccel: 2.15,
+        powerTaperKmh: 48,
+        gearsKmh: [0, 22, 42, 65],
+        shiftDur: 0.11,
+        creepKmh: 5.8,
+        creepAccel: 0.92,
+        brakeLagIn: 0.06,
+        brakeLagOut: 0.07,
+        brakeExp: 1.30,
+        retarderEnd: 0,
+        retarderMax: 0,
+        maxBrake: 8.2,
+        rollingDrag: 0.10,
+        coastDrag: 0.36,
+        aeroDrag: 0.0014,
+        airHiss: false,
+        diveGain: 0.0040,
+        squatGain: 0.0030,
+        maxPitchRad: 0.028
       }
     }
   };
@@ -276,9 +380,14 @@
   const steerBtns = document.querySelectorAll('.steer-btn');
   const gearBtns = document.querySelectorAll('.gear-btn');
   const gasBarFill = document.getElementById('gasBarFill');
+  const gasEffBarFill = document.getElementById('gasEffBarFill');
   const brakeBarFill = document.getElementById('brakeBarFill');
+  const brakeEffBarFill = document.getElementById('brakeEffBarFill');
   const gasPct = document.getElementById('gasPct');
   const brakePct = document.getElementById('brakePct');
+  const powertrainStateBadge = document.getElementById('powertrainStateBadge');
+  const vehicleDynamicsSpec = document.getElementById('vehicleDynamicsSpec');
+  const toggleCreep = document.getElementById('toggleCreep');
 
   const btnGas = document.getElementById('btnGas');
   const btnBrake = document.getElementById('btnBrake');
@@ -420,8 +529,43 @@
     speed: 0,
     wheelSpin: 0,
     steerDeg: 0,
-    targetSteerDeg: null
+    targetSteerDeg: null,
+    // Realistic per-vehicle powertrain, pedal & suspension state
+    digGasPedal: 0,
+    digBrakePedal: 0,
+    effGas: 0,
+    effBrake: 0,
+    autoGear: 1,
+    shiftTimer: 0,
+    creepArmed: false,
+    accelMps2: 0,
+    pitchRad: 0,
+    peakBrakeForHiss: 0,
+    lastHissMs: 0
   };
+
+  function resetPowertrainState() {
+    busState.digGasPedal = 0;
+    busState.digBrakePedal = 0;
+    busState.effGas = 0;
+    busState.effBrake = 0;
+    busState.autoGear = 1;
+    busState.shiftTimer = 0;
+    busState.creepArmed = false;
+    busState.accelMps2 = 0;
+    busState.pitchRad = 0;
+    busState.peakBrakeForHiss = 0;
+    if (gasBarFill) gasBarFill.style.width = '0%';
+    if (gasEffBarFill) gasEffBarFill.style.width = '0%';
+    if (brakeBarFill) brakeBarFill.style.width = '0%';
+    if (brakeEffBarFill) brakeEffBarFill.style.width = '0%';
+    if (gasPct) gasPct.textContent = '0%';
+    if (brakePct) brakePct.textContent = '0%';
+    if (powertrainStateBadge) {
+      powertrainStateBadge.textContent = 'IDLE';
+      powertrainStateBadge.className = 'text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-slate-900 border border-slate-600 text-slate-300 truncate';
+    }
+  }
 
   const trails = { front: [], rear: [] };
   let lastTrailPos = { x: 0, z: 0 };
@@ -459,8 +603,44 @@
     : null;
 
   // =========================================================================
-  // 3. SUBTLE AUDIO CUE FOR CURB HIT & REAR-WHEEL LINE TOUCH
+  // 3. SUBTLE AUDIO CUE FOR CURB HIT, LINE TOUCH & BUS AIR-BRAKE RELEASE
   // =========================================================================
+  function playAirBrakeHiss(intensity) {
+    try {
+      const nowMs = performance.now();
+      if (nowMs - busState.lastHissMs < 750) return;
+      busState.lastHissMs = nowMs;
+      const AudioCtor = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtor) return;
+      if (!audioCtx) audioCtx = new AudioCtor();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const dur = 0.14 + Math.min(0.10, intensity * 0.10);
+      const sr = audioCtx.sampleRate || 44100;
+      const len = Math.max(1, Math.floor(sr * dur));
+      const buf = audioCtx.createBuffer(1, len, sr);
+      const ch = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        ch[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.42));
+      }
+      const src = audioCtx.createBufferSource();
+      src.buffer = buf;
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(1950, audioCtx.currentTime);
+      filter.Q.setValueAtTime(1.4, audioCtx.currentTime);
+      const gain = audioCtx.createGain();
+      const peak = Math.min(0.055, 0.022 + intensity * 0.032);
+      gain.gain.setValueAtTime(peak, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.0008, audioCtx.currentTime + dur);
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(audioCtx.destination);
+      src.start();
+    } catch (_e) {
+      // Ignore audio autoplay blocks
+    }
+  }
+
   function playCurbThump() {
     try {
       const AudioCtor = window.AudioContext || window.webkitAudioContext;
@@ -572,10 +752,29 @@
   // =========================================================================
   // 5. UI HELPERS (Gear, Cruise, Mirror Size, Telemetry, MOZA Modal)
   // =========================================================================
+  function updateHudGearBadge() {
+    if (!hudGear) return;
+    const g = controls.gear;
+    hudGear.textContent = g === 'D' ? `D${busState.autoGear || 1}` : g;
+    hudGear.className =
+      g === 'D'
+        ? 'font-extrabold px-1.5 py-0.2 rounded bg-emerald-700/90 text-white text-[10px] tabular-nums'
+        : g === 'R'
+          ? 'font-extrabold px-1.5 py-0.2 rounded bg-amber-600/90 text-white text-[10px]'
+          : 'font-extrabold px-1.5 py-0.2 rounded bg-slate-600 text-white text-[10px]';
+  }
+
   function setGear(g) {
     if (!GEARS.includes(g)) return;
+    const prev = controls.gear;
     controls.gear = g;
     if (g !== 'D' && controls.cruiseOn) setCruise(false);
+    if (g === 'N') {
+      busState.creepArmed = false;
+    } else if (prev !== g) {
+      busState.autoGear = 1;
+      busState.shiftTimer = 0;
+    }
 
     gearBtns.forEach((btn) => {
       btn.classList.remove('gear-active-d', 'gear-active-n', 'gear-active-r');
@@ -584,15 +783,7 @@
       }
     });
 
-    if (hudGear) {
-      hudGear.textContent = g;
-      hudGear.className =
-        g === 'D'
-          ? 'font-extrabold px-1.5 py-0.2 rounded bg-emerald-700/90 text-white text-[10px]'
-          : g === 'R'
-            ? 'font-extrabold px-1.5 py-0.2 rounded bg-amber-600/90 text-white text-[10px]'
-            : 'font-extrabold px-1.5 py-0.2 rounded bg-slate-600 text-white text-[10px]';
-    }
+    updateHudGearBadge();
   }
 
   function shiftGear(delta) {
@@ -1511,10 +1702,15 @@
 
     if (vehicleBadge) vehicleBadge.textContent = BUS.badge;
     if (vehicleSelect) vehicleSelect.value = nextId;
+    if (vehicleDynamicsSpec && BUS.dynamics) {
+      vehicleDynamicsSpec.textContent = BUS.dynamics.specLabel;
+    }
     if (steerSlider) {
       steerSlider.min = String(-BUS.maxWheelAngleDeg);
       steerSlider.max = String(BUS.maxWheelAngleDeg);
     }
+
+    resetPowertrainState();
 
     if (!skipSave && moza && moza.profile) {
       moza.profile.vehicleType = nextId;
@@ -3608,6 +3804,7 @@
     busState.steerDeg = 0;
     busState.targetSteerDeg = null;
     busState.wheelSpin = 0;
+    resetPowertrainState();
     setGear('D');
 
     trails.front = [];
@@ -6631,6 +6828,7 @@
     busState.steerDeg = 0;
     busState.targetSteerDeg = null;
     busState.wheelSpin = 0;
+    resetPowertrainState();
     setGear('D');
 
     trails.front = [];
@@ -6911,9 +7109,10 @@
       const lookHeading = busState.heading + headYawRad;
       const lx = eye.x + Math.cos(lookHeading) * 16.0;
       const lz = eye.z + Math.sin(lookHeading) * 16.0;
+      const pitchLookOffset = Math.sin((busState.pitchRad || 0) * 0.45) * 16.0;
       mainCam.position.set(eye.x, eyeCfg.y, eye.z);
       mainCam.up.set(0, 1, 0);
-      mainCam.lookAt(lx, Math.max(0.85, eyeCfg.y - 0.28), lz);
+      mainCam.lookAt(lx, Math.max(0.75, eyeCfg.y - 0.28 + pitchLookOffset), lz);
     } else if (cameraMode === 'top') {
       const c = getBusCenter();
       const topH = BUS.topHeight || 30;
@@ -6951,6 +7150,11 @@
     const c = getBusCenter();
     busGroup.position.set(c.x, 0, c.z);
     busGroup.rotation.y = -(busState.heading + Math.PI / 2);
+
+    // Subtle realistic suspension pitch (nose dive on brake / squat on launch) on body shell only — keeps mirrors rock-solid
+    const pitch = busState.pitchRad || 0;
+    if (cabShellGroup) cabShellGroup.rotation.x = pitch;
+    if (driverDashGroup) driverDashGroup.rotation.x = pitch * 0.55;
 
     const wa = (busState.steerDeg * Math.PI) / 180;
     frontWheelPivots.forEach((p) => { p.rotation.y = -wa; });
@@ -6991,6 +7195,7 @@
     busState.steerDeg = 0;
     busState.targetSteerDeg = null;
     busState.wheelSpin = 0;
+    resetPowertrainState();
     setGear('D');
 
     trails.front = [];
@@ -7007,7 +7212,7 @@
   }
 
   // =========================================================================
-  // 9. PHYSICS UPDATE (UPGRADED WITH ANALOG MOZA WHEEL & PEDALS)
+  // 9. PHYSICS UPDATE (PER-VEHICLE REALISTIC GAS, BRAKE & MOZA PEDALS)
   // =========================================================================
   function updateHardwareStatusUI(hw) {
     const ffbActive = !!(ffb && ffb.ready && moza.profile.ffb && moza.profile.ffb.enabled);
@@ -7046,6 +7251,256 @@
     }
   }
 
+  function stepVehicleLongitudinal(dt, rawGasPedal, rawBrakePedal, quickRev, activeMaxSpeed, creepEnabled) {
+    const dyn = BUS.dynamics || VEHICLES.bus.dynamics;
+    const prevSpeed = busState.speed;
+    const absSpeed = Math.abs(busState.speed);
+    const speedKmh = absSpeed * 3.6;
+
+    // Brake-override: pressing brake cuts throttle demand just like modern drive-by-wire cars & buses
+    const brakeActiveInput = rawBrakePedal > 0.02;
+    const gasTarget = (brakeActiveInput || controls.gear === 'N') ? 0 : (quickRev ? 0 : rawGasPedal);
+    const brakeTarget = rawBrakePedal;
+
+    // Arm idle creep only after the driver touches gas or brake (so scenario reset stays parked at 0 km/h)
+    if (controls.gear === 'N') {
+      busState.creepArmed = false;
+    } else if (rawGasPedal > 0.03 || rawBrakePedal > 0.03) {
+      busState.creepArmed = true;
+    }
+
+    // 1st-order actuation lag (petrol instant vs diesel turbo spool; hydraulic instant vs pneumatic air-brake valve)
+    const gasTau = gasTarget > busState.effGas ? dyn.gasLagIn : (brakeActiveInput ? dyn.gasLagOut * 0.45 : dyn.gasLagOut);
+    const brakeTau = brakeTarget > busState.effBrake ? dyn.brakeLagIn : dyn.brakeLagOut;
+    busState.effGas += (gasTarget - busState.effGas) * (1 - Math.exp(-dt / Math.max(0.015, gasTau)));
+    busState.effBrake += (brakeTarget - busState.effBrake) * (1 - Math.exp(-dt / Math.max(0.015, brakeTau)));
+    if (busState.effGas < 0.002 && gasTarget === 0) busState.effGas = 0;
+    if (busState.effBrake < 0.002 && brakeTarget === 0) busState.effBrake = 0;
+
+    // Air-brake pneumatic release puff on heavy buses (7m Coaster / 12m Double-Deck)
+    if (dyn.airHiss) {
+      if (busState.effBrake > 0.35) {
+        busState.peakBrakeForHiss = Math.max(busState.peakBrakeForHiss, busState.effBrake);
+      } else if (rawBrakePedal < 0.05 && busState.peakBrakeForHiss > 0.38) {
+        playAirBrakeHiss(busState.peakBrakeForHiss);
+        busState.peakBrakeForHiss = 0;
+      }
+    } else {
+      busState.peakBrakeForHiss = 0;
+    }
+
+    // Automatic transmission shifting (D1..D4) with hysteresis and brief shift torque dip
+    if (busState.shiftTimer > 0) {
+      busState.shiftTimer = Math.max(0, busState.shiftTimer - dt);
+    }
+    if (controls.gear === 'D' && dyn.gearsKmh && dyn.gearsKmh.length >= 4) {
+      const fwdKmh = Math.max(0, busState.speed * 3.6);
+      const maxG = dyn.gearsKmh.length;
+      if (busState.autoGear < maxG && busState.shiftTimer <= 0 && fwdKmh >= dyn.gearsKmh[busState.autoGear]) {
+        busState.autoGear += 1;
+        busState.shiftTimer = dyn.shiftDur;
+      } else if (busState.autoGear > 1 && fwdKmh < Math.max(0, dyn.gearsKmh[busState.autoGear - 1] - 4.5)) {
+        busState.autoGear -= 1;
+      }
+    } else {
+      busState.autoGear = 1;
+    }
+
+    // Compute braking deceleration (retarder stage + progressive hydraulic/pneumatic service brake)
+    let brakeDecel = 0;
+    let inRetarderBand = false;
+    let inAirServiceBand = false;
+    if (busState.effBrake > 0.008) {
+      if (dyn.retarderEnd > 0) {
+        const retFrac = Math.min(1, busState.effBrake / dyn.retarderEnd);
+        const retSpeedBlend = Math.min(1, Math.max(0.35, speedKmh / 6.0));
+        const retDecel = dyn.retarderMax * retFrac * retSpeedBlend;
+        let airDecel = 0;
+        if (busState.effBrake > dyn.retarderEnd) {
+          const airFrac = (busState.effBrake - dyn.retarderEnd) / Math.max(0.05, 1 - dyn.retarderEnd);
+          airDecel = Math.max(0, dyn.maxBrake - dyn.retarderMax) * Math.pow(airFrac, dyn.brakeExp);
+          inAirServiceBand = true;
+        } else {
+          inRetarderBand = true;
+        }
+        brakeDecel = retDecel + airDecel;
+      } else {
+        brakeDecel = dyn.maxBrake * Math.pow(busState.effBrake, dyn.brakeExp) + 0.28 * busState.effBrake;
+      }
+      // Smooth anti-jerk stop modulation below 1.4 km/h under light braking
+      if (absSpeed < 0.39 && busState.effBrake < 0.5) {
+        brakeDecel *= 0.62 + 0.38 * (absSpeed / 0.39);
+      }
+    }
+
+    // Separate constant tire rolling resistance from lift-off engine braking (zero engine brake while pressing gas!)
+    const rollingDrag = dyn.rollingDrag !== undefined ? dyn.rollingDrag : 0.12;
+    const liftOffFrac = (controls.gear === 'N') ? 0 : Math.pow(Math.max(0, 1 - busState.effGas), 2);
+    const engineDrag = dyn.coastDrag * liftOffFrac;
+    const steerScrub = (Math.abs(busState.steerDeg) / 45) * 0.22 * Math.min(1, absSpeed / 2.0);
+    const passiveDrag = rollingDrag + engineDrag + dyn.aeroDrag * absSpeed * absSpeed + steerScrub;
+
+    let stateTag = 'IDLE';
+    let stateTone = 'slate';
+
+    // Apply forces cleanly: service braking always halts smoothly without reversing
+    if (brakeActiveInput || (brakeDecel > 0.12 && busState.effGas < 0.05)) {
+      if (controls.cruiseOn && brakeActiveInput) setCruise(false);
+      const totalStop = (brakeDecel + passiveDrag) * dt;
+      if (absSpeed <= totalStop) {
+        busState.speed = 0;
+      } else {
+        busState.speed -= Math.sign(busState.speed) * totalStop;
+      }
+      if (inRetarderBand) {
+        stateTag = 'RETARDER';
+        stateTone = 'amber';
+      } else if (inAirServiceBand || dyn.airHiss) {
+        stateTag = 'AIR BRAKE';
+        stateTone = 'rose';
+      } else {
+        stateTag = 'BRAKE';
+        stateTone = 'rose';
+      }
+    } else if (quickRev) {
+      if (controls.cruiseOn) setCruise(false);
+      if (busState.speed > 0.08) {
+        const stopStep = (dyn.maxBrake * 0.55 + passiveDrag) * dt;
+        busState.speed = Math.max(0, busState.speed - stopStep);
+      } else {
+        busState.speed = Math.max(BUS.maxRev, busState.speed - dyn.revMaxAccel * dt);
+      }
+      stateTag = 'REVERSE';
+      stateTone = 'amber';
+    } else if (controls.cruiseOn && controls.gear === 'D' && rawGasPedal < 0.04) {
+      const err = BUS.cruiseSpeed - busState.speed;
+      const maxCruiseAcc = Math.min(1.6, dyn.maxAccel * 0.85);
+      const maxCruiseDec = Math.min(2.2, dyn.maxBrake * 0.45);
+      const cmd = Math.max(-maxCruiseDec, Math.min(maxCruiseAcc, err * 2.4));
+      busState.speed += cmd * dt;
+      stateTag = 'CRUISE';
+      stateTone = 'amber';
+    } else if (busState.effGas > 0.008 && controls.gear === 'D') {
+      if (controls.cruiseOn && rawGasPedal > 0.06) setCruise(false);
+      // Torque-converter progressive tip-in: smooth low-end pull even at 15-25% pedal
+      const gasCurve = 0.24 * busState.effGas + 0.76 * Math.pow(busState.effGas, dyn.gasExp);
+      const speedRatio = speedKmh / Math.max(12, dyn.powerTaperKmh);
+      const powerFactor = 1 / (1 + 0.34 * Math.pow(speedRatio, 1.55));
+      const gearMults = [1.08, 0.98, 0.88, 0.78];
+      const gearFactor = gearMults[Math.min(gearMults.length - 1, Math.max(0, busState.autoGear - 1))];
+      const shiftFactor = busState.shiftTimer > 0 ? 0.35 : 1.0;
+
+      // Partial-throttle ECU speed governor so holding 20-35% MOZA gas holds steady urban speed cleanly
+      const govTarget = activeMaxSpeed * (0.16 + 0.84 * Math.pow(busState.effGas, 0.72));
+      let driveAccel = dyn.maxAccel * gasCurve * powerFactor * gearFactor * shiftFactor;
+      if (busState.speed < dyn.creepKmh / 3.6) {
+        driveAccel = Math.max(driveAccel, dyn.creepAccel * 0.9);
+      }
+      if (busState.speed >= govTarget) {
+        driveAccel = 0;
+      } else if (govTarget - busState.speed < 1.4) {
+        driveAccel *= Math.max(0, (govTarget - busState.speed) / 1.4);
+      }
+
+      // Include any residual air-brake release drag when jumping immediately from brake to gas
+      const net = driveAccel - brakeDecel - (busState.speed > 0.02 ? (rollingDrag + dyn.aeroDrag * absSpeed * absSpeed + steerScrub) : 0);
+      if (busState.speed <= 0 && net <= 0) {
+        busState.speed = 0;
+      } else {
+        busState.speed += net * dt;
+        if (busState.speed < 0 && prevSpeed >= 0) busState.speed = 0;
+      }
+
+      if (busState.shiftTimer > 0) {
+        stateTag = `SHIFT D${busState.autoGear}`;
+        stateTone = 'sky';
+      } else if (rawGasPedal > busState.effGas + 0.14) {
+        stateTag = 'SPOOL';
+        stateTone = 'emerald';
+      } else {
+        stateTag = `DRIVE D${busState.autoGear}`;
+        stateTone = 'emerald';
+      }
+    } else if (busState.effGas > 0.008 && controls.gear === 'R') {
+      const gasCurve = 0.25 * busState.effGas + 0.75 * Math.pow(busState.effGas, dyn.gasExp);
+      const govRev = BUS.maxRev * (0.20 + 0.80 * Math.pow(busState.effGas, 0.75));
+      let revAccel = dyn.revMaxAccel * gasCurve;
+      if (busState.speed > -(dyn.creepKmh * 0.75 / 3.6)) {
+        revAccel = Math.max(revAccel, dyn.creepAccel * 0.75);
+      }
+      if (busState.speed <= govRev) {
+        revAccel = 0;
+      } else if (busState.speed - govRev < 1.0) {
+        revAccel *= Math.max(0, (busState.speed - govRev) / 1.0);
+      }
+      if (busState.speed > 0.05) {
+        const stopStep = (dyn.maxBrake * 0.45 + passiveDrag) * dt;
+        busState.speed = Math.max(0, busState.speed - stopStep);
+      } else {
+        const netRev = revAccel - brakeDecel - (busState.speed < -0.02 ? (rollingDrag + steerScrub) : 0);
+        busState.speed = Math.min(0, busState.speed - netRev * dt);
+      }
+      stateTag = 'REVERSE';
+      stateTone = 'amber';
+    } else if (creepEnabled && busState.creepArmed && (controls.gear === 'D' || controls.gear === 'R')) {
+      const creepTarget = controls.gear === 'D'
+        ? (dyn.creepKmh / 3.6)
+        : -(dyn.creepKmh * 0.75 / 3.6);
+      if (controls.gear === 'D') {
+        if (busState.speed < creepTarget) {
+          const blend = Math.min(1, (creepTarget - busState.speed) / 0.8);
+          const creepNet = Math.max(0, dyn.creepAccel * blend - brakeDecel);
+          busState.speed = Math.min(creepTarget, busState.speed + creepNet * dt);
+        } else {
+          const dragStep = (passiveDrag + brakeDecel) * dt;
+          busState.speed = Math.max(creepTarget, busState.speed - dragStep);
+        }
+      } else {
+        if (busState.speed > creepTarget) {
+          const blend = Math.min(1, (busState.speed - creepTarget) / 0.8);
+          const creepNet = Math.max(0, dyn.creepAccel * 0.8 * blend - brakeDecel);
+          busState.speed = Math.max(creepTarget, busState.speed - creepNet * dt);
+        } else {
+          const dragStep = (passiveDrag + brakeDecel) * dt;
+          busState.speed = Math.min(creepTarget, busState.speed + dragStep);
+        }
+      }
+      stateTag = busState.speed > creepTarget + 0.35 ? 'COAST' : 'CREEP';
+      stateTone = stateTag === 'CREEP' ? 'sky' : 'slate';
+    } else {
+      const dragStep = (passiveDrag + brakeDecel) * dt;
+      if (absSpeed <= dragStep) busState.speed = 0;
+      else busState.speed -= Math.sign(busState.speed) * dragStep;
+      stateTag = absSpeed > 0.08 ? 'COAST' : 'IDLE';
+      stateTone = 'slate';
+    }
+
+    busState.speed = Math.max(BUS.maxRev, Math.min(activeMaxSpeed, busState.speed));
+
+    // Smooth acceleration estimate & body suspension pitch (brake dive / throttle squat)
+    const instAccel = (busState.speed - prevSpeed) / Math.max(0.004, dt);
+    busState.accelMps2 += (instAccel - busState.accelMps2) * Math.min(1, dt * 10);
+    let targetPitch = 0;
+    if (Math.abs(busState.speed) > 0.03 || Math.abs(busState.accelMps2) > 0.25) {
+      if (busState.speed >= -0.05) {
+        targetPitch = busState.accelMps2 >= 0
+          ? busState.accelMps2 * dyn.squatGain
+          : busState.accelMps2 * dyn.diveGain;
+      } else {
+        targetPitch = busState.accelMps2 <= 0
+          ? busState.accelMps2 * dyn.squatGain * 0.6
+          : busState.accelMps2 * dyn.diveGain * 0.6;
+      }
+    }
+    targetPitch = Math.max(-dyn.maxPitchRad, Math.min(dyn.maxPitchRad, targetPitch));
+    const pitchTau = dyn.airHiss ? 0.20 : 0.14;
+    busState.pitchRad += (targetPitch - busState.pitchRad) * (1 - Math.exp(-dt / pitchTau));
+
+    // Applied force normalized 0..1 for HUD dual-bar visualization
+    const brakeEffNorm = Math.min(1, brakeDecel / Math.max(0.5, dyn.maxBrake));
+    return { stateTag, stateTone, inRetarderBand, brakeEffNorm };
+  }
+
   function updatePhysics(dt, now) {
     try {
       const hw = moza.poll();
@@ -7082,72 +7537,59 @@
       }
       busState.steerDeg = Math.max(-BUS.maxWheelAngleDeg, Math.min(BUS.maxWheelAngleDeg, busState.steerDeg));
 
-      // 2. Analog + Digital Throttle, Brake & Reverse
-      const digitalGas = (keys.ArrowUp || keys.KeyW || controls.holdGas) ? 1 : 0;
-      const digitalBrake = (keys.ArrowDown || keys.KeyS || keys.Space || controls.holdBrake) ? 1 : 0;
+      // 2. Realistic Per-Vehicle Analog + Digital Throttle, Brake & Reverse
+      const digitalGasHeld = !!(keys.ArrowUp || keys.KeyW || controls.holdGas);
+      const digitalBrakeHeld = !!(keys.ArrowDown || keys.KeyS || keys.Space || controls.holdBrake);
       const quickRev = controls.holdRev;
 
-      const gasAmount = Math.max(digitalGas, hw.throttle);
-      const brakeAmount = Math.max(digitalBrake, hw.brake);
+      // Progressive keyboard/button pedal travel so digital users can also modulate gently
+      busState.digGasPedal = digitalGasHeld
+        ? Math.min(1, busState.digGasPedal + dt / 0.34)
+        : Math.max(0, busState.digGasPedal - dt / 0.14);
+      busState.digBrakePedal = digitalBrakeHeld
+        ? Math.min(1, busState.digBrakePedal + dt / 0.26)
+        : Math.max(0, busState.digBrakePedal - dt / 0.13);
 
-      if (btnGas) btnGas.classList.toggle('pressed', gasAmount > 0.05);
-      if (btnBrake) btnBrake.classList.toggle('pressed', brakeAmount > 0.05);
-      if (btnRev) btnRev.classList.toggle('pressed', quickRev);
-      if (brakeLightMat) brakeLightMat.color.setHex(brakeAmount > 0.05 ? 0xff2222 : 0x991b1b);
-
-      if (gasBarFill) gasBarFill.style.width = `${Math.round(gasAmount * 100)}%`;
-      if (brakeBarFill) brakeBarFill.style.width = `${Math.round(brakeAmount * 100)}%`;
-      if (gasPct) gasPct.textContent = `${Math.round(gasAmount * 100)}%`;
-      if (brakePct) brakePct.textContent = `${Math.round(brakeAmount * 100)}%`;
+      const gasAmount = Math.max(busState.digGasPedal, hw.throttle);
+      const brakeAmount = Math.max(busState.digBrakePedal, hw.brake);
 
       const isExamRoad = !!(roadData && roadData.examRoute);
       const activeMaxSpeed = isExamRoad
         ? Math.max(BUS.maxSpeed, (currentVehicleId === 'bus' || currentVehicleId === 'dd12') ? (50 / 3.6) : (55 / 3.6))
         : BUS.maxSpeed;
+      const creepEnabled = toggleCreep ? !!toggleCreep.checked : true;
 
-      // Braking always takes priority and smoothly halts without auto-reversing
-      if (brakeAmount > 0.02) {
-        if (controls.cruiseOn) setCruise(false);
-        const decel = (1.4 + brakeAmount * (isExamRoad ? 7.2 : 5.8)) * dt;
-        if (Math.abs(busState.speed) <= decel) busState.speed = 0;
-        else busState.speed -= Math.sign(busState.speed) * decel;
-      } else if (quickRev) {
-        if (controls.cruiseOn) setCruise(false);
-        busState.speed -= 2.4 * dt;
-      } else if (gasAmount > 0.015) {
-        if (controls.cruiseOn && hw.throttle > 0.05) setCruise(false);
-        if (controls.gear === 'D') {
-          // Analog throttle controls both acceleration and comfortable steady cruise speed
-          const targetMax = activeMaxSpeed * (0.28 + 0.72 * gasAmount);
-          const accelRate = isExamRoad ? (0.65 + 3.2 * gasAmount) : (0.45 + 2.55 * gasAmount);
-          if (busState.speed < targetMax) {
-            busState.speed = Math.min(targetMax, busState.speed + accelRate * dt);
-          } else {
-            // Gentle engine braking when lifting partially
-            busState.speed = Math.max(targetMax, busState.speed - 0.85 * dt);
-          }
-        } else if (controls.gear === 'R') {
-          const targetRev = BUS.maxRev * (0.25 + 0.75 * gasAmount);
-          if (busState.speed > targetRev) {
-            busState.speed = Math.max(targetRev, busState.speed - (0.45 + 2.1 * gasAmount) * dt);
-          } else {
-            busState.speed = Math.min(targetRev, busState.speed + 0.85 * dt);
-          }
-        } else {
-          // Neutral: coast with rolling drag
-          const drag = 0.65;
-          if (Math.abs(busState.speed) <= drag * dt) busState.speed = 0;
-          else busState.speed -= Math.sign(busState.speed) * drag * dt;
-        }
-      } else if (controls.cruiseOn && controls.gear === 'D') {
-        busState.speed += Math.max(-2.5, Math.min(2.2, (BUS.cruiseSpeed - busState.speed) * 3)) * dt;
-      } else {
-        const drag = 0.7 + (Math.abs(busState.steerDeg) / 45) * 0.25;
-        if (Math.abs(busState.speed) <= drag * dt) busState.speed = 0;
-        else busState.speed -= Math.sign(busState.speed) * drag * dt;
+      const pt = stepVehicleLongitudinal(dt, gasAmount, brakeAmount, quickRev, activeMaxSpeed, creepEnabled);
+
+      if (btnGas) btnGas.classList.toggle('pressed', gasAmount > 0.05);
+      if (btnBrake) btnBrake.classList.toggle('pressed', brakeAmount > 0.05);
+      if (btnRev) btnRev.classList.toggle('pressed', quickRev);
+      if (brakeLightMat) brakeLightMat.color.setHex((brakeAmount > 0.04 || busState.effBrake > 0.06) ? 0xff2222 : 0x991b1b);
+
+      if (gasBarFill) gasBarFill.style.width = `${Math.round(gasAmount * 100)}%`;
+      if (gasEffBarFill) gasEffBarFill.style.width = `${Math.round(busState.effGas * 100)}%`;
+      if (brakeBarFill) brakeBarFill.style.width = `${Math.round(brakeAmount * 100)}%`;
+      if (brakeEffBarFill) {
+        brakeEffBarFill.style.width = `${Math.round(Math.max(pt.brakeEffNorm, busState.effBrake * 0.35) * 100)}%`;
+        brakeEffBarFill.className = pt.inRetarderBand
+          ? 'absolute inset-y-0 left-0 bg-amber-400'
+          : 'absolute inset-y-0 left-0 bg-rose-500';
       }
+      if (gasPct) gasPct.textContent = `${Math.round(gasAmount * 100)}%`;
+      if (brakePct) brakePct.textContent = `${Math.round(brakeAmount * 100)}%`;
 
-      busState.speed = Math.max(BUS.maxRev, Math.min(activeMaxSpeed, busState.speed));
+      updateHudGearBadge();
+      if (powertrainStateBadge) {
+        powertrainStateBadge.textContent = pt.stateTag;
+        const toneClasses = {
+          emerald: 'bg-emerald-950/90 border-emerald-500/60 text-emerald-300',
+          amber: 'bg-amber-950/90 border-amber-500/60 text-amber-300',
+          rose: 'bg-rose-950/90 border-rose-500/60 text-rose-300',
+          sky: 'bg-sky-950/90 border-sky-500/60 text-sky-300',
+          slate: 'bg-slate-900 border-slate-600 text-slate-300'
+        };
+        powertrainStateBadge.className = `text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded border truncate ${toneClasses[pt.stateTone] || toneClasses.slate}`;
+      }
 
       // 3. Bicycle Kinematics
       const wa = (busState.steerDeg * Math.PI) / 180;

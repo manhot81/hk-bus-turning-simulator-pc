@@ -190,29 +190,43 @@
         </div>
       </div>
 
-      <!-- Gear Selector (D / N / R) & Live Analog Pedal Bars -->
+      <!-- Gear Selector (D / N / R), Vehicle Powertrain Profile & Live Pedal Response Bars -->
       <div class="bg-slate-800/85 border border-slate-700 rounded-xl p-2.5 w-full space-y-2">
         <div class="flex items-center justify-between gap-2">
-          <span class="text-[10px] font-bold uppercase tracking-wide text-slate-300">Transmission</span>
-          <div class="grid grid-cols-3 gap-1 w-36" role="group" aria-label="Gear selector">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <span class="text-[10px] font-bold uppercase tracking-wide text-slate-300">Transmission</span>
+            <span id="powertrainStateBadge" class="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-slate-900 border border-slate-600 text-slate-300 truncate">IDLE</span>
+          </div>
+          <div class="grid grid-cols-3 gap-1 w-32 shrink-0" role="group" aria-label="Gear selector">
             <button id="gearBtnR" data-gear="R" class="gear-btn text-xs font-extrabold rounded-md bg-slate-900 border border-slate-600 text-slate-300">R</button>
             <button id="gearBtnN" data-gear="N" class="gear-btn text-xs font-extrabold rounded-md bg-slate-900 border border-slate-600 text-slate-300">N</button>
             <button id="gearBtnD" data-gear="D" class="gear-btn gear-active-d text-xs font-extrabold rounded-md bg-slate-900 border border-slate-600 text-slate-300">D</button>
           </div>
         </div>
 
+        <div class="flex items-center justify-between gap-2 text-[10px]">
+          <span id="vehicleDynamicsSpec" class="text-slate-400 truncate">5.5t Diesel · Air-Hyd + Retarder</span>
+          <label class="toggle-pill flex items-center gap-1 cursor-pointer shrink-0 text-slate-300" title="Auto idle creep in D/R when releasing brake (arms after first pedal input)">
+            <input type="checkbox" id="toggleCreep" class="hidden" checked />
+            <span class="relative w-7 h-4 rounded-full bg-slate-700 border border-slate-600"></span>
+            <span class="text-[10px] font-semibold">Creep</span>
+          </label>
+        </div>
+
         <div class="space-y-1.5">
           <div class="flex items-center gap-2 text-[10px] font-mono">
             <span class="w-10 text-emerald-300 font-bold">GAS</span>
-            <div class="flex-1 h-2.5 rounded-full bg-slate-900 border border-slate-700 overflow-hidden">
-              <div id="gasBarFill" class="h-full bg-emerald-500 transition-[width] duration-75" style="width: 0%"></div>
+            <div class="flex-1 h-2.5 rounded-full bg-slate-900 border border-slate-700 relative overflow-hidden" title="Light bar = pedal input, bright bar = applied engine torque">
+              <div id="gasBarFill" class="absolute inset-y-0 left-0 bg-emerald-500/35" style="width: 0%"></div>
+              <div id="gasEffBarFill" class="absolute inset-y-0 left-0 bg-emerald-400" style="width: 0%"></div>
             </div>
             <span id="gasPct" class="w-8 text-right text-slate-200 tabular-nums">0%</span>
           </div>
           <div class="flex items-center gap-2 text-[10px] font-mono">
             <span class="w-10 text-rose-300 font-bold">BRAKE</span>
-            <div class="flex-1 h-2.5 rounded-full bg-slate-900 border border-slate-700 overflow-hidden">
-              <div id="brakeBarFill" class="h-full bg-rose-500 transition-[width] duration-75" style="width: 0%"></div>
+            <div class="flex-1 h-2.5 rounded-full bg-slate-900 border border-slate-700 relative overflow-hidden" title="Light bar = pedal input, amber = retarder stage, bright rose = applied brake force">
+              <div id="brakeBarFill" class="absolute inset-y-0 left-0 bg-rose-500/35" style="width: 0%"></div>
+              <div id="brakeEffBarFill" class="absolute inset-y-0 left-0 bg-rose-500" style="width: 0%"></div>
             </div>
             <span id="brakePct" class="w-8 text-right text-slate-200 tabular-nums">0%</span>
           </div>

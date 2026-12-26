@@ -1,6 +1,6 @@
 {
   "name": "hk-bus-turning-simulator-pc",
-  "version": "1.5.0-dev",
+  "version": "1.6.0-dev",
   "description": "7m Bus Turning Practice Simulator 3D (HK RHD) — PC Desktop App with MOZA Wheel & Pedal Support",
   "main": "src/main.js",
   "author": "HK Bus Turning Simulator",
