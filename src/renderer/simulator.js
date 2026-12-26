@@ -62,7 +62,7 @@
         rLower: { fov: 56, pos: [1.545, 1.38, -3.80], target: [2.925, -0.35, 0.6] }
       },
       dynamics: {
-        specLabel: '5.5t Diesel · Air-Hyd + Retarder',
+        specLabel: '5.5t Diesel · Air-Hyd + Retarder · No Creep',
         gasLagIn: 0.36,
         gasLagOut: 0.26,
         gasExp: 1.30,
@@ -71,8 +71,8 @@
         powerTaperKmh: 38,
         gearsKmh: [0, 15, 29, 44],
         shiftDur: 0.24,
-        creepKmh: 5.2,
-        creepAccel: 0.72,
+        creepKmh: 0,
+        creepAccel: 0,
         brakeLagIn: 0.21,
         brakeLagOut: 0.24,
         brakeExp: 1.45,
@@ -388,6 +388,8 @@
   const powertrainStateBadge = document.getElementById('powertrainStateBadge');
   const vehicleDynamicsSpec = document.getElementById('vehicleDynamicsSpec');
   const toggleCreep = document.getElementById('toggleCreep');
+  const toggleCreepWrap = document.getElementById('toggleCreepWrap');
+  let userCreepPref = true;
 
   const btnGas = document.getElementById('btnGas');
   const btnBrake = document.getElementById('btnBrake');
@@ -1704,6 +1706,19 @@
     if (vehicleSelect) vehicleSelect.value = nextId;
     if (vehicleDynamicsSpec && BUS.dynamics) {
       vehicleDynamicsSpec.textContent = BUS.dynamics.specLabel;
+    }
+    if (toggleCreep) {
+      const hasCreep = !!(BUS.dynamics && BUS.dynamics.creepKmh > 0.05);
+      toggleCreep.disabled = !hasCreep;
+      toggleCreep.checked = hasCreep ? userCreepPref : false;
+      if (toggleCreepWrap) {
+        toggleCreepWrap.classList.toggle('opacity-45', !hasCreep);
+        toggleCreepWrap.classList.toggle('cursor-not-allowed', !hasCreep);
+        toggleCreepWrap.classList.toggle('cursor-pointer', hasCreep);
+        toggleCreepWrap.title = hasCreep
+          ? 'Auto idle creep in D/R when releasing brake (arms after first pedal input)'
+          : '7m Bus has no idle creep — press Gas to move';
+      }
     }
     if (steerSlider) {
       steerSlider.min = String(-BUS.maxWheelAngleDeg);
@@ -7393,7 +7408,7 @@
       // Partial-throttle ECU speed governor so holding 20-35% MOZA gas holds steady urban speed cleanly
       const govTarget = activeMaxSpeed * (0.16 + 0.84 * Math.pow(busState.effGas, 0.72));
       let driveAccel = dyn.maxAccel * gasCurve * powerFactor * gearFactor * shiftFactor;
-      if (busState.speed < dyn.creepKmh / 3.6) {
+      if (dyn.creepKmh > 0.05 && dyn.creepAccel > 0.01 && busState.speed < dyn.creepKmh / 3.6) {
         driveAccel = Math.max(driveAccel, dyn.creepAccel * 0.9);
       }
       if (busState.speed >= govTarget) {
@@ -7425,7 +7440,7 @@
       const gasCurve = 0.25 * busState.effGas + 0.75 * Math.pow(busState.effGas, dyn.gasExp);
       const govRev = BUS.maxRev * (0.20 + 0.80 * Math.pow(busState.effGas, 0.75));
       let revAccel = dyn.revMaxAccel * gasCurve;
-      if (busState.speed > -(dyn.creepKmh * 0.75 / 3.6)) {
+      if (dyn.creepKmh > 0.05 && dyn.creepAccel > 0.01 && busState.speed > -(dyn.creepKmh * 0.75 / 3.6)) {
         revAccel = Math.max(revAccel, dyn.creepAccel * 0.75);
       }
       if (busState.speed <= govRev) {
@@ -7442,7 +7457,7 @@
       }
       stateTag = 'REVERSE';
       stateTone = 'amber';
-    } else if (creepEnabled && busState.creepArmed && (controls.gear === 'D' || controls.gear === 'R')) {
+    } else if (creepEnabled && busState.creepArmed && dyn.creepKmh > 0.05 && dyn.creepAccel > 0.01 && (controls.gear === 'D' || controls.gear === 'R')) {
       const creepTarget = controls.gear === 'D'
         ? (dyn.creepKmh / 3.6)
         : -(dyn.creepKmh * 0.75 / 3.6);
@@ -7904,6 +7919,11 @@
     if (vehicleSelect) {
       vehicleSelect.addEventListener('change', (e) => {
         setVehicleType(e.target.value, false);
+      });
+    }
+    if (toggleCreep) {
+      toggleCreep.addEventListener('change', () => {
+        if (!toggleCreep.disabled) userCreepPref = !!toggleCreep.checked;
       });
     }
     if (scenarioSelect) {
