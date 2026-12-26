@@ -3660,8 +3660,8 @@
         { match: '大涌橋路', nextTurn: '↰ 經麗豪酒店、河畔花園5線路口入1線左轉支路 → 沙田圍路 · 1L Slip Rd → Sha Tin Wai Rd', tip: '4→5→3→4→5線大道 (左 | 直 | 直 | 右 | 右)：沿城門河畔保持左線，入最左1線支路' },
         { match: '大涌橋路左轉支路', nextTurn: '↰ 匯入 沙田圍路東行 (3線接駁) · Merge → Sha Tin Wai Rd E (3L)', tip: '1線左轉支路 (4.2m闊彎道)：收慢車速留意左尾轆內輪差，平穩匯入沙田圍路3線' },
         { match: '沙田圍路', nextTurn: '↰ 過威院彎位 (2→3→4→5線 · 雙左轉線) 左轉 銀城街* · Left → Ngan Shing St', tip: '真實OSM線數 (3→4→3→2線大彎→3→4→5線 左|左|直|直|右)：威院燈位靠左轉入銀城街*' },
-        { match: '銀城街', nextTurn: '↱ 燈位右轉 插桅杆街 (第一城站) · Right → Chap Wai Kon St', tip: '2線單程分隔 (直/左 | 直/右 · 3.3m)：留意急症室救護車及巴士站，右轉插桅杆街' },
-        { match: '插桅杆街', nextTurn: '↱ 過小瀝源路西行黃格右轉 小瀝源路東行 · Cross & Right → Siu Lek Yuen Rd E', tip: '雙向2+2 (第一城站中央分隔 → 2+2雙白線 · 左邊2條前行線)：經港鐵第一城站，過黃格右轉小瀝源路東行' },
+        { match: '銀城街', nextTurn: '↱ 擴闊3線靠最右線右轉 插桅杆街 (第一城站) · Rightmost Lane → Chap Wai Kon St', tip: '2→3線分隔 (直/左 | 直 | 右轉)：過威院後擴闊3線，只限最右線右轉入插桅杆街' },
+        { match: '插桅杆街', nextTurn: '↱ 擴闊3+2 (雙右轉線) 過黃格右轉 小瀝源路東行 · Right 2 Lanes → Siu Lek Yuen Rd E', tip: '2+2→3+2雙向 (直/左 | 右 | 右 · 右邊2線可右轉)：經港鐵第一城站，選右2線右轉小瀝源路東行' },
         { match: '小瀝源路', nextTurn: '🏁 4線路口右轉 沙田圍路返學院 · Right → HKSM Gate', tip: '3線→4線單程 (左 | 直 | 直/右 | 右)：沿小瀝源路往廣源村方向，右轉沙田圍路返學院！' }
       ],
       quickJumps: [
@@ -3715,8 +3715,8 @@
         { match: '車公廟路', nextTurn: '▲ 5線路口沿直行線接駁 大涌橋路北行 · Continue → Tai Chung Kiu Rd N', tip: '3→4→5線大道 (左 | 左 | 直 | 直 | 直/右)：靠中線直行接駁大涌橋路北行' },
         { match: '大涌橋路', nextTurn: '↱ 經5→4線路口 (雙右轉線) 右轉 沙田圍路東行 · Right → Sha Tin Wai Rd E', tip: '3→4→5→4線 (直 | 直 | 右 | 右 · OSM雙右轉線)：切入右轉線右轉沙田圍路東行' },
         { match: '沙田圍路', nextTurn: '↰ 過威院彎位 (2→3→4→5線 · 雙左轉線) 左轉 銀城街* · Left → Ngan Shing St', tip: '真實OSM線數 (3→4→3→2線大彎→3→4→5線 左|左|直|直|右)：威院燈位左轉入銀城街*' },
-        { match: '銀城街', nextTurn: '↱ 燈位右轉 插桅杆街 (第一城站) · Right → Chap Wai Kon St', tip: '2線單程分隔 (直/左 | 直/右 · 3.3m)：留意急症室救護車及巴士站，右轉插桅杆街' },
-        { match: '插桅杆街', nextTurn: '↱ 過路口右轉 小瀝源路東行 · Right → Siu Lek Yuen Rd E', tip: '雙向2+2 (第一城站中央分隔 → 2+2雙白線 · 左邊2條前行線)：經第一城站及第一城，燈位右轉小瀝源路東行' },
+        { match: '銀城街', nextTurn: '↱ 擴闊3線靠最右線右轉 插桅杆街 (第一城站) · Rightmost Lane → Chap Wai Kon St', tip: '2→3線分隔 (直/左 | 直 | 右轉)：過威院後擴闊3線，只限最右線右轉入插桅杆街' },
+        { match: '插桅杆街', nextTurn: '↱ 擴闊3+2 (雙右轉線) 右轉 小瀝源路東行 · Right 2 Lanes → Siu Lek Yuen Rd E', tip: '2+2→3+2雙向 (直/左 | 右 | 右 · 右邊2線可右轉)：經第一城站及第一城，選右2線右轉小瀝源路東行' },
         { match: '小瀝源路', nextTurn: '🏁 4線路口右轉 沙田圍路返學院 · Right → HKSM Gate', tip: '3線→4線單程 (左 | 直 | 直/右 | 右)：沿小瀝源路往廣源村方向，右轉返沙田駕院！' }
       ],
       quickJumps: [
@@ -5213,8 +5213,14 @@
         s.synthKerbL = false;
         s.synthKerbR = false;
         if (!s.inJunctionBox) {
-          if (!s.csdiHitL) s.csdiLeft = s.laneLeft - 0.16;
-          if (!s.csdiHitR) s.csdiRight = s.laneRight + 0.16;
+          if (!s.csdiHitL || s.csdiLeft < s.laneLeft - 4.6) {
+            s.csdiHitL = false;
+            s.csdiLeft = s.laneLeft - 0.16;
+          }
+          if (!s.csdiHitR || s.csdiRight > s.laneRight + 4.6) {
+            s.csdiHitR = false;
+            s.csdiRight = s.laneRight + 0.16;
+          }
         }
       }
 
