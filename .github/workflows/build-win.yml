@@ -2,7 +2,7 @@ name: Build Windows EXE
 
 on:
   push:
-    branches: [ main, dev, feat/large-s-curve, feat/hksm-shatin-map, feat/v1.4-next, feat/v1.5-csdi-shatin, feat/v1.6-realistic-pedals ]
+    branches: [ main, dev, feat/large-s-curve, feat/hksm-shatin-map, feat/v1.4-next, feat/v1.5-csdi-shatin, feat/v1.6-realistic-pedals, feat/v1.7-next ]
   workflow_dispatch:
 
 permissions:
@@ -36,7 +36,7 @@ jobs:
       - name: Upload Windows EXE build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: hk-bus-turning-simulator-windows-exe-${{ github.ref_name == 'feat/v1.6-realistic-pedals' && 'v1.6-realistic-pedals' || (github.ref_name == 'feat/v1.5-csdi-shatin' && 'v1.5-csdi-shatin' || (github.ref_name == 'feat/v1.4-next' && 'v1.4-next' || (github.ref_name == 'feat/hksm-shatin-map' && 'v1.3-hksm-shatin-map' || (github.ref_name == 'feat/large-s-curve' && 'v1.2-large-s-curve' || github.ref_name)))) }}
+          name: hk-bus-turning-simulator-windows-exe-${{ github.ref_name == 'feat/v1.7-next' && 'v1.7-turn-signals' || (github.ref_name == 'feat/v1.6-realistic-pedals' && 'v1.6-realistic-pedals' || (github.ref_name == 'feat/v1.5-csdi-shatin' && 'v1.5-csdi-shatin' || (github.ref_name == 'feat/v1.4-next' && 'v1.4-next' || (github.ref_name == 'feat/hksm-shatin-map' && 'v1.3-hksm-shatin-map' || (github.ref_name == 'feat/large-s-curve' && 'v1.2-large-s-curve' || github.ref_name))))) }}
           path: dist/*.exe
           if-no-files-found: error
 
@@ -48,7 +48,12 @@ jobs:
         run: |
           $exes = Get-ChildItem -Path dist -Filter *.exe | ForEach-Object { $_.FullName }
           if (-not $exes) { throw "No .exe files found in dist/" }
-          if ($env:BRANCH_NAME -eq "feat/v1.6-realistic-pedals") {
+          if ($env:BRANCH_NAME -eq "feat/v1.7-next") {
+            $tag = "v1.7.0-dev"
+            $title = "HK Driving & Bus Turning Simulator 3D (v1.7 Turn Signals & Realistic Pedals)"
+            $notes = "Feature preview build on feat/v1.7-next (keeps v1.0–v1.6 stable untouched). Adds Left/Right Turn Signals & Hazard Lights with steering auto-cancel, 3D amber exterior & side-repeater lamps on all 4 vehicles, dashboard arrows, relay tick-tock audio, keyboard shortcuts, and MOZA wheel button bindings."
+            $extra = "--prerelease"
+          } elseif ($env:BRANCH_NAME -eq "feat/v1.6-realistic-pedals") {
             $tag = "v1.6.0-dev"
             $title = "HK Driving & Bus Turning Simulator 3D (v1.6 Realistic Vehicle Gas & Brake)"
             $notes = "Feature preview build on feat/v1.6-realistic-pedals (keeps v1.0–v1.5 stable untouched). Adds per-vehicle realistic throttle, transmission, braking, retarder, air-brake lag, idle creep, and suspension pitch response tailored for 4-Door Car, HiAce Van, 7m Coaster Bus, and 12m Enviro500 Double-Deck Bus."

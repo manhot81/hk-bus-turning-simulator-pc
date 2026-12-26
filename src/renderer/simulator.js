@@ -391,6 +391,12 @@
   const toggleCreepWrap = document.getElementById('toggleCreepWrap');
   let userCreepPref = true;
 
+  const hudSignalLeft = document.getElementById('hudSignalLeft');
+  const hudSignalRight = document.getElementById('hudSignalRight');
+  const btnSignalLeft = document.getElementById('btnSignalLeft');
+  const btnSignalHazard = document.getElementById('btnSignalHazard');
+  const btnSignalRight = document.getElementById('btnSignalRight');
+
   const btnGas = document.getElementById('btnGas');
   const btnBrake = document.getElementById('btnBrake');
   const btnRev = document.getElementById('btnRev');
@@ -490,6 +496,10 @@
   let refsGroup = null;
   let mirrorStalkGroup = null;
   let brakeLightMat = null;
+  let leftSignalMat = null;
+  let rightSignalMat = null;
+  let leftDashSignalMat = null;
+  let rightDashSignalMat = null;
   let frontWheelPivots = [];
   let wheelMeshes = [];
   let mirrorCams = { lUpper: null, lLower: null, rUpper: null, rLower: null };
@@ -543,7 +553,12 @@
     accelMps2: 0,
     pitchRad: 0,
     peakBrakeForHiss: 0,
-    lastHissMs: 0
+    lastHissMs: 0,
+    // Turn signal (indicator) state: 'off' | 'left' | 'right' | 'hazard'
+    signalMode: 'off',
+    signalTimer: 0,
+    signalLit: false,
+    signalCancelArmed: false
   };
 
   function resetPowertrainState() {
@@ -557,6 +572,10 @@
     busState.accelMps2 = 0;
     busState.pitchRad = 0;
     busState.peakBrakeForHiss = 0;
+    busState.signalMode = 'off';
+    busState.signalTimer = 0;
+    busState.signalLit = false;
+    busState.signalCancelArmed = false;
     if (gasBarFill) gasBarFill.style.width = '0%';
     if (gasEffBarFill) gasEffBarFill.style.width = '0%';
     if (brakeBarFill) brakeBarFill.style.width = '0%';
@@ -567,6 +586,7 @@
       powertrainStateBadge.textContent = 'IDLE';
       powertrainStateBadge.className = 'text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-slate-900 border border-slate-600 text-slate-300 truncate';
     }
+    if (typeof syncTurnSignalVisuals === 'function') syncTurnSignalVisuals();
   }
 
   const trails = { front: [], rear: [] };
@@ -605,8 +625,32 @@
     : null;
 
   // =========================================================================
-  // 3. SUBTLE AUDIO CUE FOR CURB HIT, LINE TOUCH & BUS AIR-BRAKE RELEASE
+  // 3. SUBTLE AUDIO CUE FOR CURB HIT, LINE TOUCH, AIR BRAKE & TURN RELAY
   // =========================================================================
+  function playSignalRelayClick(isOn, isCancelClick) {
+    try {
+      const AudioCtor = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtor) return;
+      if (!audioCtx) audioCtx = new AudioCtor();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = isCancelClick ? 'triangle' : 'square';
+      const freq = isCancelClick ? 620 : (isOn ? 1280 : 880);
+      osc.frequency.setValueAtTime(freq, now);
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.45, now + 0.016);
+      const peak = isCancelClick ? 0.055 : (isOn ? 0.042 : 0.030);
+      gain.gain.setValueAtTime(peak, now);
+      gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.018);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.020);
+    } catch (_e) {
+      // Ignore audio autoplay blocks
+    }
+  }
   function playAirBrakeHiss(intensity) {
     try {
       const nowMs = performance.now();
@@ -794,10 +838,134 @@
     setGear(GEARS[next]);
   }
 
+  const SIGNAL_ON_SEC = 0.35;
+  const SIGNAL_CYCLE_SEC = 0.69; // ~87 flashes/min (authentic HK / ECE turn signal cadence)
+
+  function syncTurnSignalVisuals() {
+    const m = busState.signalMode;
+    const lit = !!busState.signalLit;
+    const leftActive = m === 'left' || m === 'hazard';
+    const rightActive = m === 'right' || m === 'hazard';
+    const leftOn = leftActive && lit;
+    const rightOn = rightActive && lit;
+
+    if (leftSignalMat) leftSignalMat.color.setHex(leftOn ? 0xffb300 : 0x78350f);
+    if (rightSignalMat) rightSignalMat.color.setHex(rightOn ? 0xffb300 : 0x78350f);
+    if (leftDashSignalMat) leftDashSignalMat.color.setHex(leftOn ? 0x22c55e : 0x14532d);
+    if (rightDashSignalMat) rightDashSignalMat.color.setHex(rightOn ? 0x22c55e : 0x14532d);
+
+    if (hudSignalLeft) {
+      hudSignalLeft.className = leftOn
+        ? 'text-xs font-extrabold leading-none text-emerald-400 drop-shadow-[0_0_6px_rgba(52,211,153,0.95)]'
+        : leftActive
+          ? 'text-xs font-extrabold leading-none text-emerald-900'
+          : 'text-xs font-extrabold leading-none text-slate-600';
+    }
+    if (hudSignalRight) {
+      hudSignalRight.className = rightOn
+        ? 'text-xs font-extrabold leading-none text-emerald-400 drop-shadow-[0_0_6px_rgba(52,211,153,0.95)]'
+        : rightActive
+          ? 'text-xs font-extrabold leading-none text-emerald-900'
+          : 'text-xs font-extrabold leading-none text-slate-600';
+    }
+
+    if (btnSignalLeft) {
+      const isLeftBtnLit = m === 'left' && lit;
+      btnSignalLeft.className = m === 'left'
+        ? (isLeftBtnLit
+            ? 'min-h-[34px] flex items-center justify-center gap-1 rounded-lg bg-emerald-600 border border-emerald-300 text-white text-[11px] font-extrabold shadow-[0_0_10px_rgba(16,185,129,0.65)]'
+            : 'min-h-[34px] flex items-center justify-center gap-1 rounded-lg bg-emerald-950 border border-emerald-600 text-emerald-300 text-[11px] font-extrabold')
+        : 'min-h-[34px] flex items-center justify-center gap-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 text-[11px] font-extrabold';
+    }
+    if (btnSignalRight) {
+      const isRightBtnLit = m === 'right' && lit;
+      btnSignalRight.className = m === 'right'
+        ? (isRightBtnLit
+            ? 'min-h-[34px] flex items-center justify-center gap-1 rounded-lg bg-emerald-600 border border-emerald-300 text-white text-[11px] font-extrabold shadow-[0_0_10px_rgba(16,185,129,0.65)]'
+            : 'min-h-[34px] flex items-center justify-center gap-1 rounded-lg bg-emerald-950 border border-emerald-600 text-emerald-300 text-[11px] font-extrabold')
+        : 'min-h-[34px] flex items-center justify-center gap-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 text-[11px] font-extrabold';
+    }
+    if (btnSignalHazard) {
+      const isHazLit = m === 'hazard' && lit;
+      btnSignalHazard.className = m === 'hazard'
+        ? (isHazLit
+            ? 'min-h-[34px] flex items-center justify-center gap-1 rounded-lg bg-rose-600 border border-amber-300 text-white text-[11px] font-extrabold shadow-[0_0_10px_rgba(244,63,94,0.7)]'
+            : 'min-h-[34px] flex items-center justify-center gap-1 rounded-lg bg-rose-950 border border-rose-500 text-rose-200 text-[11px] font-extrabold')
+        : 'min-h-[34px] flex items-center justify-center gap-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 text-[11px] font-extrabold';
+    }
+  }
+
+  function setTurnSignal(mode, isAutoCancel) {
+    const next = ['off', 'left', 'right', 'hazard'].includes(mode) ? mode : 'off';
+    const prev = busState.signalMode;
+    busState.signalMode = next;
+    busState.signalCancelArmed = false;
+    busState.signalTimer = 0;
+
+    if (next === 'off') {
+      busState.signalLit = false;
+      if (prev !== 'off') playSignalRelayClick(false, !!isAutoCancel);
+    } else {
+      busState.signalLit = true;
+      // Arm auto-cancel immediately if driver already turned past 14 deg before tapping signal
+      if (next === 'left' && busState.steerDeg <= -14) busState.signalCancelArmed = true;
+      if (next === 'right' && busState.steerDeg >= 14) busState.signalCancelArmed = true;
+      playSignalRelayClick(true, false);
+    }
+    syncTurnSignalVisuals();
+  }
+
+  function toggleTurnSignal(mode) {
+    if (busState.signalMode === mode) {
+      setTurnSignal('off', false);
+    } else {
+      setTurnSignal(mode, false);
+    }
+  }
+
+  function updateTurnSignals(dt) {
+    const m = busState.signalMode;
+    if (m === 'off') {
+      if (busState.signalLit) {
+        busState.signalLit = false;
+        syncTurnSignalVisuals();
+      }
+      return;
+    }
+
+    // Authentic steering stalk auto-cancel (arms past +/-14 deg wheel angle, cancels when unwinding to +/-6.5 deg)
+    if (m === 'left') {
+      if (busState.steerDeg <= -14) {
+        busState.signalCancelArmed = true;
+      } else if (busState.signalCancelArmed && busState.steerDeg >= -6.5) {
+        setTurnSignal('off', true);
+        return;
+      }
+    } else if (m === 'right') {
+      if (busState.steerDeg >= 14) {
+        busState.signalCancelArmed = true;
+      } else if (busState.signalCancelArmed && busState.steerDeg <= 6.5) {
+        setTurnSignal('off', true);
+        return;
+      }
+    }
+
+    busState.signalTimer = (busState.signalTimer + dt) % SIGNAL_CYCLE_SEC;
+    const nextLit = busState.signalTimer < SIGNAL_ON_SEC;
+    if (nextLit !== busState.signalLit) {
+      busState.signalLit = nextLit;
+      playSignalRelayClick(nextLit, false);
+      syncTurnSignalVisuals();
+    }
+  }
+
   function handleHardwareAction(action) {
     if (wheelModalOpen) return;
     if (action === 'shiftUp') shiftGear(1);
     else if (action === 'shiftDown') shiftGear(-1);
+    else if (action === 'signalLeft') toggleTurnSignal('left');
+    else if (action === 'signalRight') toggleTurnSignal('right');
+    else if (action === 'signalHazard') toggleTurnSignal('hazard');
     else if (action === 'cycleCam') {
       const order = ['chase', 'driver', 'top'];
       setCameraMode(order[(order.indexOf(cameraMode) + 1) % order.length]);
@@ -1240,6 +1408,10 @@
     const stripeMat = new THREE.MeshLambertMaterial({ color: 0xf59e0b });
     const headMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
     brakeLightMat = new THREE.MeshBasicMaterial({ color: 0x991b1b });
+    leftSignalMat = new THREE.MeshBasicMaterial({ color: 0x78350f });
+    rightSignalMat = new THREE.MeshBasicMaterial({ color: 0x78350f });
+    leftDashSignalMat = new THREE.MeshBasicMaterial({ color: 0x14532d });
+    rightDashSignalMat = new THREE.MeshBasicMaterial({ color: 0x14532d });
     const tireMat = new THREE.MeshLambertMaterial({ color: 0x111827 });
     const rimMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
 
@@ -1581,6 +1753,52 @@
       addMirrorStalk(-1, -3.95, 1.72, -3.45, 0.44, 0.54, 0.14);
       addMirrorStalk(1, -3.80, 1.72, -3.45, 0.42, 0.54, 0.14);
     }
+
+    // 3D Amber Turn-Signal Lamps (Front, Rear, Side Repeaters visible in Wing Mirrors) + Driver Dash Telltales
+    const sigCfg = currentVehicleId === 'dd12'
+      ? { fx: 1.14, fy: 0.78, rx: 1.14, ry: 1.38, highRy: 3.92, sideY: 1.24, sideZs: [-4.95, 0.25, 4.65], dashY: 1.18, dashZ: BUS.zFront + 0.34, dashX: 0.68 }
+      : currentVehicleId === 'van'
+        ? { fx: 0.80, fy: 0.72, rx: 0.80, ry: 0.76, highRy: null, sideY: 0.90, sideZs: [-1.72], dashY: 1.03, dashZ: BUS.zFront + 0.30, dashX: 0.44 }
+        : currentVehicleId === 'car'
+          ? { fx: 0.80, fy: 0.66, rx: 0.80, ry: 0.72, highRy: null, sideY: 0.74, sideZs: [-1.18], dashY: 0.93, dashZ: -0.84, dashX: 0.40 }
+          : { fx: 1.00, fy: 0.72, rx: 1.00, ry: 0.85, highRy: null, sideY: 1.08, sideZs: [-2.65, 1.15], dashY: 1.12, dashZ: BUS.zFront + 0.28, dashX: 0.58 };
+
+    [-1, 1].forEach((sideSign) => {
+      const mat = sideSign < 0 ? leftSignalMat : rightSignalMat;
+      // Front wrap-around corner amber lamp
+      const frontSig = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.15, 0.12), mat);
+      frontSig.position.set(sideSign * sigCfg.fx, sigCfg.fy, BUS.zFront - 0.01);
+      cabShellGroup.add(frontSig);
+
+      // Rear amber turn lamp
+      const rearSig = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 0.10), mat);
+      rearSig.position.set(sideSign * sigCfg.rx, sigCfg.ry, BUS.zRear + 0.02);
+      cabShellGroup.add(rearSig);
+
+      // Upper rear high-mount amber corner lamp on 12m double-decker (authentic HK Enviro500!)
+      if (sigCfg.highRy !== null) {
+        const hiRear = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.08), mat);
+        hiRear.position.set(sideSign * (BUS.halfWidth - 0.16), sigCfg.highRy, BUS.zRear + 0.02);
+        cabShellGroup.add(hiRear);
+      }
+
+      // Side-body amber repeater lamps (visible in side mirrors and chase view)
+      sigCfg.sideZs.forEach((sz) => {
+        const sideRep = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.09, 0.22), mat);
+        sideRep.position.set(sideSign * (BUS.halfWidth + 0.02), sigCfg.sideY, sz);
+        cabShellGroup.add(sideRep);
+      });
+    });
+
+    // Subtle green left/right dashboard telltale LEDs visible in Driver View
+    const dashLedL = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.032, 0.03), leftDashSignalMat);
+    dashLedL.position.set(sigCfg.dashX - 0.12, sigCfg.dashY, sigCfg.dashZ);
+    driverDashGroup.add(dashLedL);
+    const dashLedR = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.032, 0.03), rightDashSignalMat);
+    dashLedR.position.set(sigCfg.dashX + 0.12, sigCfg.dashY, sigCfg.dashZ);
+    driverDashGroup.add(dashLedR);
+
+    syncTurnSignalVisuals();
 
     driverDashGroup.visible = (cameraMode === 'driver');
     cabShellGroup.visible = (cameraMode !== 'driver');
@@ -7551,6 +7769,7 @@
         }
       }
       busState.steerDeg = Math.max(-BUS.maxWheelAngleDeg, Math.min(BUS.maxWheelAngleDeg, busState.steerDeg));
+      updateTurnSignals(dt);
 
       // 2. Realistic Per-Vehicle Analog + Digital Throttle, Brake & Reverse
       const digitalGasHeld = !!(keys.ArrowUp || keys.KeyW || controls.holdGas);
@@ -8006,6 +8225,9 @@
     gearBtns.forEach((b) => {
       b.addEventListener('click', () => setGear(b.dataset.gear));
     });
+    if (btnSignalLeft) btnSignalLeft.addEventListener('click', () => toggleTurnSignal('left'));
+    if (btnSignalHazard) btnSignalHazard.addEventListener('click', () => toggleTurnSignal('hazard'));
+    if (btnSignalRight) btnSignalRight.addEventListener('click', () => toggleTurnSignal('right'));
 
     steerBtns.forEach((b) => {
       b.addEventListener('click', () => {
@@ -8348,6 +8570,9 @@
       if (e.code === 'KeyR' && !e.repeat) resetScenario();
       if (e.code === 'KeyE' && !e.repeat) shiftGear(1);
       if (e.code === 'KeyQ' && !e.repeat) shiftGear(-1);
+      if ((e.code === 'Comma' || e.code === 'BracketLeft') && !e.repeat) toggleTurnSignal('left');
+      if ((e.code === 'Period' || e.code === 'BracketRight') && !e.repeat) toggleTurnSignal('right');
+      if (e.code === 'KeyH' && !e.repeat) toggleTurnSignal('hazard');
       if (e.code === 'KeyC' && !e.repeat) {
         const order = ['chase', 'driver', 'top'];
         setCameraMode(order[(order.indexOf(cameraMode) + 1) % order.length]);

@@ -47,6 +47,9 @@
     buttons: {
       shiftUp: null,      // { deviceId, button }
       shiftDown: null,
+      signalLeft: null,
+      signalRight: null,
+      signalHazard: null,
       lookLeft: null,
       lookRight: null,
       cycleCam: null,

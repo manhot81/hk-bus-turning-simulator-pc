@@ -112,6 +112,7 @@
       <!-- Bottom Status Pill -->
       <div class="absolute bottom-2 left-2 pointer-events-none z-10">
         <div class="inline-flex items-center gap-2 bg-slate-900/88 border border-slate-600 rounded-lg px-2.5 py-1 text-[11px] shadow-lg">
+          <span id="hudSignalLeft" class="text-xs font-extrabold leading-none text-slate-600 transition-colors" title="Left Turn Signal (左燈)">◀</span>
           <span id="statusDot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
           <span id="statusText" class="font-bold text-emerald-300 uppercase">Clean</span>
           <span class="text-slate-500">|</span>
@@ -124,6 +125,7 @@
           <span id="hudDoubleWhiteBadge" class="font-bold px-1.5 py-0.2 rounded bg-slate-800 text-slate-300 text-[10px] tabular-nums" title="Rear wheel touches on Double White Line (雙白線)">DW:0</span>
           <span class="text-slate-500">|</span>
           <span id="inputSourceBadge" class="text-[10px] font-semibold text-slate-300">KB / Mouse</span>
+          <span id="hudSignalRight" class="text-xs font-extrabold leading-none text-slate-600 transition-colors" title="Right Turn Signal (右燈)">▶</span>
         </div>
       </div>
 
@@ -187,6 +189,25 @@
           <button data-deg="0" class="steer-btn text-xs font-bold rounded-lg bg-slate-700 hover:bg-slate-600 border border-slate-500 text-white">0°</button>
           <button data-deg="25" class="steer-btn text-xs font-bold rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200">+25°</button>
           <button data-deg="40" class="steer-btn text-xs font-bold rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200">+40°</button>
+        </div>
+
+        <!-- Turn Signal / Indicator Controls (左燈 · 死火燈 · 右燈) -->
+        <div class="grid grid-cols-3 gap-1.5 w-full" role="group" aria-label="Turn signal controls">
+          <button id="btnSignalLeft" type="button" class="min-h-[34px] flex items-center justify-center gap-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 text-[11px] font-extrabold transition-colors" title="Toggle Left Turn Signal (Keys: , or [ · Auto-cancels after turn)">
+            <span>◀</span>
+            <span>Left</span>
+            <span class="text-[9px] text-slate-400 font-mono">,</span>
+          </button>
+          <button id="btnSignalHazard" type="button" class="min-h-[34px] flex items-center justify-center gap-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 text-[11px] font-extrabold transition-colors" title="Toggle Hazard Lights (Key: H)">
+            <span>⚠</span>
+            <span>Hazard</span>
+            <span class="text-[9px] text-slate-400 font-mono">H</span>
+          </button>
+          <button id="btnSignalRight" type="button" class="min-h-[34px] flex items-center justify-center gap-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 text-[11px] font-extrabold transition-colors" title="Toggle Right Turn Signal (Keys: . or ] · Auto-cancels after turn)">
+            <span class="text-[9px] text-slate-400 font-mono">.</span>
+            <span>Right</span>
+            <span>▶</span>
+          </button>
         </div>
       </div>
 
@@ -355,7 +376,7 @@
       </div>
 
       <div class="desktop-only text-[10px] text-slate-400 text-center pb-1">
-        A/D steer · W/S gas/brake · Q/E gear (R/N/D) · C cam · R reset · F11 fullscreen
+        A/D steer · W/S gas/brake · ,/. or [/] signal · H hazard · Q/E gear · C cam · R reset
       </div>
     </aside>
   </div>
@@ -522,6 +543,18 @@
             <button data-btn-action="shiftDown" class="btn-bind-action bg-slate-900 hover:bg-slate-700 border border-slate-600 rounded-lg p-2 text-left">
               <div class="text-[10px] text-slate-400">Shift Down (D→N→R)</div>
               <div id="btnLabel_shiftDown" class="font-mono font-bold text-amber-300 text-[11px] truncate">Unbound</div>
+            </button>
+            <button data-btn-action="signalLeft" class="btn-bind-action bg-slate-900 hover:bg-slate-700 border border-slate-600 rounded-lg p-2 text-left">
+              <div class="text-[10px] text-slate-400">Left Signal (◀ 左燈)</div>
+              <div id="btnLabel_signalLeft" class="font-mono font-bold text-emerald-300 text-[11px] truncate">Unbound</div>
+            </button>
+            <button data-btn-action="signalRight" class="btn-bind-action bg-slate-900 hover:bg-slate-700 border border-slate-600 rounded-lg p-2 text-left">
+              <div class="text-[10px] text-slate-400">Right Signal (▶ 右燈)</div>
+              <div id="btnLabel_signalRight" class="font-mono font-bold text-emerald-300 text-[11px] truncate">Unbound</div>
+            </button>
+            <button data-btn-action="signalHazard" class="btn-bind-action bg-slate-900 hover:bg-slate-700 border border-slate-600 rounded-lg p-2 text-left">
+              <div class="text-[10px] text-slate-400">Hazard Lights (⚠ 死火燈)</div>
+              <div id="btnLabel_signalHazard" class="font-mono font-bold text-rose-300 text-[11px] truncate">Unbound</div>
             </button>
             <button data-btn-action="lookLeft" class="btn-bind-action bg-slate-900 hover:bg-slate-700 border border-slate-600 rounded-lg p-2 text-left">
               <div class="text-[10px] text-slate-400">Look Left (Hold)</div>
