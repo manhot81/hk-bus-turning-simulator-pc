@@ -2580,88 +2580,30 @@
     frontWheelPivots = [flPivot, frPivot];
     wheelMeshes.push(flWheel, frWheel);
 
-    // Authentic HKSM Wheel-Arch Mudguards & Hanging Rubber Mudflaps (尾轆/前轆泥擋 — key mirror indicator for L-Parking & 3-Point Turn!)
-    const mudRubberMat = new THREE.MeshLambertMaterial({ color: 0x0f172a });
-    const mudArchMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
-    const mudTrimMat = new THREE.MeshBasicMaterial({ color: 0xf1f5f9 }); // Crisp reflective outer strip so mudguard edge pops in L/R wing mirrors
-    const mudAmberMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
-    const isCommercial = currentVehicleId === 'bus' || currentVehicleId === 'dd12' || currentVehicleId === 'van';
+    // Authentic HKSM Rear Wheel Mudguard (clean black rubber flap behind rear tire + crisp yellow outer edge strip visible in wing mirrors)
+    const mudRubberMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+    const mudYellowMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
     const rW = BUS.wheelRadius;
-    const archR = rW + (currentVehicleId === 'car' ? 0.055 : 0.075);
-    const archOut = currentVehicleId === 'car' ? 0.085 : (currentVehicleId === 'van' ? 0.115 : 0.145);
-    const archThick = currentVehicleId === 'car' ? 0.04 : 0.055;
+    const rearmostAxleZ = rearAxles[rearAxles.length - 1];
+    const flapZ = rearmostAxleZ + rW + (currentVehicleId === 'car' ? 0.06 : 0.14);
+    const flapBotY = currentVehicleId === 'car' ? 0.14 : 0.16;
+    const flapH = currentVehicleId === 'car' ? 0.14 : (currentVehicleId === 'van' ? 0.17 : 0.21);
+    const flapMidY = flapBotY + flapH * 0.5;
+    const tireOuterX = BUS.halfWidth + 0.01 + tw * 0.5;
+    const flapW = tw + 0.04;
+    const yellowOut = currentVehicleId === 'car' ? 0.036 : (currentVehicleId === 'van' ? 0.044 : 0.052);
 
-    const addWheelMudguard = (sideSign, axleZ, isRear, addHangingFlap) => {
-      const mg = new THREE.Group();
-      const baseX = sideSign * (BUS.halfWidth + archOut * 0.52);
+    [-1, 1].forEach((sideSign) => {
+      // Dark rubber mudflap tucked cleanly behind the rear tire (does not cover the wheel)
+      const flap = new THREE.Mesh(new THREE.BoxGeometry(flapW, flapH, 0.024), mudRubberMat);
+      flap.position.set(sideSign * (tireOuterX - flapW * 0.5), flapMidY, flapZ);
+      busGroup.add(flap);
 
-      // 1. Curved multi-segment rubber wheel-arch flare protruding cleanly outside the body flank
-      const segs = 10;
-      const startAng = -0.18;
-      const endAng = Math.PI + 0.18;
-      const dAng = (endAng - startAng) / segs;
-      for (let i = 0; i < segs; i++) {
-        const aMid = startAng + (i + 0.5) * dAng;
-        const segLen = archR * dAng * 1.12;
-        const yPos = rW + Math.sin(aMid) * archR;
-        const zPos = axleZ - Math.cos(aMid) * archR;
-        if (yPos < 0.10) continue;
-        const piece = new THREE.Mesh(new THREE.BoxGeometry(archOut, archThick, segLen), mudArchMat);
-        piece.position.set(baseX, yPos, zPos);
-        piece.rotation.x = -(aMid - Math.PI / 2);
-        mg.add(piece);
-
-        // Subtle outer reflective lip on the upper-rear arch shoulder so rear mudguard silhouette is crisp in mirrors
-        if (isRear && i >= 4 && i <= 8) {
-          const lip = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.024, segLen * 0.96), mudTrimMat);
-          lip.position.set(sideSign * (BUS.halfWidth + archOut + 0.004), yPos, zPos);
-          lip.rotation.x = -(aMid - Math.PI / 2);
-          mg.add(lip);
-        }
-      }
-
-      // 2. Vertical hanging rubber mudflap behind wheel (especially prominent on rear wheels for HKSM mirror alignment)
-      if (addHangingFlap) {
-        const flapW = tw + (isCommercial ? 0.08 : 0.05);
-        const flapTopY = isRear ? (rW * 0.98) : (rW * 0.78);
-        const flapBotY = isRear ? (currentVehicleId === 'car' ? 0.14 : 0.11) : (currentVehicleId === 'car' ? 0.16 : 0.15);
-        const flapH = Math.max(0.14, flapTopY - flapBotY);
-        const flapZ = axleZ + rW + (isRear ? 0.055 : 0.095); // Extra clearance on front wheels for full 45° steering lock
-        const flapX = sideSign * (BUS.halfWidth + archOut - flapW * 0.45);
-        const flap = new THREE.Mesh(new THREE.BoxGeometry(flapW, flapH, 0.026), mudRubberMat);
-        flap.position.set(flapX, flapBotY + flapH / 2, flapZ);
-        mg.add(flap);
-
-        // High-contrast HKSM indicator strip along the outer & bottom edge of rear mudflaps (easily visible in upper & lower wing mirrors)
-        if (isRear) {
-          const outerEdgeX = sideSign * (BUS.halfWidth + archOut + 0.008);
-          const sideStrip = new THREE.Mesh(new THREE.BoxGeometry(0.018, flapH * 0.88, 0.032), mudTrimMat);
-          sideStrip.position.set(outerEdgeX, flapBotY + flapH * 0.48, flapZ);
-          mg.add(sideStrip);
-
-          const botStrip = new THREE.Mesh(new THREE.BoxGeometry(flapW * 0.94, 0.032, 0.030), mudTrimMat);
-          botStrip.position.set(flapX, flapBotY + 0.022, flapZ);
-          mg.add(botStrip);
-
-          // Tiny amber outer marker pip at mid-height of rear mudguard (classic HKSM training reference point!)
-          const markerPip = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.055, 0.055), mudAmberMat);
-          markerPip.position.set(outerEdgeX + sideSign * 0.006, flapBotY + flapH * 0.72, flapZ);
-          mg.add(markerPip);
-        }
-      }
-
-      busGroup.add(mg);
-    };
-
-    // Mount mudguards on BOTH left & right sides of every rear axle (hanging mudflap on rearmost axle + arch flare on tandem axles)
-    rearAxles.forEach((az, idx) => {
-      const isRearmost = idx === rearAxles.length - 1;
-      addWheelMudguard(-1, az, true, isRearmost);
-      addWheelMudguard(1, az, true, isRearmost);
+      // Sleek bright yellow outer edge strip just outside the tire line so L/R wing mirrors see it cleanly unobstructed
+      const yellowEdge = new THREE.Mesh(new THREE.BoxGeometry(yellowOut, flapH, 0.028), mudYellowMat);
+      yellowEdge.position.set(sideSign * (tireOuterX + yellowOut * 0.5), flapMidY, flapZ);
+      busGroup.add(yellowEdge);
     });
-    // Mount front wheel-arch mudguards & splash flaps
-    addWheelMudguard(-1, BUS.zFrontAxle, false, true);
-    addWheelMudguard(1, BUS.zFrontAxle, false, true);
 
     // Reference Lines (scaled to active vehicle shoulder & left door)
     refsGroup = new THREE.Group();
