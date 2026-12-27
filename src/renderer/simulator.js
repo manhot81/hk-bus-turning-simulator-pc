@@ -5655,6 +5655,73 @@
         }
       };
 
+      // Spatial grid of route centerline segments to reject 2D-projected elevated flyover/overpass kerbs (e.g. Sha Tin Rd viaduct crossing Sha Tin Wai Rd)
+      const routeSegGrid = new Map();
+      const segCell = 40;
+      for (let i = 0; i < nLoop; i++) {
+        const s0 = samples[i];
+        const s1 = samples[(i + 1) % nLoop];
+        const seg = [s0.x, s0.z, s1.x, s1.z, s0.nLanes || 2];
+        const x0 = Math.floor(Math.min(s0.x, s1.x) / segCell);
+        const x1 = Math.floor(Math.max(s0.x, s1.x) / segCell);
+        const z0 = Math.floor(Math.min(s0.z, s1.z) / segCell);
+        const z1 = Math.floor(Math.max(s0.z, s1.z) / segCell);
+        for (let gx = x0; gx <= x1; gx++) {
+          for (let gz = z0; gz <= z1; gz++) {
+            const k = `${gx},${gz}`;
+            let a = routeSegGrid.get(k);
+            if (!a) { a = []; routeSegGrid.set(k, a); }
+            a.push(seg);
+          }
+        }
+      }
+      const kerbSegCrossesRoute = (ax, az, bx, bz) => {
+        const x0 = Math.floor(Math.min(ax, bx) / segCell);
+        const x1 = Math.floor(Math.max(ax, bx) / segCell);
+        const z0 = Math.floor(Math.min(az, bz) / segCell);
+        const z1 = Math.floor(Math.max(az, bz) / segCell);
+        const rX = bx - ax;
+        const rZ = bz - az;
+        for (let gx = x0; gx <= x1; gx++) {
+          for (let gz = z0; gz <= z1; gz++) {
+            const segs = routeSegGrid.get(`${gx},${gz}`);
+            if (!segs) continue;
+            for (let i = 0; i < segs.length; i++) {
+              const sg = segs[i];
+              const sX = sg[2] - sg[0];
+              const sZ = sg[3] - sg[1];
+              const denom = rX * sZ - rZ * sX;
+              if (Math.abs(denom) < 1e-8) continue;
+              const t = ((sg[0] - ax) * sZ - (sg[1] - az) * sX) / denom;
+              if (t < 0 || t > 1) continue;
+              const u = ((sg[0] - ax) * rZ - (sg[1] - az) * rX) / denom;
+              if (u >= 0 && u <= 1) return true;
+            }
+          }
+        }
+        return false;
+      };
+      const isDeepInsideWideLane = (px, pz) => {
+        const cx = Math.floor(px / CSDI_CELL);
+        const cz = Math.floor(pz / CSDI_CELL);
+        for (let dx = -1; dx <= 1; dx++) {
+          for (let dz = -1; dz <= 1; dz++) {
+            const arr = csdiRouteGrid.get(`${cx + dx},${cz + dz}`);
+            if (!arr) continue;
+            for (let k = 0; k < arr.length; k++) {
+              const s = arr[k];
+              if ((s.nLanes || 2) < 3) continue;
+              const vx = px - s.x;
+              const vz = pz - s.z;
+              if (Math.abs(vx * s.tx + vz * s.tz) <= 3.0 && Math.abs(vx * s.rx + vz * s.rz) < 2.35) {
+                return true;
+              }
+            }
+          }
+        }
+        return false;
+      };
+
       const routeCsdiKerbs = [];
       const rbClipR = rbCfg ? (rbOuterR - 0.35) : 0;
       for (let ci = 0; ci < csdiData.kerbs.length; ci++) {
@@ -5664,23 +5731,32 @@
         if (distToThisRoute(mid[0], mid[1], 62) > 60 && distToThisRoute(ch[0][0], ch[0][1], 62) > 60 && distToThisRoute(ch[ch.length - 1][0], ch[ch.length - 1][1], 62) > 60) {
           continue;
         }
-        // Clip out any rogue CSDI kerb stub protruding inside the roundabout circulating carriageway (e.g. Sun Tin Wai kerb #246)
-        const subChains = [];
-        if (rbCfg) {
-          let sub = [];
+        // Reject short isolated kerb stubs sitting deep inside a 3+ lane carriageway (e.g. mid-road refuge noses on Sha Tin Wai Rd)
+        let chainLen = 0;
+        for (let k = 0; k < ch.length - 1; k++) chainLen += Math.hypot(ch[k + 1][0] - ch[k][0], ch[k + 1][1] - ch[k][1]);
+        if (chainLen <= 32.0) {
+          let intrudesLane = false;
           for (let k = 0; k < ch.length; k++) {
-            const p = ch[k];
-            if (Math.hypot(p[0] - rbCfg.x, p[1] - rbCfg.z) < rbClipR) {
-              if (sub.length >= 2) subChains.push(sub);
-              sub = [];
-            } else {
-              sub.push(p);
-            }
+            if (isDeepInsideWideLane(ch[k][0], ch[k][1])) { intrudesLane = true; break; }
           }
-          if (sub.length >= 2) subChains.push(sub);
-        } else {
-          subChains.push(ch);
+          if (intrudesLane) continue;
         }
+        // Clip out any segment crossing the drivable route centerline (elevated flyover/viaduct kerbs) or protruding inside the roundabout ring
+        const subChains = [];
+        let sub = [];
+        const ptBlocked = (p) => (rbCfg && Math.hypot(p[0] - rbCfg.x, p[1] - rbCfg.z) < rbClipR);
+        for (let k = 0; k < ch.length - 1; k++) {
+          const pA = ch[k];
+          const pB = ch[k + 1];
+          if (ptBlocked(pA) || ptBlocked(pB) || kerbSegCrossesRoute(pA[0], pA[1], pB[0], pB[1])) {
+            if (sub.length >= 2) subChains.push(sub);
+            sub = [];
+          } else {
+            if (sub.length === 0) sub.push(pA);
+            sub.push(pB);
+          }
+        }
+        if (sub.length >= 2) subChains.push(sub);
         for (let scIdx = 0; scIdx < subChains.length; scIdx++) {
           const sch = subChains[scIdx];
           routeCsdiKerbs.push(sch);
