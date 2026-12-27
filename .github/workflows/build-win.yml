@@ -51,7 +51,7 @@ jobs:
           if ($env:BRANCH_NAME -eq "feat/v1.8-next") {
             $tag = "v1.8.0-dev"
             $title = "HK Driving & Bus Turning Simulator 3D (v1.8 Dev Preview)"
-            $notes = "Feature development build on feat/v1.8-next (keeps v1.0–v1.7 stable untouched). Fixes ground-level Sha Tin Road viaduct kerbs & mid-road stubs across Sha Tin Wai Road, aligns 新田圍線 lanes/curbs/medians/Garden Rivera apron with 麗豪線 on all shared roads, restores the Garden Rivera → Sha Kok Estate slip-road traffic light (NT050) on 麗豪線 with paired sidewalk & splitter-island poles, and adds an aligned HK white stop line across all forward lanes at every traffic light."
+            $notes = "Feature development build on feat/v1.8-next (keeps v1.0–v1.7 stable untouched). Adds realistic per-vehicle procedural Engine Sound (7m Bus diesel, 12m Double-Deck heavy diesel + Voith retarder, HiAce turbo-diesel, 4-Door petrol with live RPM shifts & hill-start biting-point load), louder mechanical Turn Signal tick-tock relay sound, top-bar Sound toggle (M), white stop lines at every traffic light, Garden Rivera NT050 slip-road signal on 麗豪線, and Sha Tin Wai Road viaduct/curb fixes."
             $extra = "--prerelease"
           } elseif ($env:BRANCH_NAME -eq "feat/v1.7-next") {
             $tag = "v1.7.0-dev"

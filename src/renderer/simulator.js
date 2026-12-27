@@ -337,6 +337,7 @@
   const vehicleSelect = document.getElementById('vehicleSelect');
   const scenarioSelect = document.getElementById('scenarioSelect');
   const camModeBtns = document.querySelectorAll('.cam-mode-btn');
+  const toggleSound = document.getElementById('toggleSound');
   const toggleTraffic = document.getElementById('toggleTraffic');
   const toggleTrails = document.getElementById('toggleTrails');
   const toggleRefs = document.getElementById('toggleRefs');
@@ -661,66 +662,439 @@
     : null;
 
   // =========================================================================
-  // 3. SUBTLE AUDIO CUE FOR CURB HIT, LINE TOUCH, AIR BRAKE, HANDBRAKE & RELAY
+  // 3. PROCEDURAL VEHICLE ENGINE SOUND, TURN SIGNAL RELAY & CABIN AUDIO
   // =========================================================================
-  function playHandbrakeSound(engaged, isAirBrake) {
+  let masterGain = null;
+  let soundEnabled = true;
+  try {
+    const savedSnd = localStorage.getItem('hkBusSimSoundOn');
+    if (savedSnd === '0' || savedSnd === 'false') soundEnabled = false;
+  } catch (_e) { /* ignore storage errors */ }
+
+  const ENGINE_PROFILES = {
+    bus: {
+      // 7m Toyota Coaster 4.0L 4-cyl Turbo Diesel
+      idleRpm: 740,
+      shiftRpm: 2380,
+      maxRpm: 2700,
+      cylFactor: 2.0,
+      mainType: 'sawtooth',
+      harmType: 'triangle',
+      subGain: 0.44,
+      mainGain: 0.34,
+      harmGain: 0.22,
+      clatterGain: 0.14,
+      clatterFreq: 760,
+      lpIdle: 175,
+      lpLoad: 640,
+      lpQ: 1.8,
+      turboFreq: 1350,
+      turboGain: 0.022,
+      retarderFreq: 175,
+      retarderGain: 0.065,
+      baseVol: 0.20,
+      loadVol: 0.14,
+      rpmTauUp: 0.24,
+      rpmTauDown: 0.34
+    },
+    dd12: {
+      // 12m Enviro500 MMC 8.9L 6-cyl Heavy Diesel + Voith Retarder
+      idleRpm: 600,
+      shiftRpm: 2020,
+      maxRpm: 2300,
+      cylFactor: 3.0,
+      mainType: 'sawtooth',
+      harmType: 'sawtooth',
+      subGain: 0.52,
+      mainGain: 0.36,
+      harmGain: 0.18,
+      clatterGain: 0.16,
+      clatterFreq: 620,
+      lpIdle: 145,
+      lpLoad: 520,
+      lpQ: 2.1,
+      turboFreq: 1180,
+      turboGain: 0.026,
+      retarderFreq: 225,
+      retarderGain: 0.095,
+      baseVol: 0.22,
+      loadVol: 0.15,
+      rpmTauUp: 0.34,
+      rpmTauDown: 0.44
+    },
+    van: {
+      // HiAce 2.8L 4-cyl Turbo Diesel
+      idleRpm: 780,
+      shiftRpm: 2850,
+      maxRpm: 3250,
+      cylFactor: 2.0,
+      mainType: 'sawtooth',
+      harmType: 'triangle',
+      subGain: 0.36,
+      mainGain: 0.32,
+      harmGain: 0.24,
+      clatterGain: 0.11,
+      clatterFreq: 920,
+      lpIdle: 210,
+      lpLoad: 780,
+      lpQ: 1.5,
+      turboFreq: 1580,
+      turboGain: 0.018,
+      retarderFreq: 0,
+      retarderGain: 0,
+      baseVol: 0.17,
+      loadVol: 0.13,
+      rpmTauUp: 0.16,
+      rpmTauDown: 0.24
+    },
+    car: {
+      // 4-Door 1.5L 4-cyl Petrol Auto (smooth quiet cabin purr)
+      idleRpm: 700,
+      shiftRpm: 3350,
+      maxRpm: 4200,
+      cylFactor: 2.0,
+      mainType: 'triangle',
+      harmType: 'sine',
+      subGain: 0.30,
+      mainGain: 0.36,
+      harmGain: 0.22,
+      clatterGain: 0.025,
+      clatterFreq: 1150,
+      lpIdle: 165,
+      lpLoad: 720,
+      lpQ: 1.1,
+      turboFreq: 0,
+      turboGain: 0,
+      retarderFreq: 0,
+      retarderGain: 0,
+      baseVol: 0.14,
+      loadVol: 0.13,
+      rpmTauUp: 0.10,
+      rpmTauDown: 0.18
+    }
+  };
+
+  const engineAudio = {
+    started: false,
+    vehicleId: null,
+    rpm: 740,
+    outGain: null,
+    lpFilter: null,
+    subOsc: null,
+    mainOsc: null,
+    harmOsc: null,
+    subGain: null,
+    mainGain: null,
+    harmGain: null,
+    clatterSrc: null,
+    clatterFilter: null,
+    clatterGain: null,
+    turboOsc: null,
+    turboGain: null,
+    retOsc: null,
+    retGain: null
+  };
+
+  function ensureAudioContext() {
     try {
       const AudioCtor = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtor) return;
-      if (!audioCtx) audioCtx = new AudioCtor();
-      if (audioCtx.state === 'suspended') audioCtx.resume();
+      if (!AudioCtor) return null;
+      if (!audioCtx) {
+        audioCtx = new AudioCtor();
+        masterGain = audioCtx.createGain();
+        masterGain.gain.setValueAtTime(soundEnabled ? 0.72 : 0.0, audioCtx.currentTime);
+        masterGain.connect(audioCtx.destination);
+      }
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+      return audioCtx;
+    } catch (_e) {
+      return null;
+    }
+  }
+
+  function setSoundEnabled(on, persist) {
+    soundEnabled = !!on;
+    if (toggleSound) toggleSound.checked = soundEnabled;
+    if (persist) {
+      try { localStorage.setItem('hkBusSimSoundOn', soundEnabled ? '1' : '0'); } catch (_e) { /* ignore */ }
+    }
+    if (soundEnabled) ensureAudioContext();
+    if (audioCtx && masterGain) {
       const now = audioCtx.currentTime;
+      masterGain.gain.setTargetAtTime(soundEnabled ? 0.72 : 0.0, now, 0.035);
+    }
+  }
+
+  function applyEngineProfileTypes(vehId) {
+    if (!engineAudio.started || !audioCtx) return;
+    const p = ENGINE_PROFILES[vehId] || ENGINE_PROFILES.bus;
+    engineAudio.vehicleId = vehId;
+    const now = audioCtx.currentTime;
+    try {
+      engineAudio.mainOsc.type = p.mainType;
+      engineAudio.harmOsc.type = p.harmType;
+      engineAudio.subGain.gain.setTargetAtTime(p.subGain, now, 0.06);
+      engineAudio.mainGain.gain.setTargetAtTime(p.mainGain, now, 0.06);
+      engineAudio.harmGain.gain.setTargetAtTime(p.harmGain, now, 0.06);
+      engineAudio.clatterFilter.frequency.setTargetAtTime(p.clatterFreq, now, 0.06);
+      engineAudio.lpFilter.Q.setTargetAtTime(p.lpQ, now, 0.06);
+    } catch (_e) { /* ignore */ }
+  }
+
+  function ensureEngineAudio() {
+    if (engineAudio.started) return true;
+    const ctx = ensureAudioContext();
+    if (!ctx || !masterGain) return false;
+    try {
+      const p = ENGINE_PROFILES[currentVehicleId] || ENGINE_PROFILES.bus;
+      const now = ctx.currentTime;
+
+      const outGain = ctx.createGain();
+      outGain.gain.setValueAtTime(0.0001, now);
+      outGain.connect(masterGain);
+
+      const lpFilter = ctx.createBiquadFilter();
+      lpFilter.type = 'lowpass';
+      lpFilter.frequency.setValueAtTime(p.lpIdle, now);
+      lpFilter.Q.setValueAtTime(p.lpQ, now);
+      lpFilter.connect(outGain);
+
+      // Sub-octave warmth (sine) + primary firing fundamental + 2nd harmonic
+      const subOsc = ctx.createOscillator();
+      const mainOsc = ctx.createOscillator();
+      const harmOsc = ctx.createOscillator();
+      subOsc.type = 'sine';
+      mainOsc.type = p.mainType;
+      harmOsc.type = p.harmType;
+
+      const subGain = ctx.createGain();
+      const mainGain = ctx.createGain();
+      const harmGain = ctx.createGain();
+      subGain.gain.setValueAtTime(p.subGain, now);
+      mainGain.gain.setValueAtTime(p.mainGain, now);
+      harmGain.gain.setValueAtTime(p.harmGain, now);
+
+      subOsc.connect(subGain); subGain.connect(lpFilter);
+      mainOsc.connect(mainGain); mainGain.connect(lpFilter);
+      harmOsc.connect(harmGain); harmGain.connect(lpFilter);
+
+      // Soft filtered diesel combustion clatter noise (looping 1.5s pink-ish noise buffer)
+      const sr = ctx.sampleRate || 44100;
+      const nLen = Math.floor(sr * 1.5);
+      const nBuf = ctx.createBuffer(1, nLen, sr);
+      const ch = nBuf.getChannelData(0);
+      let b0 = 0, b1 = 0, b2 = 0;
+      for (let i = 0; i < nLen; i++) {
+        const w = Math.random() * 2 - 1;
+        b0 = 0.997 * b0 + w * 0.029;
+        b1 = 0.985 * b1 + w * 0.032;
+        b2 = 0.950 * b2 + w * 0.048;
+        ch[i] = Math.max(-1, Math.min(1, (b0 + b1 + b2 + w * 0.18) * 1.4));
+      }
+      const clatterSrc = ctx.createBufferSource();
+      clatterSrc.buffer = nBuf;
+      clatterSrc.loop = true;
+      const clatterFilter = ctx.createBiquadFilter();
+      clatterFilter.type = 'bandpass';
+      clatterFilter.frequency.setValueAtTime(p.clatterFreq, now);
+      clatterFilter.Q.setValueAtTime(1.1, now);
+      const clatterGain = ctx.createGain();
+      clatterGain.gain.setValueAtTime(p.clatterGain * 0.5, now);
+      clatterSrc.connect(clatterFilter);
+      clatterFilter.connect(clatterGain);
+      clatterGain.connect(outGain);
+
+      // Subtle turbocharger spool whistle under load (diesel buses & van)
+      const turboOsc = ctx.createOscillator();
+      turboOsc.type = 'sine';
+      turboOsc.frequency.setValueAtTime(p.turboFreq || 1300, now);
+      const turboGain = ctx.createGain();
+      turboGain.gain.setValueAtTime(0.0, now);
+      turboOsc.connect(turboGain);
+      turboGain.connect(outGain);
+
+      // Subtle hydraulic retarder deceleration hum (7m Coaster / 12m Enviro500)
+      const retOsc = ctx.createOscillator();
+      retOsc.type = 'triangle';
+      retOsc.frequency.setValueAtTime(p.retarderFreq || 180, now);
+      const retGain = ctx.createGain();
+      retGain.gain.setValueAtTime(0.0, now);
+      retOsc.connect(retGain);
+      retGain.connect(outGain);
+
+      subOsc.start(now);
+      mainOsc.start(now);
+      harmOsc.start(now);
+      clatterSrc.start(now);
+      turboOsc.start(now);
+      retOsc.start(now);
+
+      Object.assign(engineAudio, {
+        started: true,
+        vehicleId: currentVehicleId,
+        rpm: p.idleRpm,
+        outGain, lpFilter,
+        subOsc, mainOsc, harmOsc,
+        subGain, mainGain, harmGain,
+        clatterSrc, clatterFilter, clatterGain,
+        turboOsc, turboGain,
+        retOsc, retGain
+      });
+      return true;
+    } catch (_e) {
+      return false;
+    }
+  }
+
+  function updateEngineSound(dt, pt, gasAmount, brakeAmount) {
+    if (!soundEnabled) return;
+    if (!engineAudio.started) {
+      if (!ensureEngineAudio()) return;
+    }
+    if (!audioCtx || audioCtx.state !== 'running') return;
+    if (engineAudio.vehicleId !== currentVehicleId) {
+      applyEngineProfileTypes(currentVehicleId);
+    }
+
+    const p = ENGINE_PROFILES[currentVehicleId] || ENGINE_PROFILES.bus;
+    const dyn = BUS.dynamics || VEHICLES.bus.dynamics;
+    const absKmh = Math.abs(busState.speed) * 3.6;
+    const effGas = busState.effGas || 0;
+    const now = audioCtx.currentTime;
+
+    if (wheelModalOpen || document.hidden) {
+      engineAudio.outGain.gain.setTargetAtTime(0.0, now, 0.08);
+      return;
+    }
+
+    // Compute realistic target RPM based on gear (N / D1..D4 / R), speed, throttle, shift dip & Hill-Start biting-point load
+    let targetRpm = p.idleRpm;
+    if (controls.gear === 'N') {
+      const revIn = Math.max(effGas, gasAmount * 0.85);
+      targetRpm = p.idleRpm + revIn * (p.maxRpm - p.idleRpm) * 0.80;
+    } else if (controls.gear === 'R' || busState.speed < -0.15) {
+      const revRatio = Math.min(1, absKmh / 14.0);
+      const slip = effGas * 620 * Math.max(0, 1 - absKmh / 8.0);
+      targetRpm = p.idleRpm + revRatio * (p.shiftRpm - p.idleRpm) * 0.85 + slip;
+    } else {
+      const gears = (dyn.gearsKmh && dyn.gearsKmh.length >= 4) ? dyn.gearsKmh : [0, 15, 29, 44];
+      const gIdx = Math.max(0, Math.min(gears.length - 1, (busState.autoGear || 1) - 1));
+      const gTop = gIdx < gears.length - 1 ? gears[gIdx + 1] : Math.max(58, gears[gIdx] + 22);
+      const gFloor = gIdx === 0 ? 0 : gears[gIdx] * 0.52;
+      const inGearFrac = Math.max(0, Math.min(1.12, (absKmh - gFloor) / Math.max(8, gTop - gFloor)));
+      const gearBaseRpm = p.idleRpm + inGearFrac * (p.shiftRpm - p.idleRpm);
+      // Torque-converter slip & Hill-Start biting-point load against Handbrake (P)
+      const hbSlip = busState.handbrakeOn ? 880 : 580;
+      const tcSlip = effGas * hbSlip * Math.max(0, 1 - absKmh / 16.0);
+      const shiftDip = (busState.shiftTimer > 0) ? -240 : 0;
+      targetRpm = Math.max(p.idleRpm, gearBaseRpm + tcSlip + shiftDip);
+    }
+    targetRpm = Math.max(p.idleRpm * 0.94, Math.min(p.maxRpm, targetRpm));
+
+    const tau = targetRpm > engineAudio.rpm ? p.rpmTauUp : p.rpmTauDown;
+    engineAudio.rpm += (targetRpm - engineAudio.rpm) * (1 - Math.exp(-dt / Math.max(0.03, tau)));
+
+    const rpmNorm = Math.max(0, Math.min(1, (engineAudio.rpm - p.idleRpm) / Math.max(300, p.maxRpm - p.idleRpm)));
+    const load = Math.max(effGas, busState.handbrakeOn && gasAmount > 0.05 ? gasAmount * 0.8 : 0);
+
+    // Firing frequency = (RPM / 60) * cylFactor
+    const fireHz = Math.max(18, (engineAudio.rpm / 60) * p.cylFactor);
+    engineAudio.subOsc.frequency.setTargetAtTime(fireHz * 0.5, now, 0.035);
+    engineAudio.mainOsc.frequency.setTargetAtTime(fireHz, now, 0.035);
+    engineAudio.harmOsc.frequency.setTargetAtTime(fireHz * 2.0, now, 0.035);
+
+    // Open warm cabin lowpass filter with RPM + throttle load
+    const cutoff = p.lpIdle + (p.lpLoad - p.lpIdle) * Math.min(1, rpmNorm * 0.65 + load * 0.55);
+    engineAudio.lpFilter.frequency.setTargetAtTime(cutoff, now, 0.045);
+
+    // Diesel injection clatter tracks RPM & throttle load gently
+    const clatLvl = p.clatterGain * (0.45 + 0.55 * rpmNorm + 0.65 * load);
+    engineAudio.clatterGain.gain.setTargetAtTime(clatLvl, now, 0.05);
+    engineAudio.clatterFilter.frequency.setTargetAtTime(p.clatterFreq * (0.85 + 0.45 * rpmNorm), now, 0.05);
+
+    // Turbo spool whistle under >28% diesel throttle
+    if (p.turboGain > 0 && load > 0.25) {
+      const tFrac = Math.min(1, (load - 0.25) / 0.75);
+      engineAudio.turboOsc.frequency.setTargetAtTime(p.turboFreq + rpmNorm * 720 + tFrac * 360, now, 0.08);
+      engineAudio.turboGain.gain.setTargetAtTime(p.turboGain * tFrac * (0.45 + 0.55 * rpmNorm), now, 0.09);
+    } else {
+      engineAudio.turboGain.gain.setTargetAtTime(0.0, now, 0.08);
+    }
+
+    // Hydraulic retarder hum during bus braking above ~4 km/h
+    if (p.retarderGain > 0 && pt && pt.inRetarderBand && absKmh > 3.5 && brakeAmount > 0.04) {
+      const spdFrac = Math.min(1, absKmh / 32.0);
+      engineAudio.retOsc.frequency.setTargetAtTime(p.retarderFreq * (0.7 + 0.85 * spdFrac), now, 0.05);
+      engineAudio.retGain.gain.setTargetAtTime(p.retarderGain * spdFrac, now, 0.06);
+    } else {
+      engineAudio.retGain.gain.setTargetAtTime(0.0, now, 0.07);
+    }
+
+    // Slightly quieter in Chase/Top exterior views vs Driver cab, always smooth and comfortable
+    const viewScale = cameraMode === 'driver' ? 1.0 : (cameraMode === 'top' ? 0.68 : 0.88);
+    const totalVol = (p.baseVol + p.loadVol * (rpmNorm * 0.55 + load * 0.65)) * viewScale;
+    engineAudio.outGain.gain.setTargetAtTime(totalVol, now, 0.045);
+  }
+
+  function playHandbrakeSound(engaged, isAirBrake) {
+    try {
+      if (!soundEnabled) return;
+      const ctx = ensureAudioContext();
+      if (!ctx || !masterGain) return;
+      const now = ctx.currentTime;
 
       if (isAirBrake) {
         // Authentic HK bus pneumatic spring-brake air exhaust / charge puff
-        const dur = engaged ? 0.24 : 0.14;
-        const sr = audioCtx.sampleRate || 44100;
+        const dur = engaged ? 0.25 : 0.15;
+        const sr = ctx.sampleRate || 44100;
         const len = Math.max(1, Math.floor(sr * dur));
-        const buf = audioCtx.createBuffer(1, len, sr);
+        const buf = ctx.createBuffer(1, len, sr);
         const ch = buf.getChannelData(0);
         for (let i = 0; i < len; i++) {
           ch[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.45));
         }
-        const src = audioCtx.createBufferSource();
+        const src = ctx.createBufferSource();
         src.buffer = buf;
-        const filter = audioCtx.createBiquadFilter();
+        const filter = ctx.createBiquadFilter();
         filter.type = 'bandpass';
-        filter.frequency.setValueAtTime(engaged ? 1350 : 2100, now);
+        filter.frequency.setValueAtTime(engaged ? 1400 : 2150, now);
         filter.Q.setValueAtTime(1.2, now);
-        const gain = audioCtx.createGain();
-        gain.gain.setValueAtTime(engaged ? 0.075 : 0.045, now);
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(engaged ? 0.22 : 0.14, now);
         gain.gain.exponentialRampToValueAtTime(0.0008, now + dur);
         src.connect(filter);
         filter.connect(gain);
-        gain.connect(audioCtx.destination);
+        gain.connect(masterGain);
         src.start(now);
       } else if (engaged) {
         // Mechanical car/van handbrake ratchet zip (4 crisp clicks)
         for (let i = 0; i < 4; i++) {
           const t = now + i * 0.024;
-          const osc = audioCtx.createOscillator();
-          const gain = audioCtx.createGain();
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
           osc.type = 'triangle';
           osc.frequency.setValueAtTime(920 + i * 110, t);
           osc.frequency.exponentialRampToValueAtTime(340, t + 0.015);
-          gain.gain.setValueAtTime(0.06, t);
+          gain.gain.setValueAtTime(0.18, t);
           gain.gain.exponentialRampToValueAtTime(0.0008, t + 0.017);
           osc.connect(gain);
-          gain.connect(audioCtx.destination);
+          gain.connect(masterGain);
           osc.start(t);
           osc.stop(t + 0.019);
         }
       } else {
         // Mechanical handbrake release click
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
         osc.type = 'triangle';
         osc.frequency.setValueAtTime(420, now);
         osc.frequency.exponentialRampToValueAtTime(150, now + 0.045);
-        gain.gain.setValueAtTime(0.075, now);
+        gain.gain.setValueAtTime(0.20, now);
         gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.05);
         osc.connect(gain);
-        gain.connect(audioCtx.destination);
+        gain.connect(masterGain);
         osc.start(now);
         osc.stop(now + 0.055);
       }
@@ -731,59 +1105,98 @@
 
   function playSignalRelayClick(isOn, isCancelClick) {
     try {
-      const AudioCtor = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtor) return;
-      if (!audioCtx) audioCtx = new AudioCtor();
-      if (audioCtx.state === 'suspended') audioCtx.resume();
-      const now = audioCtx.currentTime;
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.type = isCancelClick ? 'triangle' : 'square';
-      const freq = isCancelClick ? 620 : (isOn ? 1280 : 880);
-      osc.frequency.setValueAtTime(freq, now);
-      osc.frequency.exponentialRampToValueAtTime(freq * 0.45, now + 0.016);
-      const peak = isCancelClick ? 0.055 : (isOn ? 0.042 : 0.030);
-      gain.gain.setValueAtTime(peak, now);
-      gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.018);
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
+      if (!soundEnabled) return;
+      const ctx = ensureAudioContext();
+      if (!ctx || !masterGain) return;
+      const now = ctx.currentTime;
+      const isBus = (currentVehicleId === 'bus' || currentVehicleId === 'dd12');
+
+      // Layer 1: Authentic mechanical flasher relay solenoid "TICK" (on) / "TOCK" (off) body tone
+      const osc = ctx.createOscillator();
+      const bodyFilter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      const baseFreq = isCancelClick
+        ? 560
+        : (isOn ? (isBus ? 1320 : 1160) : (isBus ? 920 : 810));
+      const dur = isCancelClick ? 0.042 : 0.032;
+      osc.frequency.setValueAtTime(baseFreq, now);
+      osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.36, now + dur);
+
+      bodyFilter.type = 'bandpass';
+      bodyFilter.frequency.setValueAtTime(baseFreq * 1.15, now);
+      bodyFilter.Q.setValueAtTime(2.2, now);
+
+      const peak = isCancelClick ? 0.32 : (isOn ? 0.30 : 0.22);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(peak, now + 0.0025);
+      gain.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+
+      osc.connect(bodyFilter);
+      bodyFilter.connect(gain);
+      gain.connect(masterGain);
       osc.start(now);
-      osc.stop(now + 0.020);
+      osc.stop(now + dur + 0.005);
+
+      // Layer 2: Crisp mechanical relay contact snap impulse so TICK-TOCK cuts clearly through diesel engine idle!
+      const snapDur = isCancelClick ? 0.022 : 0.015;
+      const sr = ctx.sampleRate || 44100;
+      const sLen = Math.max(1, Math.floor(sr * snapDur));
+      const sBuf = ctx.createBuffer(1, sLen, sr);
+      const sCh = sBuf.getChannelData(0);
+      for (let i = 0; i < sLen; i++) {
+        sCh[i] = (Math.random() * 2 - 1) * Math.exp(-i / (sLen * 0.28));
+      }
+      const snapSrc = ctx.createBufferSource();
+      snapSrc.buffer = sBuf;
+      const snapFilter = ctx.createBiquadFilter();
+      snapFilter.type = 'bandpass';
+      snapFilter.frequency.setValueAtTime(isCancelClick ? 1450 : (isOn ? 2750 : 1950), now);
+      snapFilter.Q.setValueAtTime(2.0, now);
+      const snapGain = ctx.createGain();
+      snapGain.gain.setValueAtTime(isCancelClick ? 0.28 : (isOn ? 0.24 : 0.17), now);
+      snapGain.gain.exponentialRampToValueAtTime(0.0008, now + snapDur);
+
+      snapSrc.connect(snapFilter);
+      snapFilter.connect(snapGain);
+      snapGain.connect(masterGain);
+      snapSrc.start(now);
     } catch (_e) {
       // Ignore audio autoplay blocks
     }
   }
+
   function playAirBrakeHiss(intensity) {
     try {
+      if (!soundEnabled) return;
       const nowMs = performance.now();
       if (nowMs - busState.lastHissMs < 750) return;
       busState.lastHissMs = nowMs;
-      const AudioCtor = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtor) return;
-      if (!audioCtx) audioCtx = new AudioCtor();
-      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const ctx = ensureAudioContext();
+      if (!ctx || !masterGain) return;
+      const now = ctx.currentTime;
       const dur = 0.14 + Math.min(0.10, intensity * 0.10);
-      const sr = audioCtx.sampleRate || 44100;
+      const sr = ctx.sampleRate || 44100;
       const len = Math.max(1, Math.floor(sr * dur));
-      const buf = audioCtx.createBuffer(1, len, sr);
+      const buf = ctx.createBuffer(1, len, sr);
       const ch = buf.getChannelData(0);
       for (let i = 0; i < len; i++) {
         ch[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.42));
       }
-      const src = audioCtx.createBufferSource();
+      const src = ctx.createBufferSource();
       src.buffer = buf;
-      const filter = audioCtx.createBiquadFilter();
+      const filter = ctx.createBiquadFilter();
       filter.type = 'bandpass';
-      filter.frequency.setValueAtTime(1950, audioCtx.currentTime);
-      filter.Q.setValueAtTime(1.4, audioCtx.currentTime);
-      const gain = audioCtx.createGain();
-      const peak = Math.min(0.055, 0.022 + intensity * 0.032);
-      gain.gain.setValueAtTime(peak, audioCtx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.0008, audioCtx.currentTime + dur);
+      filter.frequency.setValueAtTime(1950, now);
+      filter.Q.setValueAtTime(1.4, now);
+      const gain = ctx.createGain();
+      const peak = Math.min(0.16, 0.06 + intensity * 0.10);
+      gain.gain.setValueAtTime(peak, now);
+      gain.gain.exponentialRampToValueAtTime(0.0008, now + dur);
       src.connect(filter);
       filter.connect(gain);
-      gain.connect(audioCtx.destination);
-      src.start();
+      gain.connect(masterGain);
+      src.start(now);
     } catch (_e) {
       // Ignore audio autoplay blocks
     }
@@ -791,21 +1204,21 @@
 
   function playCurbThump() {
     try {
-      const AudioCtor = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtor) return;
-      if (!audioCtx) audioCtx = new AudioCtor();
-      if (audioCtx.state === 'suspended') audioCtx.resume();
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
+      if (!soundEnabled) return;
+      const ctx = ensureAudioContext();
+      if (!ctx || !masterGain) return;
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
       osc.type = 'triangle';
-      osc.frequency.setValueAtTime(115, audioCtx.currentTime);
-      osc.frequency.exponentialRampToValueAtTime(42, audioCtx.currentTime + 0.14);
-      gain.gain.setValueAtTime(0.18, audioCtx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.16);
+      osc.frequency.setValueAtTime(115, now);
+      osc.frequency.exponentialRampToValueAtTime(42, now + 0.14);
+      gain.gain.setValueAtTime(0.28, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
       osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.start();
-      osc.stop(audioCtx.currentTime + 0.17);
+      gain.connect(masterGain);
+      osc.start(now);
+      osc.stop(now + 0.17);
     } catch (_e) {
       // Ignore audio autoplay blocks
     }
@@ -813,22 +1226,21 @@
 
   function playLineTouchBeep(isDoubleWhite) {
     try {
-      const AudioCtor = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtor) return;
-      if (!audioCtx) audioCtx = new AudioCtor();
-      if (audioCtx.state === 'suspended') audioCtx.resume();
-      const now = audioCtx.currentTime;
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
+      if (!soundEnabled) return;
+      const ctx = ensureAudioContext();
+      if (!ctx || !masterGain) return;
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
       osc.type = isDoubleWhite ? 'sawtooth' : 'sine';
       osc.frequency.setValueAtTime(isDoubleWhite ? 740 : 520, now);
       if (isDoubleWhite) {
         osc.frequency.setValueAtTime(580, now + 0.055);
       }
-      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.setValueAtTime(0.14, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
       osc.connect(gain);
-      gain.connect(audioCtx.destination);
+      gain.connect(masterGain);
       osc.start(now);
       osc.stop(now + 0.13);
     } catch (_e) {
@@ -9020,7 +9432,10 @@
       updateHardwareStatusUI(hw);
       updateModalLiveReadout(hw, now);
 
-      if (!roadData || wheelModalOpen) return;
+      if (!roadData || wheelModalOpen) {
+        updateEngineSound(dt, null, 0, 0);
+        return;
+      }
 
       // 1. Steering: Direct 1:1 MOZA Wheel OR Keyboard / On-screen controls
       let steerIn = 0;
@@ -9078,6 +9493,7 @@
       const slopeAlongHeading = Math.cos(busState.heading) * elevNow.gradX + Math.sin(busState.heading) * elevNow.gradZ;
 
       const pt = stepVehicleLongitudinal(dt, gasAmount, brakeAmount, quickRev, activeMaxSpeed, creepEnabled, slopeAlongHeading);
+      updateEngineSound(dt, pt, gasAmount, brakeAmount);
 
       if (btnGas) btnGas.classList.toggle('pressed', gasAmount > 0.05);
       if (btnBrake) btnBrake.classList.toggle('pressed', brakeAmount > 0.05);
@@ -9853,6 +10269,32 @@
       }
     });
 
+    // Sound toggle & auto-unlock Web Audio on first gesture (works immediately in Electron too)
+    if (toggleSound) {
+      toggleSound.checked = soundEnabled;
+      toggleSound.addEventListener('change', () => {
+        setSoundEnabled(!!toggleSound.checked, true);
+        if (soundEnabled) ensureEngineAudio();
+      });
+    }
+    const unlockAudio = () => {
+      if (soundEnabled) {
+        ensureAudioContext();
+        ensureEngineAudio();
+      }
+    };
+    window.addEventListener('pointerdown', unlockAudio, { passive: true });
+    window.addEventListener('keydown', unlockAudio, { passive: true });
+    document.addEventListener('visibilitychange', () => {
+      if (!audioCtx || !masterGain) return;
+      if (document.hidden) {
+        masterGain.gain.setTargetAtTime(0.0, audioCtx.currentTime, 0.04);
+      } else if (soundEnabled) {
+        if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+        masterGain.gain.setTargetAtTime(0.72, audioCtx.currentTime, 0.05);
+      }
+    });
+
     // Keyboard shortcuts
     window.addEventListener('keydown', (e) => {
       if (e.code === 'Escape' && wheelModalOpen) {
@@ -9864,6 +10306,10 @@
       keys[e.code] = true;
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
       if (e.code === 'KeyR' && !e.repeat) resetScenario();
+      if (e.code === 'KeyM' && !e.repeat) {
+        setSoundEnabled(!soundEnabled, true);
+        if (soundEnabled) ensureEngineAudio();
+      }
       if (e.code === 'KeyE' && !e.repeat) shiftGear(1);
       if (e.code === 'KeyQ' && !e.repeat) shiftGear(-1);
       if ((e.code === 'Comma' || e.code === 'BracketLeft') && !e.repeat) toggleTurnSignal('left');
@@ -9955,11 +10401,13 @@
       }
 
       bindEvents();
+      setSoundEnabled(soundEnabled, false);
       syncModalFromProfile();
       setVehicleType((moza.profile && moza.profile.vehicleType) || 'bus', true);
       setCameraMode('chase');
       applyMirrorSize('L');
       resizeViewport();
+      if (soundEnabled) ensureEngineAudio();
 
       if (typeof ResizeObserver !== 'undefined') {
         new ResizeObserver(resizeViewport).observe(viewportEl);

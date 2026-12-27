@@ -2,9 +2,10 @@ const { app, BrowserWindow, Menu, ipcMain, session, clipboard } = require('elect
 const path = require('path');
 const fs = require('fs');
 
-// Keep WebGL and Gamepad polling responsive on Windows PCs
+// Keep WebGL, Gamepad polling, and Web Audio responsive on Windows PCs (even with MOZA wheel-only input)
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
 app.commandLine.appendSwitch('enable-gamepad-extensions');
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
 const MOZA_VID = 0x346e;
 const MOZA_WHEELBASE_PIDS = new Set([0x0000, 0x0002, 0x0004, 0x0005, 0x0006, 0x0012]);
