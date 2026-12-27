@@ -7217,17 +7217,21 @@
       for (let i = 0; i < dedupSignals.length; i++) {
         let idx = dedupSignals[i].idx;
         const origNm = (samples[idx] && samples[idx].nm) || '';
-        // Walk cleanly back out of any intersection box to the exact straight stop-line sample before the junction!
-        let backSteps = 0;
-        while (idx > 0 && samples[idx].inJunctionBox && backSteps < 15) {
-          const prevNm = (samples[idx - 1] && samples[idx - 1].nm) || '';
-          if (backSteps > 2 && prevNm !== origNm && !samples[idx - 1].inJunctionBox) break;
-          idx--;
-          backSteps++;
-        }
-        // Avoid placing signals on a short lane-taper transition sample if the previous sample is clean
-        if (idx > 0 && samples[idx] && samples[idx].isTaper && !samples[idx - 1].inJunctionBox) {
-          idx--;
+        const isSlipSig = origNm.includes('支路');
+        // Walk cleanly back out of crossroads intersection boxes to the stop-line sample —
+        // but keep mid-slip-road signals (e.g. Garden Rivera NT050 -> Sha Kok Estate & City One NT154) right on the slip road!
+        if (!isSlipSig) {
+          let backSteps = 0;
+          while (idx > 0 && samples[idx].inJunctionBox && backSteps < 15) {
+            const prevNm = (samples[idx - 1] && samples[idx - 1].nm) || '';
+            if (backSteps > 2 && prevNm !== origNm && !samples[idx - 1].inJunctionBox) break;
+            idx--;
+            backSteps++;
+          }
+          // Avoid placing signals on a short lane-taper transition sample if the previous sample is clean
+          if (idx > 0 && samples[idx] && samples[idx].isTaper && !samples[idx - 1].inJunctionBox) {
+            idx--;
+          }
         }
         const st = samples[idx];
         if (!st || (st.nm || '').includes('迴旋處') || isInsideRoundabout(st.x, st.z, 3.0)) continue;
@@ -7249,8 +7253,12 @@
           }
         }
 
-        // 2. Secondary Right-Side Signal Pole (on real central median when available, never intruding into opposite carriageway!)
-        if (st.oppMedL !== null && st.oppMedR !== null && (st.oppMedR - st.oppMedL) >= 0.65) {
+        // 2. Secondary Right-Side Signal Pole (on real central median or Garden Rivera splitter island, never intruding into opposite carriageway!)
+        if (cfg.id === 'laiho' && isSlipSig && dedupSignals[i].ref === 'NT050') {
+          // Real Garden Rivera left-turn slip road turning onto Sha Tin Wai Rd (Sha Kok Estate): paired poles on splitter island K39 & Garden Rivera sidewalk
+          addHkTrafficSignal(-1604.6, 252.6, st, ensureCtrl());
+          addHkTrafficSignal(-1596.8, 254.0, st, ensureCtrl());
+        } else if (st.oppMedL !== null && st.oppMedR !== null && (st.oppMedR - st.oppMedL) >= 0.65) {
           const medOff = (st.oppMedL + st.oppMedR) * 0.5;
           const rx = st.x + st.rx * medOff;
           const rz = st.z + st.rz * medOff;
