@@ -296,7 +296,9 @@
     { name: 'HKSM Bus Exam — 新田圍線 (Sun Tin Wai)', turnDir: -1, turnDeg: -90, curbRadius: 10.0, exitLanes: 3, targetLaneIdx: 0, isBusExamRoute: true, examRouteId: 'suntinwai', tip: 'Official HKSM Apr 2025 新田圍線 · HK CSDI 1:1000 Real Survey (7.5 km, Data: LandsD iB1000): Exact ±10cm surveyed kerbs, traffic islands, real Sun Tin Wai Roundabout & real-height 3D Sha Tin buildings.' },
     { name: 'Turning Practice — 麗豪線 (2-Lane Real Map)', turnDir: -1, turnDeg: -90, curbRadius: 11.0, exitLanes: 2, targetLaneIdx: 0, isBusExamRoute: true, examRouteId: 'laiho_1lane', tip: '2-Lane Bus-Optimized Turning Practice (麗豪線 · 2線巴士轉彎專練): Uniform 2-lane bus corridor (7.7m wide, zero traffic) keeping every real Sha Tin OSM corner with bus-optimized kerb radii (11.0m local / 12.5m arterial) verified for 7m & 12m double-deck buses. Click any checkpoint to jump 38m before that corner!' },
     { name: 'Turning Practice — 新田圍線 (2-Lane Real Map)', turnDir: -1, turnDeg: -90, curbRadius: 11.0, exitLanes: 2, targetLaneIdx: 0, isBusExamRoute: true, examRouteId: 'suntinwai_1lane', tip: '2-Lane Bus-Optimized Turning Practice (新田圍線 · 2線巴士轉彎專練): Uniform 2-lane bus corridor (7.7m wide, zero traffic) keeping every real Sha Tin OSM corner with bus-optimized kerb radii (11.0m local / 12.5m arterial) & smooth Ø26.0m Sun Tin Wai Roundabout verified for 7m & 12m buses. Click any checkpoint to jump 38m before that corner!' },
-    { name: 'Hill Stop & Start Practice (1:10 斜路停車及開車)', turnDir: -1, turnDeg: 0, curbRadius: 3.0, exitLanes: 2, targetLaneIdx: 0, isHillStart: true, hillGrade: 0.10, tip: 'HK Hill Stop & Start (斜路停車及開車 · 1:10 10% 斜坡): Stop inside a Hill Stop Bay, pull Handbrake (P) [Key P], build 25–45% Gas until BITING, then release (P) to climb smoothly with zero rollback!' }
+    { name: 'Hill Stop & Start Practice (1:10 斜路停車及開車)', turnDir: -1, turnDeg: 0, curbRadius: 3.0, exitLanes: 2, targetLaneIdx: 0, isHillStart: true, hillGrade: 0.10, tip: 'HK Hill Stop & Start (斜路停車及開車 · 1:10 10% 斜坡): Stop inside a Hill Stop Bay, pull Handbrake (P) [Key P], build 25–45% Gas until BITING, then release (P) to climb smoothly with zero rollback!' },
+    { name: 'HKSM L-Parking Practice (香港駕駛學院 L位泊車)', turnDir: -1, turnDeg: -90, curbRadius: 2.0, exitLanes: 2, targetLaneIdx: 0, isHksmLPark: true, tip: 'HKSM L-Parking (香港駕駛學院 L位泊車): Drive past the L-bay mouth until your reference clears the corner pole, select R, reverse smoothly watching BOTH lower wing mirrors & red/white corner poles, straighten inside the yellow box, stop & pull Handbrake (P)!' },
+    { name: 'HKSM 3-Point Turn Practice (香港駕駛學院 窄路掉頭)', turnDir: 1, turnDeg: 180, curbRadius: 2.0, exitLanes: 2, targetLaneIdx: 0, isHksm3Pt: true, tip: 'HKSM 3-Point Turn (香港駕駛學院 窄路掉頭): Move 1 — Signal Right (E) & full right lock toward right kerb (stop ~30cm short); Move 2 — Select R & full left lock reversing toward left kerb; Move 3 — Select D & turn right out through the green Exit Gate in 3 moves with zero kerb hits!' }
   ];
 
   // Quick-spawn points for Scenario 17: Hill Stop & Start Practice (1:10 slope)
@@ -314,6 +316,60 @@
     lastResultText: '',
     lastResultTone: 'emerald',
     faultAlerted: false
+  };
+
+  // Quick-spawn modes for Scenario 18: HKSM L-Parking Practice (L位泊車)
+  const LPARK_ZONES = {
+    left_approach:  { id: 'left_approach',  label: '1. Left L-Bay Approach (左L前駛)',  side: -1, readyRev: false },
+    left_ready:     { id: 'left_ready',     label: '2. Left L-Bay Ready-R (左L倒車)',   side: -1, readyRev: true },
+    right_approach: { id: 'right_approach', label: '3. Right L-Bay Approach (右L前駛)', side: 1,  readyRev: false },
+    right_ready:    { id: 'right_ready',    label: '4. Right L-Bay Ready-R (右L倒車)',  side: 1,  readyRev: true }
+  };
+  let activeLParkZone = 'left_approach';
+  const lParkState = {
+    phase: 'approach', // 'approach' | 'reversing' | 'in_bay' | 'passed'
+    moves: 0,
+    curDir: 0,
+    lastCountedDir: 0,
+    dirDistM: 0,
+    startedReverse: false,
+    hits: 0,
+    onHit: false,
+    passes: 0,
+    allInBay: false,
+    angleErrDeg: 90,
+    leftGapCm: 999,
+    rightGapCm: 999,
+    rearGapCm: 999,
+    minWallCm: 999,
+    lastResultText: ''
+  };
+
+  // Quick-spawn width presets for Scenario 19: HKSM 3-Point Turn Practice (窄路掉頭)
+  const THREE_PT_ZONES = {
+    standard: { id: 'standard', label: '1. Standard HKSM (標準考場闊度)', mode: 'standard' },
+    tight:    { id: 'tight',    label: '2. Tight Pro (收窄進階挑戰)',     mode: 'tight' },
+    wide:     { id: 'wide',     label: '3. Wide Warm-up (寬闊熱身)',      mode: 'wide' }
+  };
+  let activeThreePtZone = 'standard';
+  const threePtState = {
+    phase: 'move1', // 'move1' | 'move2' | 'move3' | 'passed'
+    moves: 0,
+    curDir: 0,
+    lastCountedDir: 0,
+    dirDistM: 0,
+    hits: 0,
+    onHit: false,
+    passes: 0,
+    signaledRight: false,
+    drySteerCount: 0,
+    drySteerAccumDeg: 0,
+    lastSteerDeg: 0,
+    lastDryWarnMs: 0,
+    turnedDeg: 0,
+    leftClearCm: 999,
+    rightClearCm: 999,
+    lastResultText: ''
   };
 
   // Quick-spawn points inside the HKSM Sha Tin Safety Driving Centre compound
@@ -8314,6 +8370,30 @@
           spawnAtHillZone(btn.dataset.hillZone);
         });
       });
+    } else if (sc && sc.isHksmLPark) {
+      compoundZonesTitle.textContent = 'HKSM L-Parking Modes (L位泊車)';
+      const items = Object.values(LPARK_ZONES);
+      compoundZonesGrid.innerHTML = items.map((it) => (
+        `<button type="button" data-lpark-zone="${it.id}" class="zone-spawn-btn ${it.id === activeLParkZone ? 'zone-active' : ''} bg-slate-900 hover:bg-slate-700 border border-slate-600 rounded-lg px-2 py-1 text-[10px] font-bold text-slate-100 text-left truncate">${it.label}</button>`
+      )).join('');
+      zoneSpawnBtns = compoundZonesGrid.querySelectorAll('.zone-spawn-btn');
+      zoneSpawnBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          spawnAtLParkZone(btn.dataset.lparkZone);
+        });
+      });
+    } else if (sc && sc.isHksm3Pt) {
+      compoundZonesTitle.textContent = 'HKSM 3-Point Road Width (窄路掉頭)';
+      const items = Object.values(THREE_PT_ZONES);
+      compoundZonesGrid.innerHTML = items.map((it) => (
+        `<button type="button" data-threept-zone="${it.id}" class="zone-spawn-btn ${it.id === activeThreePtZone ? 'zone-active' : ''} bg-slate-900 hover:bg-slate-700 border border-slate-600 rounded-lg px-2 py-1 text-[10px] font-bold text-slate-100 text-left truncate">${it.label}</button>`
+      )).join('');
+      zoneSpawnBtns = compoundZonesGrid.querySelectorAll('.zone-spawn-btn');
+      zoneSpawnBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          spawnAtThreePtZone(btn.dataset.threeptZone);
+        });
+      });
     }
   }
 
@@ -8714,6 +8794,864 @@
     }
   }
 
+  // =========================================================================
+  // 7C. HKSM L-PARKING PRACTICE (香港駕駛學院 L位泊車) & 3-POINT TURN (窄路掉頭)
+  // =========================================================================
+  function getVehicleFourCorners() {
+    return [
+      localToWorld(-BUS.halfWidth, BUS.zFront),
+      localToWorld(BUS.halfWidth, BUS.zFront),
+      localToWorld(-BUS.halfWidth, BUS.zRear),
+      localToWorld(BUS.halfWidth, BUS.zRear)
+    ];
+  }
+
+  function addHksmStripedPole(x, z, height) {
+    const h = height || 1.45;
+    const g = new THREE.Group();
+    const base = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.17, 0.21, 0.08, 10),
+      new THREE.MeshLambertMaterial({ color: 0x1e293b })
+    );
+    base.position.y = 0.04;
+    g.add(base);
+
+    const bands = 6;
+    const bandH = (h - 0.08) / bands;
+    const redMat = new THREE.MeshLambertMaterial({ color: 0xef4444 });
+    const whiteMat = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
+    for (let i = 0; i < bands; i++) {
+      const seg = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.046, 0.048, bandH, 10),
+        i % 2 === 0 ? redMat : whiteMat
+      );
+      seg.position.y = 0.08 + bandH * (i + 0.5);
+      g.add(seg);
+    }
+    g.position.set(x, 0, z);
+    roadGroup.add(g);
+    return g;
+  }
+
+  function getLParkSpecs(vehId) {
+    const map = {
+      car:  { bayW: 2.75, bayD: 5.50, aisleW: 6.50, readyLat: 3.65, readyRz: -3.65, approachZ: 12.5, label: 'Class 1 · 4-Door Car' },
+      van:  { bayW: 2.85, bayD: 5.80, aisleW: 6.80, readyLat: 3.55, readyRz: -3.45, approachZ: 13.0, label: 'Class 2 · HiAce Van' },
+      bus:  { bayW: 3.50, bayD: 8.20, aisleW: 9.80, readyLat: 4.25, readyRz: -4.10, approachZ: 15.5, label: 'Class 4/9 · 7m Bus' },
+      dd12: { bayW: 4.20, bayD: 13.50, aisleW: 15.80, readyLat: 8.50, readyRz: -6.75, approachZ: 20.5, label: 'Class 17 · 12m Double-Deck' }
+    };
+    return map[vehId] || map.bus;
+  }
+
+  function buildHksmLParkScenario(sc) {
+    const zCfg = LPARK_ZONES[activeLParkZone] || LPARK_ZONES.left_approach;
+    const side = zCfg.side; // -1 = Left L-Bay (x in [-bayD, 0]), +1 = Right L-Bay (x in [0, +bayD])
+    const spec = getLParkSpecs(currentVehicleId);
+    const bayW = spec.bayW;
+    const bayD = spec.bayD;
+    const aisleW = spec.aisleW;
+    const halfBayW = bayW / 2;
+    const aisleZMin = -28.0;
+    const aisleZMax = 30.0;
+
+    // Materials
+    const compoundMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+    const asphaltMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
+    const sidewalkMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
+    const curbWallA = new THREE.MeshLambertMaterial({ color: 0x64748b });
+    const curbWallB = new THREE.MeshLambertMaterial({ color: 0x475569 });
+    const yellowMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+    const whiteMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+    const bayTintMat = new THREE.MeshBasicMaterial({ color: 0x10b981, transparent: true, opacity: 0.20 });
+    const poleMat = new THREE.MeshLambertMaterial({ color: 0x475569 });
+    const coneMat = new THREE.MeshLambertMaterial({ color: 0xf97316 });
+
+    // Wide HKSM compound surround pad
+    const surround = new THREE.Mesh(new THREE.PlaneGeometry(110, 110), compoundMat);
+    surround.rotation.x = -Math.PI / 2;
+    surround.position.set(0, -0.02, 0);
+    roadGroup.add(surround);
+
+    // Main access aisle asphalt: x between 0 and (-side * aisleW)
+    const aisleCenterX = (-side * aisleW) / 2;
+    const aisleLen = aisleZMax - aisleZMin;
+    const aisleMesh = new THREE.Mesh(new THREE.PlaneGeometry(aisleW, aisleLen), asphaltMat);
+    aisleMesh.rotation.x = -Math.PI / 2;
+    aisleMesh.position.set(aisleCenterX, 0.0, (aisleZMin + aisleZMax) / 2);
+    roadGroup.add(aisleMesh);
+
+    // Perpendicular L-Bay asphalt: x between 0 and (side * bayD), z in [-halfBayW, +halfBayW]
+    const bayCenterX = (side * bayD) / 2;
+    const bayAsphalt = new THREE.Mesh(new THREE.PlaneGeometry(bayD + 0.4, bayW + 0.4), asphaltMat);
+    bayAsphalt.rotation.x = -Math.PI / 2;
+    bayAsphalt.position.set(bayCenterX, 0.002, 0);
+    roadGroup.add(bayAsphalt);
+
+    // Subtle green target parking zone inside bay
+    const bayTint = new THREE.Mesh(new THREE.PlaneGeometry(bayD - 0.36, bayW - 0.36), bayTintMat);
+    bayTint.rotation.x = -Math.PI / 2;
+    bayTint.position.set(bayCenterX, 0.016, 0);
+    roadGroup.add(bayTint);
+
+    // Bay yellow boundary lines (left/right sides, back wall & dashed mouth line)
+    const addFlatLine = (x1, z1, x2, z2, w, mat, y) => {
+      const len = Math.hypot(x2 - x1, z2 - z1);
+      if (len < 0.02) return;
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(len, w), mat);
+      m.rotation.x = -Math.PI / 2;
+      m.rotation.z = -Math.atan2(z2 - z1, x2 - x1);
+      m.position.set((x1 + x2) / 2, y || 0.026, (z1 + z2) / 2);
+      roadGroup.add(m);
+    };
+
+    const bayBackX = side * bayD;
+    const bayInnerBackX = side * (bayD - 0.16);
+    const bayInnerN = -halfBayW + 0.14;
+    const bayInnerS = halfBayW - 0.14;
+    addFlatLine(0, bayInnerN, bayInnerBackX, bayInnerN, 0.14, yellowMat, 0.026);
+    addFlatLine(0, bayInnerS, bayInnerBackX, bayInnerS, 0.14, yellowMat, 0.026);
+    addFlatLine(bayInnerBackX, bayInnerN, bayInnerBackX, bayInnerS, 0.16, yellowMat, 0.026);
+    // Dashed white bay mouth line across x = 0
+    for (let z = -halfBayW + 0.35; z < halfBayW - 0.2; z += 0.7) {
+      addFlatLine(0, z, 0, Math.min(halfBayW - 0.2, z + 0.38), 0.12, whiteMat, 0.025);
+    }
+    // Faint bay centerline guide
+    addFlatLine(side * 0.4, 0, side * (bayD - 0.7), 0, 0.08, new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.45 }), 0.024);
+
+    // Authentic HKSM rubber/concrete rear wheel-stop bar (0.65m ahead of rear kerb)
+    const wheelStopX = side * (bayD - 0.65);
+    const wsBar = new THREE.Mesh(
+      new THREE.BoxGeometry(0.22, 0.11, bayW - 0.55),
+      new THREE.MeshLambertMaterial({ color: 0xfacc15 })
+    );
+    wsBar.position.set(wheelStopX, 0.055, 0);
+    roadGroup.add(wsBar);
+
+    // Bay ground stencil ("L1 · L位泊車")
+    const bayLabel = new THREE.Mesh(
+      new THREE.PlaneGeometry(Math.min(3.6, bayD - 1.2), Math.min(2.1, bayW - 0.5)),
+      new THREE.MeshBasicMaterial({
+        map: createGroundLabelTexture(side < 0 ? 'L1 · 左邊 L位' : 'L2 · 右邊 L位', `${bayW.toFixed(2)}m × ${bayD.toFixed(1)}m`, '#fef08a'),
+        transparent: true,
+        depthWrite: false
+      })
+    );
+    bayLabel.rotation.x = -Math.PI / 2;
+    bayLabel.rotation.z = side < 0 ? -Math.PI / 2 : Math.PI / 2;
+    bayLabel.position.set(bayCenterX, 0.032, 0);
+    roadGroup.add(bayLabel);
+
+    // Aisle centerline dashes & approach direction arrows
+    for (let z = aisleZMax - 2; z > aisleZMin + 2; z -= 3.6) {
+      addFlatLine(aisleCenterX, z, aisleCenterX, z - 1.7, 0.14, new THREE.MeshBasicMaterial({ color: 0xcbd5e1, transparent: true, opacity: 0.55 }), 0.022);
+    }
+    // Reference cue line on asphalt at the Ready-R stopping point (subtle amber tick)
+    const refTickX1 = -side * 0.15;
+    const refTickX2 = -side * (aisleW - 0.25);
+    addFlatLine(refTickX1, spec.readyRz, refTickX2, spec.readyRz, 0.10, new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.55 }), 0.023);
+
+    // Raised 18cm concrete kerbs & sidewalks enclosing the aisle and L-bay
+    const curbH = 0.22;
+    const addKerbSeg = (x1, z1, x2, z2, walkOutDirX, walkOutDirZ, walkDepth) => {
+      const len = Math.hypot(x2 - x1, z2 - z1);
+      if (len < 0.05) return;
+      const ang = Math.atan2(z2 - z1, x2 - x1);
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(len + 0.04, curbH, 0.26), curbWallA);
+      wall.position.set((x1 + x2) / 2, curbH / 2, (z1 + z2) / 2);
+      wall.rotation.y = -ang;
+      roadGroup.add(wall);
+
+      if (walkDepth > 0) {
+        const wd = walkDepth;
+        const walk = new THREE.Mesh(new THREE.BoxGeometry(len + 0.06, curbH, wd), sidewalkMat);
+        walk.position.set((x1 + x2) / 2 + walkOutDirX * (wd / 2 + 0.05), curbH / 2, (z1 + z2) / 2 + walkOutDirZ * (wd / 2 + 0.05));
+        walk.rotation.y = -ang;
+        roadGroup.add(walk);
+      }
+    };
+
+    const oppX = -side * aisleW;
+    // Opposite aisle kerb wall
+    addKerbSeg(oppX, aisleZMin, oppX, aisleZMax, -side, 0, 2.6);
+    // Yellow kerb line along opposite wall
+    addFlatLine(oppX + side * 0.18, aisleZMin, oppX + side * 0.18, aisleZMax, 0.12, yellowMat, 0.025);
+
+    // Bay-side aisle kerb south of mouth (z in [+halfBayW, aisleZMax]) and north of mouth (z in [aisleZMin, -halfBayW])
+    addKerbSeg(0, halfBayW, 0, aisleZMax, side, 0, 2.6);
+    addKerbSeg(0, aisleZMin, 0, -halfBayW, side, 0, 2.6);
+    addFlatLine(-side * 0.18, halfBayW, -side * 0.18, aisleZMax, 0.12, yellowMat, 0.025);
+    addFlatLine(-side * 0.18, aisleZMin, -side * 0.18, -halfBayW, 0.12, yellowMat, 0.025);
+
+    // 3 concrete kerbs forming the L-Bay walls
+    addKerbSeg(0, -halfBayW, bayBackX, -halfBayW, 0, -1, 2.2);
+    addKerbSeg(0, halfBayW, bayBackX, halfBayW, 0, 1, 2.2);
+    addKerbSeg(bayBackX, -halfBayW - 2.2, bayBackX, halfBayW + 2.2, side, 0, 2.4);
+
+    // Tall Red/White Striped HKSM Corner Poles (clearly visible in mirrors & Driver View!)
+    addHksmStripedPole(side * 0.16, -halfBayW - 0.16, 1.48);
+    addHksmStripedPole(side * 0.16, halfBayW + 0.16, 1.48);
+    addHksmStripedPole(bayBackX + side * 0.16, -halfBayW - 0.16, 1.48);
+    addHksmStripedPole(bayBackX + side * 0.16, halfBayW + 0.16, 1.48);
+    // Opposite wall alignment pole right opposite the Ready-R stopping line
+    addHksmStripedPole(oppX - side * 0.25, spec.readyRz, 1.48);
+    addHksmStripedPole(oppX - side * 0.25, 0, 1.48);
+
+    // Orange flanking reference cones along bay sides
+    for (let d = 1.6; d < bayD - 0.6; d += 2.2) {
+      [-halfBayW - 0.24, halfBayW + 0.24].forEach((cz) => {
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.50, 10), coneMat);
+        cone.position.set(side * d, curbH + 0.25, cz);
+        roadGroup.add(cone);
+      });
+    }
+
+    // HKSM Sha Tin Signboard behind the L-bay & at aisle approach
+    const addSign = (sx, sz, rotY, line1, line2, bg, border) => {
+      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.075, 3.2, 8), poleMat);
+      p.position.set(sx, 1.6, sz);
+      roadGroup.add(p);
+      const b = new THREE.Mesh(
+        new THREE.PlaneGeometry(3.4, 1.15),
+        new THREE.MeshBasicMaterial({
+          map: createCanvasSignTexture([
+            { text: line1, font: 'bold 25px "Microsoft JhengHei", Arial, sans-serif', color: '#fef08a' },
+            { text: line2, font: 'bold 19px Arial, sans-serif', color: '#ffffff' }
+          ], { w: 520, h: 150, bg: bg || '#1e3a8a', border: border || '#facc15', borderW: 6 }),
+          side: THREE.DoubleSide
+        })
+      );
+      b.position.set(sx, 2.95, sz);
+      b.rotation.y = rotY;
+      roadGroup.add(b);
+    };
+    addSign(bayBackX + side * 1.3, 0, side < 0 ? Math.PI / 2 : -Math.PI / 2,
+      '香港駕駛學院 · L位泊車訓練區',
+      `HKSM L-PARKING (${bayW.toFixed(2)}m × ${bayD.toFixed(1)}m · ${spec.label})`,
+      '#1e3a8a', '#facc15');
+    addSign(side * 1.4, halfBayW + 4.8, 0,
+      side < 0 ? '◀ 左邊 L位泊車 (L1)' : '右邊 L位泊車 (L2) ▶',
+      'STOP PAST POLE · SELECT R · PULL (P) INSIDE BAY',
+      '#0f172a', '#38bdf8');
+
+    // Curbs & yellow lines for telemetry & 4-corner collision
+    const oppCurb = [{ x: oppX, z: aisleZMax }, { x: oppX, z: aisleZMin }];
+    const southAisleCurb = [{ x: 0, z: aisleZMax }, { x: 0, z: halfBayW }];
+    const northAisleCurb = [{ x: 0, z: -halfBayW }, { x: 0, z: aisleZMin }];
+    const bayNorthCurb = [{ x: 0, z: -halfBayW }, { x: bayBackX, z: -halfBayW }];
+    const baySouthCurb = [{ x: 0, z: halfBayW }, { x: bayBackX, z: halfBayW }];
+    const bayBackCurb = [{ x: bayBackX, z: -halfBayW }, { x: bayBackX, z: halfBayW }];
+
+    const leftCurb = side < 0 ? southAisleCurb : oppCurb;
+    const rightCurb = side < 0 ? oppCurb : southAisleCurb;
+    const extraCurbs = [northAisleCurb, bayNorthCurb, baySouthCurb, bayBackCurb];
+    const allLParkCurbs = [oppCurb, southAisleCurb, northAisleCurb, bayNorthCurb, baySouthCurb, bayBackCurb];
+
+    const yellowLines = [
+      [{ x: 0, z: bayInnerN }, { x: bayInnerBackX, z: bayInnerN }],
+      [{ x: 0, z: bayInnerS }, { x: bayInnerBackX, z: bayInnerS }],
+      [{ x: bayInnerBackX, z: bayInnerN }, { x: bayInnerBackX, z: bayInnerS }],
+      [{ x: oppX + side * 0.18, z: aisleZMax }, { x: oppX + side * 0.18, z: aisleZMin }]
+    ];
+
+    return {
+      sc,
+      leftCurb,
+      rightCurb,
+      extraCurbs,
+      yellowLines,
+      doubleWhiteLines: [],
+      isHksmLPark: true,
+      lPark: {
+        side,
+        bayW,
+        bayD,
+        halfBayW,
+        aisleW,
+        bayMinX: Math.min(0, bayBackX),
+        bayMaxX: Math.max(0, bayBackX),
+        bayMinZ: -halfBayW,
+        bayMaxZ: halfBayW,
+        spec,
+        curbs: allLParkCurbs
+      }
+    };
+  }
+
+  function spawnAtLParkZone(zoneId) {
+    const zCfg = LPARK_ZONES[zoneId] || LPARK_ZONES.left_approach;
+    activeLParkZone = zCfg.id;
+
+    // Rebuild if side changed or roadData isn't an L-Park course yet
+    if (!roadData || !roadData.isHksmLPark || !roadData.lPark || roadData.lPark.side !== zCfg.side) {
+      const sc = SCENARIOS[currentScenarioId];
+      roadData = buildScenario(sc);
+    }
+    const cfg = roadData.lPark;
+    const spec = cfg.spec;
+    const side = cfg.side; // -1 = left bay (aisle on +X), +1 = right bay (aisle on -X)
+
+    const startX = -side * Math.min(cfg.aisleW - BUS.halfWidth - 0.55, spec.readyLat);
+    busState.heading = -Math.PI / 2; // Facing -Z along aisle
+    busState.rx = startX;
+    busState.rz = zCfg.readyRev ? spec.readyRz : (spec.approachZ + BUS.zRearAxle);
+    busState.speed = 0;
+    busState.steerDeg = 0;
+    busState.targetSteerDeg = null;
+    busState.wheelSpin = 0;
+    resetPowertrainState();
+    setGear(zCfg.readyRev ? 'R' : 'D');
+    setHandbrake(false, true);
+
+    Object.assign(lParkState, {
+      phase: zCfg.readyRev ? 'reversing' : 'approach',
+      moves: 0,
+      curDir: 0,
+      lastCountedDir: 0,
+      dirDistM: 0,
+      startedReverse: !!zCfg.readyRev,
+      hits: 0,
+      onHit: false,
+      allInBay: false,
+      angleErrDeg: 90,
+      leftGapCm: 999,
+      rightGapCm: 999,
+      rearGapCm: 999,
+      minWallCm: 999,
+      lastResultText: ''
+    });
+
+    trails.front = [];
+    trails.rear = [];
+    if (leftTrailLine) leftTrailLine.geometry.setFromPoints([]);
+    if (rightTrailLine) rightTrailLine.geometry.setFromPoints([]);
+    lastTrailPos = { x: busState.rx, z: busState.rz };
+
+    resetTelemetry();
+    if (ffb && !ffb.testing) ffb.setZero('lpark-spawn');
+    syncBusVisuals();
+    updateCamera();
+    updateSteerBtns();
+    updateLParkHud(0.016);
+
+    zoneSpawnBtns.forEach((btn) => {
+      btn.classList.toggle('zone-active', btn.dataset.lparkZone === activeLParkZone);
+    });
+  }
+
+  function updateLParkHud(dt) {
+    if (!roadData || !roadData.isHksmLPark || !roadData.lPark) return;
+    const lp = roadData.lPark;
+    const corners = getVehicleFourCorners();
+    const absKmh = Math.abs(busState.speed * 3.6);
+
+    // 4-corner distance to all L-park kerbs/walls
+    let minWallM = Infinity;
+    for (let i = 0; i < corners.length; i++) {
+      for (let j = 0; j < lp.curbs.length; j++) {
+        const d = distToPoly(corners[i], lp.curbs[j], 12);
+        if (d < minWallM) minWallM = d;
+      }
+    }
+    lParkState.minWallCm = Math.round(Math.max(0, minWallM) * 100);
+    if (minWallM <= 0.04) {
+      telemetry.curbHit = true;
+      if (!lParkState.onHit) {
+        lParkState.onHit = true;
+        lParkState.hits += 1;
+        playCurbThump();
+        moza.pulseCurbHaptic();
+        if (ffb) ffb.triggerCurbJolt(lp.side);
+      }
+    } else if (minWallM > 0.24) {
+      lParkState.onHit = false;
+    }
+
+    // Track genuine forward/reverse moves once reversing has begun
+    if (busState.speed < -0.08) lParkState.startedReverse = true;
+    if (lParkState.startedReverse && Math.abs(busState.speed) > 0.08) {
+      const dir = busState.speed > 0 ? 1 : -1;
+      if (dir !== lParkState.curDir) {
+        lParkState.curDir = dir;
+        lParkState.dirDistM = 0;
+      }
+      lParkState.dirDistM += Math.abs(busState.speed) * dt;
+      if (lParkState.dirDistM >= 0.40 && dir !== lParkState.lastCountedDir) {
+        lParkState.lastCountedDir = dir;
+        lParkState.moves += 1;
+      }
+    }
+
+    // Check if all 4 vehicle corners sit strictly inside the L-Bay box
+    const allInBay = corners.every((p) => (
+      p.x >= lp.bayMinX + 0.02 && p.x <= lp.bayMaxX - 0.02 &&
+      p.z >= lp.bayMinZ + 0.02 && p.z <= lp.bayMaxZ - 0.02
+    ));
+    lParkState.allInBay = allInBay;
+
+    // Parked target heading: nose facing out into aisle (+X = 0 for Left Bay; -X = PI for Right Bay)
+    const targetHeading = lp.side < 0 ? 0 : Math.PI;
+    const hDiff = Math.atan2(Math.sin(busState.heading - targetHeading), Math.cos(busState.heading - targetHeading));
+    lParkState.angleErrDeg = Math.abs(hDiff) * (180 / Math.PI);
+
+    // Side & rear clearances inside the bay (for live mirror feedback)
+    let minZ = Infinity, maxZ = -Infinity, backDist = Infinity;
+    for (let i = 0; i < corners.length; i++) {
+      if (corners[i].z < minZ) minZ = corners[i].z;
+      if (corners[i].z > maxZ) maxZ = corners[i].z;
+      const bd = lp.side < 0 ? (corners[i].x - lp.bayMinX) : (lp.bayMaxX - corners[i].x);
+      if (bd < backDist) backDist = bd;
+    }
+    const northGapM = Math.max(0, minZ - lp.bayMinZ);
+    const southGapM = Math.max(0, lp.bayMaxZ - maxZ);
+    // Relative to driver facing out of the bay:
+    lParkState.leftGapCm = Math.round((lp.side < 0 ? northGapM : southGapM) * 100);
+    lParkState.rightGapCm = Math.round((lp.side < 0 ? southGapM : northGapM) * 100);
+    lParkState.rearGapCm = Math.round(Math.max(0, backDist) * 100);
+
+    // Phase & Pass evaluation
+    if (lParkState.phase !== 'passed') {
+      if (allInBay) {
+        lParkState.phase = 'in_bay';
+        if (absKmh < 0.18 && busState.handbrakeOn && lParkState.angleErrDeg <= 7.5) {
+          lParkState.phase = 'passed';
+          lParkState.passes += 1;
+          const m = Math.max(1, lParkState.moves);
+          if (lParkState.hits === 0 && m <= 1) {
+            lParkState.lastResultText = `✓ PERFECT L-PARKING! (一手入位 · 0 hits · ${lParkState.angleErrDeg.toFixed(1)}°)`;
+          } else if (lParkState.hits === 0 && m <= 3) {
+            lParkState.lastResultText = `✓ L-PARKING PASSED! (${m} moves · 0 hits · ${lParkState.angleErrDeg.toFixed(1)}°)`;
+          } else if (lParkState.hits > 0) {
+            lParkState.lastResultText = `✗ PARKED WITH ${lParkState.hits} KERB/POLE HIT(S) — Try again cleanly!`;
+          } else {
+            lParkState.lastResultText = `⚠ PARKED IN ${m} MOVES — Aim for 1 smooth reverse move (一手入位)`;
+          }
+        }
+      } else if (lParkState.startedReverse || controls.gear === 'R') {
+        lParkState.phase = 'reversing';
+      } else {
+        lParkState.phase = 'approach';
+      }
+    }
+
+    if (examNavBanner) {
+      examNavBanner.classList.remove('hidden');
+      examNavBanner.classList.toggle('exam-complete', lParkState.phase === 'passed' && lParkState.hits === 0);
+    }
+    if (examSignalRow) examSignalRow.classList.add('hidden');
+    if (examRouteTag) {
+      examRouteTag.textContent = `HKSM L位泊車 · L-PARKING (${lp.side < 0 ? 'LEFT BAY' : 'RIGHT BAY'} · ${lp.bayW.toFixed(2)}m × ${lp.bayD.toFixed(1)}m)`;
+    }
+    if (examProgressText) {
+      examProgressText.textContent = `Pass: ${lParkState.passes} · Moves: ${lParkState.moves} · Hits: ${lParkState.hits}`;
+    }
+    if (examNextTurn && examRoadTip) {
+      const sideLabel = lp.side < 0 ? 'LEFT' : 'RIGHT';
+      if (lParkState.phase === 'passed') {
+        examNextTurn.textContent = lParkState.lastResultText;
+        examRoadTip.textContent = `Bay Gaps — L: ${lParkState.leftGapCm}cm · R: ${lParkState.rightGapCm}cm · Rear: ${lParkState.rearGapCm}cm. Click any mode on the right to practice again!`;
+      } else if (lParkState.phase === 'in_bay') {
+        examNextTurn.textContent = lParkState.angleErrDeg <= 7.5
+          ? `✓ ALL 4 CORNERS IN BAY (${lParkState.angleErrDeg.toFixed(1)}°) — Stop & Pull Handbrake (P) [Key P]!`
+          : `↘ INSIDE BAY — Straighten wheels (Angle ${lParkState.angleErrDeg.toFixed(1)}° > 7.5°)`;
+        examRoadTip.textContent = `L Gap: ${lParkState.leftGapCm}cm · R Gap: ${lParkState.rightGapCm}cm · Rear Wall: ${lParkState.rearGapCm}cm (Wheel stop at 65cm).`;
+      } else if (lParkState.phase === 'reversing') {
+        examNextTurn.textContent = lParkState.hits > 0
+          ? `✗ KERB/POLE HIT (${lParkState.hits})! Min wall: ${lParkState.minWallCm}cm — Adjust steering`
+          : `↶ REVERSING INTO ${sideLabel} L-BAY · Min Wall: ${lParkState.minWallCm}cm · Angle: ${lParkState.angleErrDeg.toFixed(0)}°`;
+        examRoadTip.textContent = `Watch both L & R lower wing mirrors around the red/white corner poles; unwind to 0° once parallel to bay lines.`;
+      } else {
+        const distToStop = Math.round((busState.rz - lp.spec.readyRz) * 10) / 10;
+        examNextTurn.textContent = distToStop > 0.6
+          ? `▲ Drive forward ${distToStop.toFixed(1)}m past the ${sideLabel} L-Bay to the amber reference line`
+          : `✋ At Reverse Cue! Stop, select R & steer FULL ${sideLabel} into the bay`;
+        examRoadTip.textContent = `Keep steady lateral distance from the bay mouth, stop past the corner pole, shift to R and reverse in 1 smooth move.`;
+      }
+    }
+  }
+
+  function getThreePtSpecs(vehId, presetMode) {
+    const table = {
+      car:  { standard: 7.8,  tight: 7.3,  wide: 9.0,  startOff: 0.50, label: 'Class 1 · 4-Door Car' },
+      van:  { standard: 8.0,  tight: 7.4,  wide: 9.2,  startOff: 0.55, label: 'Class 2 · HiAce Van' },
+      bus:  { standard: 10.8, tight: 10.0, wide: 12.2, startOff: 0.75, label: 'Class 4/9 · 7m Bus' },
+      dd12: { standard: 17.5, tight: 16.4, wide: 19.2, startOff: 1.35, label: 'Class 17 · 12m Double-Deck' }
+    };
+    const row = table[vehId] || table.bus;
+    const width = row[presetMode] || row.standard;
+    return { width, startOff: row.startOff, label: row.label };
+  }
+
+  function buildHksm3PtScenario(sc) {
+    const zCfg = THREE_PT_ZONES[activeThreePtZone] || THREE_PT_ZONES.standard;
+    const spec = getThreePtSpecs(currentVehicleId, zCfg.mode);
+    const roadW = spec.width;
+    const halfW = roadW / 2;
+    const zMin = -22.0;
+    const zMax = 24.0;
+    const roadLen = zMax - zMin;
+    const deadEndZ = -17.8;
+    const exitGateZ = 14.5;
+
+    const compoundMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+    const asphaltMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
+    const sidewalkMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
+    const curbWallMat = new THREE.MeshLambertMaterial({ color: 0x64748b });
+    const yellowMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+    const whiteMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+    const zoneTintMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.14 });
+    const exitTintMat = new THREE.MeshBasicMaterial({ color: 0x10b981, transparent: true, opacity: 0.24 });
+    const poleMat = new THREE.MeshLambertMaterial({ color: 0x475569 });
+
+    // Compound surround
+    const surround = new THREE.Mesh(new THREE.PlaneGeometry(110, 110), compoundMat);
+    surround.rotation.x = -Math.PI / 2;
+    surround.position.set(0, -0.02, 0);
+    roadGroup.add(surround);
+
+    // Narrow road asphalt corridor
+    const roadMesh = new THREE.Mesh(new THREE.PlaneGeometry(roadW, roadLen), asphaltMat);
+    roadMesh.rotation.x = -Math.PI / 2;
+    roadMesh.position.set(0, 0.0, (zMin + zMax) / 2);
+    roadGroup.add(roadMesh);
+
+    // Amber turning zone highlight (z in [-11.5, +10.5])
+    const turnZone = new THREE.Mesh(new THREE.PlaneGeometry(roadW - 0.5, 22.0), zoneTintMat);
+    turnZone.rotation.x = -Math.PI / 2;
+    turnZone.position.set(0, 0.015, -0.5);
+    roadGroup.add(turnZone);
+
+    // Ground stencil ("3-POINT TURN · 窄路掉頭")
+    const zLabel = new THREE.Mesh(
+      new THREE.PlaneGeometry(Math.min(5.2, roadW - 1.2), 3.2),
+      new THREE.MeshBasicMaterial({
+        map: createGroundLabelTexture('窄路掉頭 · 3-POINT TURN', `ROAD WIDTH ${roadW.toFixed(1)}m · MAX 3 MOVES`, '#fef08a'),
+        transparent: true,
+        depthWrite: false
+      })
+    );
+    zLabel.rotation.x = -Math.PI / 2;
+    zLabel.position.set(0, 0.028, -1.5);
+    roadGroup.add(zLabel);
+
+    // Green Exit Finish Gate pad (z in [13.0, 20.0])
+    const exitPad = new THREE.Mesh(new THREE.PlaneGeometry(roadW - 0.4, 7.0), exitTintMat);
+    exitPad.rotation.x = -Math.PI / 2;
+    exitPad.position.set(0, 0.016, 16.5);
+    roadGroup.add(exitPad);
+    const exitBar = new THREE.Mesh(new THREE.PlaneGeometry(roadW - 0.2, 0.40), whiteMat);
+    exitBar.rotation.x = -Math.PI / 2;
+    exitBar.position.set(0, 0.028, exitGateZ);
+    roadGroup.add(exitBar);
+    const exitLabel = new THREE.Mesh(
+      new THREE.PlaneGeometry(Math.min(4.8, roadW - 1.2), 2.4),
+      new THREE.MeshBasicMaterial({
+        map: createGroundLabelTexture('EXIT · 完成掉頭駛出', 'PASS GATE FACING +180°', '#86efac'),
+        transparent: true,
+        depthWrite: false
+      })
+    );
+    exitLabel.rotation.x = -Math.PI / 2;
+    exitLabel.rotation.z = Math.PI;
+    exitLabel.position.set(0, 0.030, 17.5);
+    roadGroup.add(exitLabel);
+
+    // Raised 18cm kerbs & sidewalks along BOTH left (-halfW) and right (+halfW) sides
+    const curbH = 0.22;
+    [-1, 1].forEach((sgn) => {
+      const kx = sgn * halfW;
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(0.28, curbH, roadLen), curbWallMat);
+      wall.position.set(kx + sgn * 0.14, curbH / 2, (zMin + zMax) / 2);
+      roadGroup.add(wall);
+
+      const walk = new THREE.Mesh(new THREE.BoxGeometry(2.8, curbH, roadLen), sidewalkMat);
+      walk.position.set(kx + sgn * 1.55, curbH / 2, (zMin + zMax) / 2);
+      roadGroup.add(walk);
+
+      // Continuous yellow kerbside no-stopping line
+      const yLine = new THREE.Mesh(new THREE.PlaneGeometry(0.14, roadLen - 1.0), yellowMat);
+      yLine.rotation.x = -Math.PI / 2;
+      yLine.position.set(kx - sgn * 0.18, 0.026, (zMin + zMax) / 2);
+      roadGroup.add(yLine);
+
+      // Red/White HKSM Kerb Marker Poles every 4m along both kerbs for crisp mirror & bumper judgement!
+      for (let z = -16.0; z <= 16.0; z += 4.0) {
+        addHksmStripedPole(kx + sgn * 0.22, z, 1.42);
+      }
+    });
+
+    // Red & White Dead-End Barrier across z = deadEndZ
+    const barrierGroup = new THREE.Group();
+    const plankRed = new THREE.MeshLambertMaterial({ color: 0xdc2626 });
+    const plankWhite = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
+    const segCount = Math.max(6, Math.round(roadW / 1.1));
+    const segW = roadW / segCount;
+    for (let i = 0; i < segCount; i++) {
+      const bx = -halfW + segW * (i + 0.5);
+      const plank = new THREE.Mesh(new THREE.BoxGeometry(segW - 0.02, 0.28, 0.12), i % 2 === 0 ? plankRed : plankWhite);
+      plank.position.set(bx, 0.85, deadEndZ);
+      barrierGroup.add(plank);
+    }
+    [-halfW + 0.3, 0, halfW - 0.3].forEach((px) => {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 1.15, 8), poleMat);
+      leg.position.set(px, 0.575, deadEndZ);
+      barrierGroup.add(leg);
+    });
+    roadGroup.add(barrierGroup);
+
+    // Dead-End HKSM Signboard
+    const dePole = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.08, 3.4, 8), poleMat);
+    dePole.position.set(0, 1.7, deadEndZ - 0.8);
+    roadGroup.add(dePole);
+    const deBoard = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.8, 1.25),
+      new THREE.MeshBasicMaterial({
+        map: createCanvasSignTexture([
+          { text: '香港駕駛學院 · 窄路掉頭 (3-POINT TURN)', font: 'bold 24px "Microsoft JhengHei", Arial, sans-serif', color: '#fef08a' },
+          { text: `DEAD END · ROAD WIDTH ${roadW.toFixed(1)}m (${spec.label})`, font: 'bold 18px Arial, sans-serif', color: '#ffffff' }
+        ], { w: 560, h: 155, bg: '#991b1b', border: '#fef08a', borderW: 6 }),
+        side: THREE.DoubleSide
+      })
+    );
+    deBoard.position.set(0, 3.05, deadEndZ - 0.8);
+    roadGroup.add(deBoard);
+
+    // Exit Finish Signboard on right side facing exiting driver
+    const exPole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.075, 3.2, 8), poleMat);
+    exPole.position.set(halfW + 1.1, 1.6, exitGateZ + 0.8);
+    roadGroup.add(exPole);
+    const exBoard = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.0, 1.05),
+      new THREE.MeshBasicMaterial({
+        map: createCanvasSignTexture([
+          { text: '✓ 完成掉頭駛出 · EXIT', font: 'bold 25px "Microsoft JhengHei", Arial, sans-serif', color: '#ffffff' },
+          { text: 'TURNAROUND COMPLETE GATE', font: 'bold 18px Arial, sans-serif', color: '#86efac' }
+        ], { w: 460, h: 140, bg: '#065f46', border: '#6ee7b7', borderW: 6 }),
+        side: THREE.DoubleSide
+      })
+    );
+    exBoard.position.set(halfW + 1.1, 2.85, exitGateZ + 0.8);
+    exBoard.rotation.y = Math.PI;
+    roadGroup.add(exBoard);
+
+    const leftCurb = [{ x: -halfW, z: zMax }, { x: -halfW, z: zMin }];
+    const rightCurb = [{ x: halfW, z: zMax }, { x: halfW, z: zMin }];
+    const deadEndCurb = [{ x: -halfW, z: deadEndZ }, { x: halfW, z: deadEndZ }];
+    const yellowLines = [
+      [{ x: -halfW + 0.18, z: zMax }, { x: -halfW + 0.18, z: zMin }],
+      [{ x: halfW - 0.18, z: zMax }, { x: halfW - 0.18, z: zMin }]
+    ];
+
+    return {
+      sc,
+      leftCurb,
+      rightCurb,
+      extraCurbs: [deadEndCurb],
+      yellowLines,
+      doubleWhiteLines: [],
+      isHksm3Pt: true,
+      threePt: {
+        preset: zCfg.mode,
+        roadW,
+        halfW,
+        deadEndZ,
+        exitGateZ,
+        spec
+      }
+    };
+  }
+
+  function spawnAtThreePtZone(zoneId) {
+    const zCfg = THREE_PT_ZONES[zoneId] || THREE_PT_ZONES.standard;
+    activeThreePtZone = zCfg.id;
+
+    // Rebuild if preset width changed or roadData isn't 3-Pt course yet
+    if (!roadData || !roadData.isHksm3Pt || !roadData.threePt || roadData.threePt.preset !== zCfg.mode) {
+      const sc = SCENARIOS[currentScenarioId];
+      roadData = buildScenario(sc);
+    }
+    const tp = roadData.threePt;
+
+    // Spawn on left side of narrow road facing -Z, with safe tail-swing clearance from left kerb
+    busState.heading = -Math.PI / 2;
+    busState.rx = -tp.halfW + BUS.halfWidth + tp.spec.startOff;
+    busState.rz = 7.5 + BUS.zRearAxle;
+    busState.speed = 0;
+    busState.steerDeg = 0;
+    busState.targetSteerDeg = null;
+    busState.wheelSpin = 0;
+    resetPowertrainState();
+    setGear('D');
+    setHandbrake(false, true);
+
+    Object.assign(threePtState, {
+      phase: 'move1',
+      moves: 0,
+      curDir: 0,
+      lastCountedDir: 0,
+      dirDistM: 0,
+      hits: 0,
+      onHit: false,
+      signaledRight: false,
+      drySteerCount: 0,
+      drySteerAccumDeg: 0,
+      lastSteerDeg: 0,
+      lastDryWarnMs: 0,
+      turnedDeg: 0,
+      leftClearCm: Math.round(tp.spec.startOff * 100),
+      rightClearCm: Math.round((tp.roadW - BUS.width - tp.spec.startOff) * 100),
+      lastResultText: ''
+    });
+
+    trails.front = [];
+    trails.rear = [];
+    if (leftTrailLine) leftTrailLine.geometry.setFromPoints([]);
+    if (rightTrailLine) rightTrailLine.geometry.setFromPoints([]);
+    lastTrailPos = { x: busState.rx, z: busState.rz };
+
+    resetTelemetry();
+    if (ffb && !ffb.testing) ffb.setZero('threept-spawn');
+    syncBusVisuals();
+    updateCamera();
+    updateSteerBtns();
+    updateThreePtHud(0.016);
+
+    zoneSpawnBtns.forEach((btn) => {
+      btn.classList.toggle('zone-active', btn.dataset.threeptZone === activeThreePtZone);
+    });
+  }
+
+  function updateThreePtHud(dt) {
+    if (!roadData || !roadData.isHksm3Pt || !roadData.threePt) return;
+    const tp = roadData.threePt;
+    const corners = getVehicleFourCorners();
+    const c = getBusCenter();
+    const absKmh = Math.abs(busState.speed * 3.6);
+
+    // 4-corner clearance to Left Kerb (-halfW), Right Kerb (+halfW) & Dead-End Barrier
+    let minLeftM = Infinity;
+    let minRightM = Infinity;
+    let minDeadEndM = Infinity;
+    for (let i = 0; i < corners.length; i++) {
+      const p = corners[i];
+      const dl = p.x - (-tp.halfW);
+      const dr = tp.halfW - p.x;
+      const dd = p.z - tp.deadEndZ;
+      if (dl < minLeftM) minLeftM = dl;
+      if (dr < minRightM) minRightM = dr;
+      if (dd < minDeadEndM) minDeadEndM = dd;
+    }
+    threePtState.leftClearCm = Math.round(Math.max(0, minLeftM) * 100);
+    threePtState.rightClearCm = Math.round(Math.max(0, minRightM) * 100);
+    const minAnyM = Math.min(minLeftM, minRightM, minDeadEndM);
+
+    if (minAnyM <= 0.03) {
+      telemetry.curbHit = true;
+      if (!threePtState.onHit) {
+        threePtState.onHit = true;
+        threePtState.hits += 1;
+        playCurbThump();
+        moza.pulseCurbHaptic();
+        if (ffb) ffb.triggerCurbJolt(minLeftM <= 0.03 ? -1 : 1);
+      }
+    } else if (minAnyM > 0.24) {
+      threePtState.onHit = false;
+    }
+
+    // Track Right Turn Signal usage during Move 1
+    if (signalState.mode === 'right') threePtState.signaledRight = true;
+
+    // Detect Dry Steering (扭死軚) while stationary during an active maneuver
+    const dSteer = Math.abs(busState.steerDeg - threePtState.lastSteerDeg);
+    threePtState.lastSteerDeg = busState.steerDeg;
+    if (absKmh < 0.08 && threePtState.moves >= 1 && threePtState.phase !== 'passed') {
+      threePtState.drySteerAccumDeg += dSteer;
+      const nowMs = performance.now();
+      if (threePtState.drySteerAccumDeg > 16 && nowMs - threePtState.lastDryWarnMs > 2500) {
+        threePtState.drySteerCount += 1;
+        threePtState.drySteerAccumDeg = 0;
+        threePtState.lastDryWarnMs = nowMs;
+      }
+    } else if (absKmh >= 0.25) {
+      threePtState.drySteerAccumDeg = 0;
+    }
+
+    // Count genuine forward / reverse legs (moves > 0.40m)
+    if (Math.abs(busState.speed) > 0.08) {
+      const dir = busState.speed > 0 ? 1 : -1;
+      if (dir !== threePtState.curDir) {
+        threePtState.curDir = dir;
+        threePtState.dirDistM = 0;
+      }
+      threePtState.dirDistM += Math.abs(busState.speed) * dt;
+      if (threePtState.dirDistM >= 0.40 && dir !== threePtState.lastCountedDir) {
+        threePtState.lastCountedDir = dir;
+        threePtState.moves += 1;
+      }
+    }
+
+    // Compute progress toward 180° turnaround (target exit heading = +PI/2, facing +Z)
+    const exitDiff = Math.atan2(Math.sin(busState.heading - Math.PI / 2), Math.cos(busState.heading - Math.PI / 2));
+    const exitErrDeg = Math.abs(exitDiff) * (180 / Math.PI);
+    threePtState.turnedDeg = Math.max(0, Math.min(180, Math.round(180 - exitErrDeg)));
+
+    // Phase & Pass evaluation
+    if (threePtState.phase !== 'passed') {
+      if (threePtState.turnedDeg >= 162 && c.z >= tp.exitGateZ - 1.5 && threePtState.moves >= 2) {
+        threePtState.phase = 'passed';
+        threePtState.passes += 1;
+        const m = threePtState.moves;
+        const dryNote = threePtState.drySteerCount > 0 ? ` · Dry Steer: ${threePtState.drySteerCount}` : '';
+        if (threePtState.hits === 0 && m <= 3) {
+          threePtState.lastResultText = `✓ CLEAN 3-POINT TURN PASS! (${m}/3 moves · 0 hits${dryNote})`;
+        } else if (threePtState.hits === 0) {
+          threePtState.lastResultText = `⚠ TURNED IN ${m} MOVES (Exam limit: 3 moves · 0 hits${dryNote})`;
+        } else {
+          threePtState.lastResultText = `✗ KERB HIT FAULT (${threePtState.hits} hits · ${m} moves${dryNote})`;
+        }
+      } else if (threePtState.moves <= 1 && threePtState.turnedDeg < 110) {
+        threePtState.phase = 'move1';
+      } else if (threePtState.moves === 2 || controls.gear === 'R') {
+        threePtState.phase = 'move2';
+      } else {
+        threePtState.phase = 'move3';
+      }
+    }
+
+    if (examNavBanner) {
+      examNavBanner.classList.remove('hidden');
+      examNavBanner.classList.toggle('exam-complete', threePtState.phase === 'passed' && threePtState.hits === 0 && threePtState.moves <= 3);
+    }
+    if (examSignalRow) examSignalRow.classList.add('hidden');
+    if (examRouteTag) {
+      examRouteTag.textContent = `HKSM 窄路掉頭 · 3-POINT TURN (${tp.roadW.toFixed(1)}m · ${tp.spec.label})`;
+    }
+    if (examProgressText) {
+      examProgressText.textContent = `Move: ${threePtState.moves}/3 · Turn: ${threePtState.turnedDeg}° · Hits: ${threePtState.hits}`;
+    }
+    if (examNextTurn && examRoadTip) {
+      if (threePtState.phase === 'passed') {
+        examNextTurn.textContent = threePtState.lastResultText;
+        examRoadTip.textContent = 'Click Standard / Tight Pro / Wide Warm-up on the right to start another 3-Point Turn run!';
+      } else if (threePtState.phase === 'move1') {
+        const sigHint = threePtState.signaledRight ? '' : 'Signal Right (E) & ';
+        examNextTurn.textContent = threePtState.rightClearCm < 65
+          ? `✋ MOVE 1/3: Right Kerb ${threePtState.rightClearCm}cm — Stop cleanly & shift to R!`
+          : `↱ MOVE 1/3: ${sigHint}Steer FULL RIGHT across road (R Kerb: ${threePtState.rightClearCm}cm)`;
+        examRoadTip.textContent = `Avoid dry steering (扭死軚: ${threePtState.drySteerCount}) — turn wheel while rolling slowly, stop ~30cm before right kerb.`;
+      } else if (threePtState.phase === 'move2') {
+        examNextTurn.textContent = threePtState.leftClearCm < 65
+          ? `✋ MOVE 2/3: Left Kerb ${threePtState.leftClearCm}cm — Stop cleanly & shift to D!`
+          : `↶ MOVE 2/3: Reverse FULL LEFT toward left kerb (L Kerb: ${threePtState.leftClearCm}cm · ${threePtState.turnedDeg}°)`;
+        examRoadTip.textContent = `Watch L & R lower wing mirrors against the red/white kerb poles; stop ~30cm before rear touches left kerb.`;
+      } else {
+        examNextTurn.textContent = threePtState.turnedDeg >= 162
+          ? `✓ FACING EXIT (${threePtState.turnedDeg}°) — Drive forward through the green Exit Gate!`
+          : `↱ MOVE 3/3: Select D & steer RIGHT to finish turnaround (${threePtState.turnedDeg}° → 180°)`;
+        examRoadTip.textContent = `L Kerb: ${threePtState.leftClearCm}cm · R Kerb: ${threePtState.rightClearCm}cm · Moves used: ${threePtState.moves}/3.`;
+      }
+    }
+  }
+
   function buildScenario(sc) {
     try {
       while (roadGroup.children.length > 0) roadGroup.remove(roadGroup.children[0]);
@@ -8733,6 +9671,12 @@
       }
       if (sc && sc.isHillStart) {
         return buildHillStartScenario(sc);
+      }
+      if (sc && sc.isHksmLPark) {
+        return buildHksmLParkScenario(sc);
+      }
+      if (sc && sc.isHksm3Pt) {
+        return buildHksm3PtScenario(sc);
       }
 
       const apprLeftX = -LANE_W;
@@ -9020,15 +9964,17 @@
     const isShatin = !!(sc && sc.isHksmShatin);
     const isExam = !!(sc && sc.isBusExamRoute);
     const isHillStart = !!(sc && sc.isHillStart);
+    const isLPark = !!(sc && sc.isHksmLPark);
+    const is3Pt = !!(sc && sc.isHksm3Pt);
     const showMapPanel = isShatin || isExam;
-    const showZonesPanel = isShatin || isExam || isHillStart;
+    const showZonesPanel = isShatin || isExam || isHillStart || isLPark || is3Pt;
     if (compoundMinimapWrap) compoundMinimapWrap.classList.toggle('hidden', !showMapPanel);
     if (compoundZonesPanel) compoundZonesPanel.classList.toggle('hidden', !showZonesPanel);
-    if (examNavBanner) examNavBanner.classList.toggle('hidden', !(isExam || isHillStart));
+    if (examNavBanner) examNavBanner.classList.toggle('hidden', !(isExam || isHillStart || isLPark || is3Pt));
     if (showZonesPanel) populateQuickJumpPanel(sc);
     if (scene && scene.fog) {
-      scene.fog.near = isExam ? 260 : (isShatin ? 125 : (isHillStart ? 110 : 75));
-      scene.fog.far = isExam ? 780 : (isShatin ? 340 : (isHillStart ? 260 : 190));
+      scene.fog.near = isExam ? 260 : (isShatin ? 125 : ((isHillStart || isLPark || is3Pt) ? 110 : 75));
+      scene.fog.far = isExam ? 780 : (isShatin ? 340 : ((isHillStart || isLPark || is3Pt) ? 260 : 190));
     }
 
     if (isShatin) {
@@ -9041,6 +9987,14 @@
     }
     if (isHillStart) {
       spawnAtHillZone(activeHillZone || 'bottom');
+      return;
+    }
+    if (isLPark) {
+      spawnAtLParkZone(activeLParkZone || 'left_approach');
+      return;
+    }
+    if (is3Pt) {
+      spawnAtThreePtZone(activeThreePtZone || 'standard');
       return;
     }
 
@@ -9590,6 +10544,10 @@
         drawExamRouteMinimap();
       } else if (roadData && roadData.isHillStart) {
         updateHillStartHud();
+      } else if (roadData && roadData.isHksmLPark) {
+        updateLParkHud(dt);
+      } else if (roadData && roadData.isHksm3Pt) {
+        updateThreePtHud(dt);
       }
 
       // 4. Wheel Trails (elevated along 3D sloped asphalt on Hill Start practice)
