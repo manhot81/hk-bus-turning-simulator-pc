@@ -5250,6 +5250,7 @@
       const a = samples[i];
       a.hasRouteOppositePass = false;
       a.oppCenterDist = Infinity;
+      a.oppHalfW = a.halfW;
       if (a.j === 'roundabout' || isInsideRoundabout(a.x, a.z, 0.5) || isInsideCutout(a.x, a.z, 2.0)) continue;
       let maxPush = 0;
       for (let j = 0; j < nLoop; j++) {
@@ -5269,7 +5270,10 @@
           const alongProj = Math.abs(dx * a.tx + dz * a.tz);
           if (rightProj > 0.5 && alongProj < 8.5) {
             a.hasRouteOppositePass = true;
-            if (rightProj < a.oppCenterDist) a.oppCenterDist = rightProj;
+            if (rightProj < a.oppCenterDist) {
+              a.oppCenterDist = rightProj;
+              a.oppHalfW = b.halfW;
+            }
           }
           const checkR = a.halfW + b.halfW + 4.8;
           if (rightProj > -1.0 && d2 <= checkR * checkR) {
@@ -5447,7 +5451,7 @@
         const outerR = (rb.ringR || 10.35) + (rb.laneW || 3.55);
         if (dr >= rb.r - 0.3 && dr <= outerR + pad) return true;
       }
-      if (useCsdi && cfg.id === 'laiho') {
+      if (useCsdi && (cfg.id === 'laiho' || cfg.id === 'suntinwai')) {
         if (px >= -1636 - pad && px <= -1600.5 && pz >= 228 - pad && pz <= 276 + pad) return true;
       }
       for (let j = 0; j < openRightJunctions.length; j++) {
@@ -5874,11 +5878,15 @@
           s.csdiRawR = null;
         }
 
-        // Prevent outbound & inbound carriageways from overlapping across the central divider on routes driven both ways (e.g. Sun Tin Wai)
+        // Prevent outbound & inbound carriageways from overlapping ONLY where real CSDI median kerb is missing or overshoots opposite road;
+        // preserve real 1:1000 surveyed CSDI median kerbs so shared stretches (e.g. Sha Tin Wai Rd) match 麗豪線 identically!
         if (s.hasRouteOppositePass && Number.isFinite(s.oppCenterDist)) {
-          const midRightCap = Math.max(2.6, s.oppCenterDist * 0.5 - 0.25);
-          if (s.csdiRight > midRightCap) s.csdiRight = midRightCap;
-          if (s.csdiRawR === null || s.csdiRawR > midRightCap) s.csdiRawR = midRightCap;
+          const share = s.halfW / Math.max(2.0, s.halfW + (s.oppHalfW || s.halfW));
+          const propRightCap = Math.max(2.8, s.oppCenterDist * share - 0.25);
+          if (!s.csdiHitR || s.csdiRight > s.oppCenterDist - 1.2) {
+            if (s.csdiRight > propRightCap) s.csdiRight = propRightCap;
+            if (s.csdiRawR === null || s.csdiRawR > propRightCap) s.csdiRawR = propRightCap;
+          }
         }
         // Inside roundabout apron, clamp inner-right edge strictly outside the circular central island
         if (rbCfg && isInsideRoundabout(s.x, s.z, 1.5)) {
@@ -5888,7 +5896,8 @@
           if (s.csdiRawR === null || s.csdiRawR > innerCap) s.csdiRawR = innerCap;
         }
 
-        // Detect divided opposite carriageway across a physical central median ONLY where the route itself doesn't already drive the opposite direction!
+        // Always detect physical central median (oppMedL..oppMedR) for median caps & right-side traffic light poles!
+        // Only synthesize opposite-carriageway asphalt/dashes (oppAsphL..oppAsphR) where the route itself doesn't already drive the opposite leg.
         s.oppMedL = null;
         s.oppMedR = null;
         s.oppAsphL = null;
@@ -5896,19 +5905,21 @@
         if (
           (s.oppLanes || 0) === 0 &&
           !s.isCorner &&
-          !s.narrowRightMedian &&
-          !s.hasRouteOppositePass &&
           !isInsideRoundabout(s.x, s.z, 6.0) &&
-          hitsR.length >= 3 &&
+          hitsR.length >= 2 &&
           dR >= minSpan
         ) {
           const medW = hitsR[1] - hitsR[0];
-          const oppW = hitsR[2] - hitsR[1];
-          if (medW >= 0.55 && medW <= 5.5 && oppW >= 4.8 && oppW <= 16.5) {
+          if (medW >= 0.55 && medW <= 5.5 && (!s.hasRouteOppositePass || hitsR[1] < s.oppCenterDist - 1.5)) {
             s.oppMedL = hitsR[0];
             s.oppMedR = hitsR[1];
-            s.oppAsphL = hitsR[1] - 0.12;
-            s.oppAsphR = hitsR[2] + 0.12;
+            if (!s.narrowRightMedian && !s.hasRouteOppositePass && hitsR.length >= 3) {
+              const oppW = hitsR[2] - hitsR[1];
+              if (oppW >= 4.8 && oppW <= 16.5) {
+                s.oppAsphL = hitsR[1] - 0.12;
+                s.oppAsphR = hitsR[2] + 0.12;
+              }
+            }
           }
         }
       }
@@ -6018,18 +6029,26 @@
             s.laneLeft = mid[k] - halfWLoc;
             s.laneRight = mid[k] + halfWLoc;
             if (s.hasRouteOppositePass && Number.isFinite(s.oppCenterDist)) {
-              const capR = Math.max(2.6, s.oppCenterDist * 0.5 - 0.25);
+              const share = s.halfW / Math.max(2.0, s.halfW + (s.oppHalfW || s.halfW));
+              const propCap = Math.max(2.8, s.oppCenterDist * share - 0.25);
+              const capR = (s.csdiHitR && s.csdiRawR !== null && s.csdiRawR < s.oppCenterDist - 1.2)
+                ? (s.csdiRawR + 0.05)
+                : propCap;
               if (s.laneRight > capR) {
                 const excess = s.laneRight - capR;
                 s.laneRight = capR;
                 s.laneLeft -= Math.min(excess, 1.4);
               }
             }
-            // Ensure asphalt always covers the full running lane span cleanly without crossing median midpoint
+            // Ensure asphalt always covers the full running lane span cleanly without crossing median boundary
             if (s.csdiLeft > s.laneLeft - 0.15) s.csdiLeft = s.laneLeft - 0.15;
             if (s.csdiRight < s.laneRight + 0.15) s.csdiRight = s.laneRight + 0.15;
             if (s.hasRouteOppositePass && Number.isFinite(s.oppCenterDist)) {
-              const asphCapR = Math.max(2.75, s.oppCenterDist * 0.5 - 0.15);
+              const share = s.halfW / Math.max(2.0, s.halfW + (s.oppHalfW || s.halfW));
+              const propAsphCap = Math.max(2.95, s.oppCenterDist * share - 0.15);
+              const asphCapR = (s.csdiHitR && s.csdiRawR !== null && s.csdiRawR < s.oppCenterDist - 1.2)
+                ? (s.csdiRawR + 0.14)
+                : propAsphCap;
               if (s.csdiRight > asphCapR) s.csdiRight = asphCapR;
             }
             if (rbCfg && isInsideRoundabout(s.x, s.z, 1.5)) {
@@ -6216,7 +6235,7 @@
       if (mainAsphalt) roadGroup.add(mainAsphalt);
 
       // Clean paved merge apron at Garden Rivera (河畔花園: 大涌橋路 SW arm + 沙田圍路 NW arm merging cleanly with the left-turn slip road)
-      if (cfg.id === 'laiho') {
+      if (cfg.id === 'laiho' || cfg.id === 'suntinwai') {
         const apronMat = new THREE.MeshLambertMaterial({ color: 0x1e293b, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 });
         const addApronQuad = (pts) => {
           const pos = new Float32Array([
@@ -6247,6 +6266,7 @@
             { x: b.x + b.rx * rB, y, z: b.z + b.rz * rB }
           ]);
         };
+        // 1. Opposite carriageway asphalt & dashes (only where the route does NOT already drive the opposite leg)
         let oStart = 0;
         while (oStart < nLoop) {
           if (samples[oStart].oppAsphL === null) { oStart++; continue; }
@@ -6275,7 +6295,6 @@
               if (isInsideCutout(mx, mz, 0)) continue;
               pushBandQuad(oppAsphQuads, a, b, a.oppAsphL, a.oppAsphR, b.oppAsphL, b.oppAsphR, 0.002);
               if (a.inJunctionBox || b.inJunctionBox) continue;
-              pushBandQuad(oppMedQuads, a, b, a.oppMedL, a.oppMedR, b.oppMedL, b.oppMedR, curbH);
               if (Math.floor(a.dist / 4.8) % 2 === 0) {
                 const lw = effOppW / oppN;
                 for (let ln = 1; ln < oppN; ln++) {
@@ -6289,6 +6308,20 @@
             }
           }
           oStart = oEnd;
+        }
+        // 2. Raised concrete central median cap (drawn cleanly once per median, including shared two-way corridors!)
+        for (let k = 0; k < nLoop - 1; k++) {
+          const a = samples[k];
+          const b = samples[k + 1];
+          if (a.oppMedL === null || b.oppMedL === null) continue;
+          if ((a.nm || '') !== (b.nm || '')) continue;
+          if (Math.abs(a.oppMedR - b.oppMedR) >= 2.2) continue;
+          if (a.inJunctionBox || b.inJunctionBox) continue;
+          if (a.hasRouteOppositePass && a.dist >= totalLen * 0.52) continue;
+          const mx = (a.x + b.x) * 0.5;
+          const mz = (a.z + b.z) * 0.5;
+          if (isInsideCutout(mx, mz, 0)) continue;
+          pushBandQuad(oppMedQuads, a, b, a.oppMedL, a.oppMedR, b.oppMedL, b.oppMedR, curbH);
         }
         if (oppAsphQuads.length > 0) {
           addMergedQuadsMesh(oppAsphQuads, new THREE.MeshLambertMaterial({ color: 0x1e293b, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 }));
@@ -6638,26 +6671,6 @@
           if (valid && isDashOn) {
             pushSegQuad(a, b, offA, offB, 0.070, yMark);
           }
-        }
-      }
-
-      // Crisp HK white stop bar across forward lanes right before entering each major intersection box
-      if (useCsdi && a.junctionStopEntry && !a.isTaper) {
-        const lb = getLaneBounds(a);
-        const fwdW = (a.fwdLanes || a.nLanes) * (lb.w / a.nLanes);
-        const sL = lb.l + 0.18;
-        const sR = lb.l + fwdW - 0.18;
-        if (sR > sL + 1.0) {
-          const bx = a.x - a.tx * 0.21;
-          const bz = a.z - a.tz * 0.21;
-          const fx = a.x + a.tx * 0.21;
-          const fz = a.z + a.tz * 0.21;
-          whiteMarkingQuads.push([
-            { x: bx + a.rx * sL, y: 0.029, z: bz + a.rz * sL },
-            { x: bx + a.rx * sR, y: 0.029, z: bz + a.rz * sR },
-            { x: fx + a.rx * sL, y: 0.029, z: fz + a.rz * sL },
-            { x: fx + a.rx * sR, y: 0.029, z: fz + a.rz * sR }
-          ]);
         }
       }
 
@@ -7081,16 +7094,62 @@
           roadGroup.add(brd);
         });
       }
-      // Simplified non-CSDI routes keep live corner traffic lights strictly outside the kerb
+      // Simplified non-CSDI routes keep live corner traffic lights strictly outside the kerb + aligned white stop line
       if (!useCsdi) {
         const tlx = entry.x - entry.rx * (entry.halfW + 1.9) - entry.tx * 2.8;
         const tlz = entry.z - entry.rz * (entry.halfW + 1.9) - entry.tz * 2.8;
         if (!isInsideCutout(tlx, tlz, 2.0) && !isTooCloseToAnyRoad(tlx, tlz, 0.95)) {
           const ctrl = createSignalController(entry, 'S', '', entry.dist || 0);
+          ctrl.stopX = entry.x - entry.tx * 2.8;
+          ctrl.stopZ = entry.z - entry.tz * 2.8;
+          ctrl.stopDist = Math.max(0, (entry.dist || 0) - 2.8);
           addHkTrafficSignal(tlx, tlz, entry, ctrl);
+          const lb = getLaneBounds(entry);
+          const fwdW = (entry.fwdLanes || entry.nLanes) * (lb.w / entry.nLanes);
+          const sL = lb.l + 0.16;
+          const sR = lb.l + fwdW - 0.16;
+          if (sR > sL + 1.0 && !entry.isOpenRightCorner) {
+            const bx = ctrl.stopX - entry.tx * 0.24;
+            const bz = ctrl.stopZ - entry.tz * 0.24;
+            const fx = ctrl.stopX + entry.tx * 0.24;
+            const fz = ctrl.stopZ + entry.tz * 0.24;
+            addMergedQuadsMesh([[
+              { x: bx + entry.rx * sL, y: 0.030, z: bz + entry.rz * sL },
+              { x: bx + entry.rx * sR, y: 0.030, z: bz + entry.rz * sR },
+              { x: fx + entry.rx * sL, y: 0.030, z: fz + entry.rz * sL },
+              { x: fx + entry.rx * sR, y: 0.030, z: fz + entry.rz * sR }
+            ]], whiteMat);
+          }
         }
       }
     }
+
+    // Helper: emit crisp HK standard 0.48m white stop bar across all forward lanes at a sample
+    const signalStopBarQuads = [];
+    const placedStopBarDists = [];
+    const pushWhiteStopBar = (st, shiftAlong) => {
+      if (!st) return null;
+      const lb = getLaneBounds(st);
+      const fwdW = (st.fwdLanes || st.nLanes) * (lb.w / st.nLanes);
+      const sL = lb.l + 0.16;
+      const sR = lb.l + fwdW - 0.16;
+      if (sR <= sL + 1.0) return null;
+      const sh = shiftAlong || 0;
+      const cx = st.x + st.tx * sh;
+      const cz = st.z + st.tz * sh;
+      const bx = cx - st.tx * 0.24;
+      const bz = cz - st.tz * 0.24;
+      const fx = cx + st.tx * 0.24;
+      const fz = cz + st.tz * 0.24;
+      signalStopBarQuads.push([
+        { x: bx + st.rx * sL, y: 0.030, z: bz + st.rz * sL },
+        { x: bx + st.rx * sR, y: 0.030, z: bz + st.rz * sR },
+        { x: fx + st.rx * sL, y: 0.030, z: fz + st.rz * sL },
+        { x: fx + st.rx * sR, y: 0.030, z: fz + st.rz * sR }
+      ]);
+      placedStopBarDists.push((st.dist || 0) + sh);
+      return { x: cx, z: cz, dist: (st.dist || 0) + sh };
+    };
 
     // Accurate Real-World HK Traffic Light Positions (CSDI/OSM NT### surveyed signals on detail routes!)
     if (useCsdi && csdiData.signals && csdiData.signals.length > 0) {
@@ -7099,33 +7158,51 @@
         const sig = csdiData.signals[si];
         if (!sig || typeof sig.x !== 'number') continue;
         if (sig.d === 'backward') continue;
-        // Find all route passes within 5.5m (handles roads driven in both directions like Sha Tin Wai Rd!)
+        // Match signal node strictly to the carriageway it actually belongs to (reject ghost hits from opposite carriageway or adjacent slip road!)
+        const sigPasses = [];
         let bestIdx = -1;
-        let bestD = 5.6;
+        let bestD = Infinity;
         let inWindow = false;
         for (let i = 0; i < nLoop; i++) {
           const s = samples[i];
+          const matchR = Math.min(4.6, Math.max(3.6, s.halfW * 0.85));
           const d = Math.hypot(sig.x - s.x, sig.z - s.z);
-          if (d < 5.6) {
+          if (d < matchR) {
             if (!inWindow) { inWindow = true; bestIdx = i; bestD = d; }
             else if (d < bestD) { bestIdx = i; bestD = d; }
           } else if (inWindow) {
-            if (bestIdx >= 0) matchedRaw.push({ idx: bestIdx, dist: samples[bestIdx].dist, kind: sig.k || 'S', ref: sig.r || '' });
+            if (bestIdx >= 0) sigPasses.push({ idx: bestIdx, d: bestD, dist: samples[bestIdx].dist, kind: sig.k || 'S', ref: sig.r || '' });
             inWindow = false;
             bestIdx = -1;
-            bestD = 5.6;
+            bestD = Infinity;
           }
         }
         if (inWindow && bestIdx >= 0) {
-          matchedRaw.push({ idx: bestIdx, dist: samples[bestIdx].dist, kind: sig.k || 'S', ref: sig.r || '' });
+          sigPasses.push({ idx: bestIdx, d: bestD, dist: samples[bestIdx].dist, kind: sig.k || 'S', ref: sig.r || '' });
+        }
+        if (sigPasses.length === 1) {
+          matchedRaw.push(sigPasses[0]);
+        } else if (sigPasses.length > 1) {
+          // If the same signal node matched both outbound & inbound passes, keep only the much closer pass (its true carriageway)
+          sigPasses.sort((a, b) => a.d - b.d);
+          matchedRaw.push(sigPasses[0]);
+          for (let p = 1; p < sigPasses.length; p++) {
+            if (sigPasses[p].d <= 2.4 && sigPasses[p].d <= sigPasses[0].d + 0.8) {
+              matchedRaw.push(sigPasses[p]);
+            }
+          }
         }
       }
-      // Prioritize junction signals ('S'); keep standalone signalized crossings ('C') only if >= 42m from any 'S'
+      // Prioritize junction signals ('S'); dedup within 36m (prefers closest match); keep standalone crossings ('C') >= 42m from any 'S'
       const primaryS = matchedRaw.filter((m) => m.kind === 'S').sort((a, b) => a.dist - b.dist);
       const dedupSignals = [];
       for (let i = 0; i < primaryS.length; i++) {
-        if (dedupSignals.length === 0 || primaryS[i].dist - dedupSignals[dedupSignals.length - 1].dist >= 28.0) {
-          dedupSignals.push(primaryS[i]);
+        const cur = primaryS[i];
+        const prev = dedupSignals[dedupSignals.length - 1];
+        if (!prev || cur.dist - prev.dist >= 36.0) {
+          dedupSignals.push(cur);
+        } else if (cur.d < prev.d - 0.8) {
+          dedupSignals[dedupSignals.length - 1] = cur;
         }
       }
       const crossC = matchedRaw.filter((m) => m.kind === 'C').sort((a, b) => a.dist - b.dist);
@@ -7139,14 +7216,21 @@
 
       for (let i = 0; i < dedupSignals.length; i++) {
         let idx = dedupSignals[i].idx;
-        // Walk cleanly back to the exact stop-line sample right before the intersection box
+        const origNm = (samples[idx] && samples[idx].nm) || '';
+        // Walk cleanly back out of any intersection box to the exact straight stop-line sample before the junction!
         let backSteps = 0;
-        while (idx > 0 && samples[idx].inJunctionBox && backSteps < 7) {
+        while (idx > 0 && samples[idx].inJunctionBox && backSteps < 15) {
+          const prevNm = (samples[idx - 1] && samples[idx - 1].nm) || '';
+          if (backSteps > 2 && prevNm !== origNm && !samples[idx - 1].inJunctionBox) break;
           idx--;
           backSteps++;
         }
+        // Avoid placing signals on a short lane-taper transition sample if the previous sample is clean
+        if (idx > 0 && samples[idx] && samples[idx].isTaper && !samples[idx - 1].inJunctionBox) {
+          idx--;
+        }
         const st = samples[idx];
-        if (!st || (st.nm || '').includes('迴旋處')) continue;
+        if (!st || (st.nm || '').includes('迴旋處') || isInsideRoundabout(st.x, st.z, 3.0)) continue;
 
         let ctrl = null;
         const ensureCtrl = () => {
@@ -7165,25 +7249,50 @@
           }
         }
 
-        // 2. Secondary Right-Side Signal Pole (shares exact live timing controller & materials!)
-        if (st.oppMedL !== null && st.oppMedR !== null && (st.oppMedR - st.oppMedL) >= 0.85) {
+        // 2. Secondary Right-Side Signal Pole (on real central median when available, never intruding into opposite carriageway!)
+        if (st.oppMedL !== null && st.oppMedR !== null && (st.oppMedR - st.oppMedL) >= 0.65) {
           const medOff = (st.oppMedL + st.oppMedR) * 0.5;
           const rx = st.x + st.rx * medOff;
           const rz = st.z + st.rz * medOff;
-          if (!isInsideCutout(rx, rz, 2.0) && !isTooCloseToAnyRoad(rx, rz, 0.12)) {
+          if (!isInsideCutout(rx, rz, 2.0) && !isTooCloseToAnyRoad(rx, rz, 0.10)) {
             addHkTrafficSignal(rx, rz, st, ensureCtrl());
           }
         } else if ((st.oppLanes || 0) === 0) {
           const rightEdge = getAsphEdge(st, false);
           for (const extra of [1.05, 1.65]) {
+            if (st.hasRouteOppositePass && Number.isFinite(st.oppCenterDist) && (rightEdge + extra) >= st.oppCenterDist - 2.6) {
+              continue;
+            }
             const rx = st.x + st.rx * (rightEdge + extra);
             const rz = st.z + st.rz * (rightEdge + extra);
-            if (!isInsideCutout(rx, rz, 2.0) && !isTooCloseToAnyRoad(rx, rz, 0.70)) {
+            if (!isInsideCutout(rx, rz, 2.0) && !isTooCloseToAnyRoad(rx, rz, 0.75)) {
               addHkTrafficSignal(rx, rz, st, ensureCtrl());
               break;
             }
           }
         }
+
+        // 3. Paint crisp HK white stop bar across all forward lanes right at this traffic light & sync red-light stop line!
+        if (ctrl) {
+          const bar = pushWhiteStopBar(st, -0.85);
+          if (bar) {
+            ctrl.stopX = bar.x;
+            ctrl.stopZ = bar.z;
+            ctrl.stopDist = bar.dist;
+          }
+        }
+      }
+
+      // 4. Also paint white stop bars at unsignalized major intersection entries (only where no signal stop bar exists within 18m)
+      for (let i = 0; i < nLoop; i++) {
+        const a = samples[i];
+        if (!a.junctionStopEntry || a.isTaper || (a.nm || '').includes('迴旋處') || isInsideRoundabout(a.x, a.z, 3.0)) continue;
+        if (placedStopBarDists.some((d) => Math.abs(d - (a.dist || 0)) < 18.0)) continue;
+        pushWhiteStopBar(a, 0);
+      }
+
+      if (signalStopBarQuads.length > 0) {
+        addMergedQuadsMesh(signalStopBarQuads, whiteMat);
       }
     }
 
