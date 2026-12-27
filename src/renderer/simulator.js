@@ -9061,6 +9061,67 @@
     return g;
   }
 
+  // Authentic HKSM Sha Tin yellow-and-black alternating striped kerbstone (0.70m yellow / 0.70m black painted kerb blocks)
+  let _ybKerbCanvas = null;
+  function createYellowBlackKerbMat(lenMeters, blockMeters) {
+    if (!_ybKerbCanvas) {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 64;
+      const ctx = c.getContext('2d');
+      // Left half: bright safety yellow block; Right half: matte charcoal-black block
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(0, 0, 128, 64);
+      ctx.fillStyle = '#111827';
+      ctx.fillRect(128, 0, 128, 64);
+      // Subtle weathered concrete top/bottom shading & mortar joint lines
+      ctx.fillStyle = 'rgba(0,0,0,0.16)';
+      ctx.fillRect(0, 56, 256, 8);
+      ctx.fillRect(126, 0, 4, 64);
+      ctx.fillRect(0, 0, 2, 64);
+      ctx.fillRect(254, 0, 2, 64);
+      _ybKerbCanvas = c;
+    }
+    const tex = new THREE.CanvasTexture(_ybKerbCanvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    const cycle = Math.max(0.5, (blockMeters || 0.70) * 2.0);
+    tex.repeat.set(Math.max(1, lenMeters / cycle), 1);
+    tex.anisotropy = 4;
+    tex.needsUpdate = true;
+    return new THREE.MeshLambertMaterial({ map: tex });
+  }
+
+  function addHksmYellowBlackKerb(x1, z1, x2, z2, walkOutDirX, walkOutDirZ, walkDepth, curbH, apronMat) {
+    const len = Math.hypot(x2 - x1, z2 - z1);
+    if (len < 0.05) return;
+    const h = curbH || 0.21;
+    const ang = Math.atan2(z2 - z1, x2 - x1);
+    const kerbW = 0.28;
+    const kerbMat = createYellowBlackKerbMat(len + 0.05, 0.70);
+    const endCapMat = new THREE.MeshLambertMaterial({ color: 0x111827 });
+    // BoxGeometry face order: +X, -X, +Y (top), -Y, +Z (front), -Z (back)
+    const wall = new THREE.Mesh(
+      new THREE.BoxGeometry(len + 0.05, h, kerbW),
+      [endCapMat, endCapMat, kerbMat, endCapMat, kerbMat, kerbMat]
+    );
+    wall.position.set((x1 + x2) / 2, h / 2 + 0.004, (z1 + z2) / 2);
+    wall.rotation.y = -ang;
+    roadGroup.add(wall);
+
+    if (walkDepth > 0) {
+      const wd = walkDepth;
+      const apronH = Math.max(0.08, h - 0.06); // Keep apron lower than kerb so yellow-black blocks pop cleanly in relief
+      const walk = new THREE.Mesh(
+        new THREE.BoxGeometry(len + 0.08, apronH, wd),
+        apronMat || new THREE.MeshLambertMaterial({ color: 0x475569 })
+      );
+      walk.position.set((x1 + x2) / 2 + walkOutDirX * (wd / 2 + 0.14), apronH / 2, (z1 + z2) / 2 + walkOutDirZ * (wd / 2 + 0.14));
+      walk.rotation.y = -ang;
+      roadGroup.add(walk);
+    }
+  }
+
   function getLParkSpecs(vehId) {
     const map = {
       car:  { bayW: 2.75, bayD: 5.50, aisleW: 6.50, readyLat: 3.65, readyRz: -3.65, approachZ: 12.5, label: 'Class 1 · 4-Door Car' },
@@ -9146,13 +9207,15 @@
     // Faint bay centerline guide
     addFlatLine(side * 0.4, 0, side * (bayD - 0.7), 0, 0.08, new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.45 }), 0.024);
 
-    // Authentic HKSM rubber/concrete rear wheel-stop bar (0.65m ahead of rear kerb)
+    // Authentic HKSM yellow-and-black rear wheel-stop bar (0.65m ahead of rear kerb)
     const wheelStopX = side * (bayD - 0.65);
+    const wsLen = bayW - 0.55;
     const wsBar = new THREE.Mesh(
-      new THREE.BoxGeometry(0.22, 0.11, bayW - 0.55),
-      new THREE.MeshLambertMaterial({ color: 0xfacc15 })
+      new THREE.BoxGeometry(wsLen, 0.12, 0.22),
+      createYellowBlackKerbMat(wsLen, 0.45)
     );
-    wsBar.position.set(wheelStopX, 0.055, 0);
+    wsBar.rotation.y = Math.PI / 2;
+    wsBar.position.set(wheelStopX, 0.06, 0);
     roadGroup.add(wsBar);
 
     // Bay ground stencil ("L1 · L位泊車")
@@ -9178,24 +9241,11 @@
     const refTickX2 = -side * (aisleW - 0.25);
     addFlatLine(refTickX1, spec.readyRz, refTickX2, spec.readyRz, 0.10, new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.55 }), 0.023);
 
-    // Raised 18cm concrete kerbs & sidewalks enclosing the aisle and L-bay
-    const curbH = 0.22;
+    // Authentic HKSM yellow-and-black striped kerbstones enclosing the aisle and L-bay
+    const curbH = 0.21;
+    const apronMat = new THREE.MeshLambertMaterial({ color: 0x475569 });
     const addKerbSeg = (x1, z1, x2, z2, walkOutDirX, walkOutDirZ, walkDepth) => {
-      const len = Math.hypot(x2 - x1, z2 - z1);
-      if (len < 0.05) return;
-      const ang = Math.atan2(z2 - z1, x2 - x1);
-      const wall = new THREE.Mesh(new THREE.BoxGeometry(len + 0.04, curbH, 0.26), curbWallA);
-      wall.position.set((x1 + x2) / 2, curbH / 2, (z1 + z2) / 2);
-      wall.rotation.y = -ang;
-      roadGroup.add(wall);
-
-      if (walkDepth > 0) {
-        const wd = walkDepth;
-        const walk = new THREE.Mesh(new THREE.BoxGeometry(len + 0.06, curbH, wd), sidewalkMat);
-        walk.position.set((x1 + x2) / 2 + walkOutDirX * (wd / 2 + 0.05), curbH / 2, (z1 + z2) / 2 + walkOutDirZ * (wd / 2 + 0.05));
-        walk.rotation.y = -ang;
-        roadGroup.add(walk);
-      }
+      addHksmYellowBlackKerb(x1, z1, x2, z2, walkOutDirX, walkOutDirZ, walkDepth, curbH, apronMat);
     };
 
     const oppX = -side * aisleW;
@@ -9583,17 +9633,12 @@
     exitLabel.position.set(0, 0.030, 17.5);
     roadGroup.add(exitLabel);
 
-    // Raised 18cm kerbs & sidewalks along BOTH left (-halfW) and right (+halfW) sides
-    const curbH = 0.22;
+    // Authentic HKSM yellow-and-black striped kerbstones along BOTH left (-halfW) and right (+halfW) sides
+    const curbH = 0.21;
+    const apronMat = new THREE.MeshLambertMaterial({ color: 0x475569 });
     [-1, 1].forEach((sgn) => {
       const kx = sgn * halfW;
-      const wall = new THREE.Mesh(new THREE.BoxGeometry(0.28, curbH, roadLen), curbWallMat);
-      wall.position.set(kx + sgn * 0.14, curbH / 2, (zMin + zMax) / 2);
-      roadGroup.add(wall);
-
-      const walk = new THREE.Mesh(new THREE.BoxGeometry(2.8, curbH, roadLen), sidewalkMat);
-      walk.position.set(kx + sgn * 1.55, curbH / 2, (zMin + zMax) / 2);
-      roadGroup.add(walk);
+      addHksmYellowBlackKerb(kx + sgn * 0.14, zMin, kx + sgn * 0.14, zMax, sgn, 0, 2.8, curbH, apronMat);
 
       // Continuous yellow kerbside no-stopping line
       const yLine = new THREE.Mesh(new THREE.PlaneGeometry(0.14, roadLen - 1.0), yellowMat);
@@ -9932,23 +9977,10 @@
       roadGroup.add(m);
     };
 
-    const curbH = 0.22;
+    const curbH = 0.21;
+    const apronMat = new THREE.MeshLambertMaterial({ color: 0x475569 });
     const addKerbSeg = (x1, z1, x2, z2, walkOutDirX, walkOutDirZ, walkDepth) => {
-      const len = Math.hypot(x2 - x1, z2 - z1);
-      if (len < 0.05) return;
-      const ang = Math.atan2(z2 - z1, x2 - x1);
-      const wall = new THREE.Mesh(new THREE.BoxGeometry(len + 0.05, curbH, 0.26), curbWallMat);
-      wall.position.set((x1 + x2) / 2, curbH / 2, (z1 + z2) / 2);
-      wall.rotation.y = -ang;
-      roadGroup.add(wall);
-
-      if (walkDepth > 0) {
-        const wd = walkDepth;
-        const walk = new THREE.Mesh(new THREE.BoxGeometry(len + 0.08, curbH, wd), sidewalkMat);
-        walk.position.set((x1 + x2) / 2 + walkOutDirX * (wd / 2 + 0.05), curbH / 2, (z1 + z2) / 2 + walkOutDirZ * (wd / 2 + 0.05));
-        walk.rotation.y = -ang;
-        roadGroup.add(walk);
-      }
+      addHksmYellowBlackKerb(x1, z1, x2, z2, walkOutDirX, walkOutDirZ, walkDepth, curbH, apronMat);
     };
 
     const addSign = (sx, sz, rotY, line1, line2, bg, border) => {
@@ -10005,9 +10037,11 @@
     }
     addFlatLine(side * 0.4, 0, side * (bayD - 0.7), 0, 0.08, new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.45 }), 0.024);
 
-    // Wheel-stop bar inside L-bay
-    const wsBar = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.11, bayW - 0.55), new THREE.MeshLambertMaterial({ color: 0xfacc15 }));
-    wsBar.position.set(side * (bayD - 0.65), 0.055, 0);
+    // Yellow-and-black wheel-stop bar inside L-bay
+    const wsLen = bayW - 0.55;
+    const wsBar = new THREE.Mesh(new THREE.BoxGeometry(wsLen, 0.12, 0.22), createYellowBlackKerbMat(wsLen, 0.45));
+    wsBar.rotation.y = Math.PI / 2;
+    wsBar.position.set(side * (bayD - 0.65), 0.06, 0);
     roadGroup.add(wsBar);
 
     const bayLabel = new THREE.Mesh(
