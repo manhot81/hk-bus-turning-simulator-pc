@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>7m Bus Turning Simulator 3D (HK RHD) — PC Edition v1.9.1</title>
+  <title>7m Bus Turning Simulator 3D (HK RHD) — PC Edition v1.9.2</title>
   <link rel="stylesheet" href="./styles.css" />
   <script src="./vendor/three.min.js"></script>
   <script src="./moza-input.js"></script>
@@ -64,6 +64,11 @@
         <span class="relative w-7 h-4 rounded-full bg-slate-700 border border-slate-600"></span>
         <span>Sound</span>
       </label>
+      <label class="toggle-pill flex items-center gap-1 cursor-pointer" title="Toggle Front Bumper Convex Fisheye Mirror / 車頭魚眼鏡 (Shortcut: F)">
+        <input type="checkbox" id="toggleFisheye" class="hidden" checked />
+        <span class="relative w-7 h-4 rounded-full bg-slate-700 border border-slate-600"></span>
+        <span>Fisheye</span>
+      </label>
       <label class="toggle-pill flex items-center gap-1 cursor-pointer" title="Toggle oncoming main-road traffic on Give Way corners">
         <input type="checkbox" id="toggleTraffic" class="hidden" checked />
         <span class="relative w-7 h-4 rounded-full bg-slate-700 border border-slate-600"></span>
@@ -114,6 +119,15 @@
         </div>
         <div class="absolute bottom-0 left-0 right-0 px-1.5 py-0.5 bg-slate-900/85 text-[8px] font-mono flex items-center justify-between text-slate-200">
           <span id="rightMirrorMinMax">R -- / --</span>
+        </div>
+      </div>
+
+      <!-- Front Bumper Convex Fisheye Mirror (車頭魚眼鏡 · 照地鏡) -->
+      <div id="frontFisheyeFrame" class="mirror-l">
+        <canvas id="frontFisheyeCanvas" class="w-full h-full block"></canvas>
+        <div class="fisheye-top-tag">FRONT 魚眼</div>
+        <div class="fisheye-bottom-tag">
+          <span id="frontBadge" class="text-emerald-300 tabular-nums">F &gt;5m</span>
         </div>
       </div>
 

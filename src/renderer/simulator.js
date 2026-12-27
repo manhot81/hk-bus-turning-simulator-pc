@@ -59,7 +59,8 @@
         lUpper: { fov: 40, pos: [-1.565, 1.72, -3.95], target: [-2.045, 0.65, 3.5] },
         lLower: { fov: 56, pos: [-1.565, 1.38, -3.95], target: [-2.925, -0.35, 0.6] },
         rUpper: { fov: 40, pos: [1.545, 1.72, -3.80], target: [2.045, 0.65, 3.5] },
-        rLower: { fov: 56, pos: [1.545, 1.38, -3.80], target: [2.925, -0.35, 0.6] }
+        rLower: { fov: 56, pos: [1.545, 1.38, -3.80], target: [2.925, -0.35, 0.6] },
+        frontFisheye: { fov: 98, pos: [-0.22, 2.75, -4.55], target: [0.0, 0.0, -4.05] }
       },
       dynamics: {
         specLabel: '5.5t Diesel · Air-Hyd + Retarder · No Creep',
@@ -121,7 +122,8 @@
         lUpper: { fov: 36, pos: [-1.795, 2.05, -6.50], target: [-2.425, 0.70, 6.0] },
         lLower: { fov: 62, pos: [-1.795, 1.68, -6.50], target: [-3.425, -0.45, 0.2] },
         rUpper: { fov: 36, pos: [1.755, 2.05, -6.25], target: [2.425, 0.70, 6.0] },
-        rLower: { fov: 62, pos: [1.755, 1.68, -6.25], target: [3.425, -0.45, 0.2] }
+        rLower: { fov: 62, pos: [1.755, 1.68, -6.25], target: [3.425, -0.45, 0.2] },
+        frontFisheye: { fov: 100, pos: [-0.26, 3.15, -7.15], target: [0.0, 0.0, -6.55] }
       },
       dynamics: {
         specLabel: '18t Diesel · Air Brake + Voith Retarder',
@@ -183,7 +185,8 @@
         lUpper: { fov: 36, pos: [-1.14, 1.38, -1.78], target: [-1.67, 0.58, 2.5] },
         lLower: { fov: 56, pos: [-1.14, 1.18, -1.78], target: [-2.14, -0.25, 0.7] },
         rUpper: { fov: 36, pos: [1.14, 1.38, -1.78], target: [1.67, 0.58, 2.5] },
-        rLower: { fov: 56, pos: [1.14, 1.18, -1.78], target: [2.14, -0.25, 0.7] }
+        rLower: { fov: 56, pos: [1.14, 1.18, -1.78], target: [2.14, -0.25, 0.7] },
+        frontFisheye: { fov: 96, pos: [-0.18, 2.25, -3.30], target: [0.0, 0.0, -2.90] }
       },
       dynamics: {
         specLabel: '2.4t Turbo Diesel · Vacuum Disc/Drum',
@@ -245,7 +248,8 @@
         lUpper: { fov: 32, pos: [-1.08, 0.98, -0.98], target: [-1.71, 0.50, 2.5] },
         lLower: null,
         rUpper: { fov: 32, pos: [1.08, 0.98, -0.98], target: [1.71, 0.50, 2.5] },
-        rLower: null
+        rLower: null,
+        frontFisheye: { fov: 94, pos: [0.0, 2.05, -3.10], target: [0.0, 0.0, -2.75] }
       },
       dynamics: {
         specLabel: '1.45t Petrol Auto · Hydraulic Discs',
@@ -394,6 +398,7 @@
   const scenarioSelect = document.getElementById('scenarioSelect');
   const camModeBtns = document.querySelectorAll('.cam-mode-btn');
   const toggleSound = document.getElementById('toggleSound');
+  const toggleFisheye = document.getElementById('toggleFisheye');
   const toggleTraffic = document.getElementById('toggleTraffic');
   const toggleTrails = document.getElementById('toggleTrails');
   const toggleRefs = document.getElementById('toggleRefs');
@@ -445,6 +450,10 @@
   const rightBadge = document.getElementById('rightBadge');
   const leftMirrorMinMax = document.getElementById('leftMirrorMinMax');
   const rightMirrorMinMax = document.getElementById('rightMirrorMinMax');
+  const frontFisheyeFrame = document.getElementById('frontFisheyeFrame');
+  const frontFisheyeCanvas = document.getElementById('frontFisheyeCanvas');
+  const frontFisheyeCtx = frontFisheyeCanvas ? frontFisheyeCanvas.getContext('2d') : null;
+  const frontBadge = document.getElementById('frontBadge');
 
   const statusDot = document.getElementById('statusDot');
   const statusText = document.getElementById('statusText');
@@ -589,7 +598,7 @@
   let handbrakeDashMat = null;
   let frontWheelPivots = [];
   let wheelMeshes = [];
-  let mirrorCams = { lUpper: null, lLower: null, rUpper: null, rLower: null };
+  let mirrorCams = { lUpper: null, lLower: null, rUpper: null, rLower: null, frontFisheye: null };
   let leftTrailLine = null;
   let rightTrailLine = null;
 
@@ -600,6 +609,7 @@
   let currentScenarioId = 0;
   let cameraMode = 'chase';
   let mirrorSizeMode = 'L';
+  let fisheyeEnabled = true;
   let isInitialized = false;
   let contextLost = false;
   let wheelModalOpen = false;
@@ -1807,7 +1817,7 @@
 
   function resizeMirrors() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    [leftMirrorCanvas, rightMirrorCanvas].forEach((mc) => {
+    [leftMirrorCanvas, rightMirrorCanvas, frontFisheyeCanvas].forEach((mc) => {
       if (!mc) return;
       const mr = mc.getBoundingClientRect();
       if (mr.width >= 4 && mr.height >= 4) {
@@ -1817,6 +1827,15 @@
         if (mc.height !== h) mc.height = h;
       }
     });
+  }
+
+  function setFisheyeEnabled(on) {
+    fisheyeEnabled = !!on;
+    if (toggleFisheye) toggleFisheye.checked = fisheyeEnabled;
+    if (frontFisheyeFrame) {
+      frontFisheyeFrame.style.display = fisheyeEnabled ? 'block' : 'none';
+    }
+    if (fisheyeEnabled) requestAnimationFrame(resizeMirrors);
   }
 
   function applyMirrorSize(mode) {
@@ -1832,6 +1851,11 @@
       if (mirrorSizeMode !== 'Off') frame.classList.add(`mirror-${mirrorSizeMode.toLowerCase()}`);
       frame.style.display = mirrorSizeMode === 'Off' ? 'none' : 'block';
     });
+    if (frontFisheyeFrame) {
+      sizeCls.forEach((c) => frontFisheyeFrame.classList.remove(c));
+      frontFisheyeFrame.classList.add(mirrorSizeMode === 'Off' ? 'mirror-l' : `mirror-${mirrorSizeMode.toLowerCase()}`);
+      frontFisheyeFrame.style.display = fisheyeEnabled ? 'block' : 'none';
+    }
     requestAnimationFrame(resizeMirrors);
   }
 
@@ -2552,6 +2576,39 @@
     } else {
       mirrorCams.lLower = null;
       mirrorCams.rLower = null;
+    }
+
+    if (ms.frontFisheye) {
+      mirrorCams.frontFisheye = new THREE.PerspectiveCamera(ms.frontFisheye.fov, 1.0, 0.25, 140);
+      mirrorCams.frontFisheye.position.set(...ms.frontFisheye.pos);
+      // World forward (-Z) points UP in mirror -> TOP = road/kerb ahead, BOTTOM = front bumper, LEFT = left, RIGHT = right
+      mirrorCams.frontFisheye.up.set(0, 0, -1);
+      mirrorCams.frontFisheye.lookAt(...ms.frontFisheye.target);
+      busGroup.add(mirrorCams.frontFisheye);
+    } else {
+      mirrorCams.frontFisheye = null;
+    }
+
+    // Exterior 3D HK Bus/Van Front-Left Overhead Convex Fisheye Mirror housing (hidden during mirror render passes)
+    if (mirrorStalkGroup && currentVehicleId !== 'car') {
+      const feArmMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+      const feDishMat = new THREE.MeshLambertMaterial({ color: 0x0f172a });
+      const feGlassMat = new THREE.MeshBasicMaterial({ color: 0x94a3b8 });
+      const feY = currentVehicleId === 'dd12' ? 2.85 : (currentVehicleId === 'van' ? 1.98 : 2.48);
+      const feX = -BUS.halfWidth + 0.14;
+      const feZ = BUS.zFront - 0.52;
+      const feBar = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.024, 0.62, 6), feArmMat);
+      feBar.rotation.x = Math.PI / 2;
+      feBar.position.set(feX, feY, BUS.zFront - 0.24);
+      mirrorStalkGroup.add(feBar);
+      const feDish = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.14, 0.06, 14), feDishMat);
+      feDish.rotation.x = 0.65;
+      feDish.position.set(feX, feY - 0.04, feZ);
+      mirrorStalkGroup.add(feDish);
+      const feGlass = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.145, 0.02, 14), feGlassMat);
+      feGlass.rotation.x = 0.65;
+      feGlass.position.set(feX, feY - 0.065, feZ + 0.015);
+      mirrorStalkGroup.add(feGlass);
     }
 
     applyMirrorAim();
@@ -9990,10 +10047,12 @@
       return;
     }
     if (isLPark) {
+      setFisheyeEnabled(true);
       spawnAtLParkZone(activeLParkZone || 'left_approach');
       return;
     }
     if (is3Pt) {
+      setFisheyeEnabled(true);
       spawnAtThreePtZone(activeThreePtZone || 'standard');
       return;
     }
@@ -10672,6 +10731,36 @@
       setBadge(leftBadge, telemetry.clearLeft);
       setBadge(rightBadge, telemetry.clearRight);
 
+      // Front Bumper 3-point clearance (FL, Front-Center, FR) for Front Fisheye Mirror (車頭魚眼鏡)
+      let dFront = 9.99;
+      if (roadData) {
+        const fPts = [
+          localToWorld(-BUS.halfWidth, BUS.zFront),
+          localToWorld(0, BUS.zFront),
+          localToWorld(BUS.halfWidth, BUS.zFront)
+        ];
+        for (let fi = 0; fi < fPts.length; fi++) {
+          const fp = fPts[fi];
+          dFront = Math.min(dFront, distToPoly(fp, roadData.leftCurb, 8), distToPoly(fp, roadData.rightCurb, 8));
+          if (roadData.extraCurbs && roadData.extraCurbs.length) {
+            for (let ci = 0; ci < roadData.extraCurbs.length; ci++) {
+              const df2 = distToPoly(fp, roadData.extraCurbs[ci], Math.min(dFront, 8));
+              if (df2 < dFront) dFront = df2;
+            }
+          }
+        }
+      }
+      telemetry.clearFront = Math.max(0, dFront);
+      if (frontFisheyeFrame) frontFisheyeFrame.classList.toggle('danger', telemetry.clearFront < 0.25);
+      if (frontBadge) {
+        frontBadge.textContent = telemetry.clearFront < 5 ? `F ${Math.round(telemetry.clearFront * 100)}cm` : 'F >5m';
+        frontBadge.className = telemetry.clearFront < 0.25
+          ? 'text-rose-400 font-extrabold tabular-nums'
+          : telemetry.clearFront < 0.55
+            ? 'text-amber-300 font-extrabold tabular-nums'
+            : 'text-emerald-300 font-bold tabular-nums';
+      }
+
       const minRear = Math.min(telemetry.clearLeft, telemetry.clearRight);
       if (clearText) {
         clearText.textContent = minRear < 5 ? `Min: ${Math.round(minRear * 100)}cm` : 'Min: >5m';
@@ -10728,7 +10817,9 @@
   // 10. RENDER PASSES
   // =========================================================================
   function renderMirrors() {
-    if (mirrorSizeMode === 'Off' || !renderer || !scene) return;
+    const showSides = mirrorSizeMode !== 'Off';
+    const showFisheye = !!(fisheyeEnabled && mirrorCams.frontFisheye && frontFisheyeCanvas && frontFisheyeCtx);
+    if ((!showSides && !showFisheye) || !renderer || !scene) return;
     const prevCab = cabShellGroup ? cabShellGroup.visible : true;
     const prevDash = driverDashGroup ? driverDashGroup.visible : false;
     const prevRefs = refsGroup ? refsGroup.visible : false;
@@ -10744,7 +10835,7 @@
       const glW = renderer.domElement.width;
       const glH = renderer.domElement.height;
 
-      const blitPane = (dstCtx, cam, destY, destW, destH) => {
+      const blitPane = (dstCtx, cam, destY, destW, destH, mirrorFlipX) => {
         if (!cam || !dstCtx) return;
         const vpCssW = Math.min(cssW, Math.max(16, Math.round(destW / dpr)));
         const vpCssH = Math.min(cssH, Math.max(10, Math.round(destH / dpr)));
@@ -10767,8 +10858,10 @@
 
         dstCtx.save();
         dstCtx.setTransform(1, 0, 0, 1, 0, 0);
-        dstCtx.translate(destW, 0);
-        dstCtx.scale(-1, 1);
+        if (mirrorFlipX !== false) {
+          dstCtx.translate(destW, 0);
+          dstCtx.scale(-1, 1);
+        }
         dstCtx.drawImage(renderer.domElement, srcX, srcY, srcW, srcH, 0, destY, destW, destH);
         dstCtx.restore();
       };
@@ -10779,14 +10872,14 @@
         const h = dstCanvas.height;
         if (w < 8 || h < 8) return;
         if (BUS.mirrorLayout === 'single' || !camLower) {
-          blitPane(dstCtx, camUpper, 0, w, h);
+          blitPane(dstCtx, camUpper, 0, w, h, true);
           return;
         }
         const split = BUS.mirrorSplit || 0.64;
         const upperH = Math.floor(h * split);
         const lowerH = h - upperH;
-        blitPane(dstCtx, camUpper, 0, w, upperH);
-        blitPane(dstCtx, camLower, upperH, w, lowerH);
+        blitPane(dstCtx, camUpper, 0, w, upperH, true);
+        blitPane(dstCtx, camLower, upperH, w, lowerH, true);
         dstCtx.save();
         dstCtx.setTransform(1, 0, 0, 1, 0, 0);
         dstCtx.fillStyle = 'rgba(15, 23, 42, 0.96)';
@@ -10794,8 +10887,28 @@
         dstCtx.restore();
       };
 
-      drawDual(leftMirrorCanvas, leftMirrorCtx, mirrorCams.lUpper, mirrorCams.lLower);
-      drawDual(rightMirrorCanvas, rightMirrorCtx, mirrorCams.rUpper, mirrorCams.rLower);
+      if (showSides) {
+        drawDual(leftMirrorCanvas, leftMirrorCtx, mirrorCams.lUpper, mirrorCams.lLower);
+        drawDual(rightMirrorCanvas, rightMirrorCtx, mirrorCams.rUpper, mirrorCams.rLower);
+      }
+      if (showFisheye) {
+        const fw = frontFisheyeCanvas.width;
+        const fh = frontFisheyeCanvas.height;
+        if (fw >= 8 && fh >= 8) {
+          // Render unflipped: TOP = ahead kerb/poles, BOTTOM = front bumper, LEFT = left corner, RIGHT = right corner
+          blitPane(frontFisheyeCtx, mirrorCams.frontFisheye, 0, fw, fh, false);
+          // Subtle convex curb-distance guide arc & center tick
+          frontFisheyeCtx.save();
+          frontFisheyeCtx.setTransform(1, 0, 0, 1, 0, 0);
+          frontFisheyeCtx.strokeStyle = telemetry.clearFront < 0.25 ? 'rgba(244, 63, 94, 0.85)' : 'rgba(250, 204, 21, 0.60)';
+          frontFisheyeCtx.lineWidth = Math.max(1.5, 1.5 * dpr);
+          frontFisheyeCtx.setLineDash([Math.round(5 * dpr), Math.round(4 * dpr)]);
+          frontFisheyeCtx.beginPath();
+          frontFisheyeCtx.arc(fw / 2, fh * 0.72, fw * 0.36, Math.PI * 1.15, Math.PI * 1.85);
+          frontFisheyeCtx.stroke();
+          frontFisheyeCtx.restore();
+        }
+      }
     } catch (err) {
       showError('renderMirrors', err);
     } finally {
@@ -11274,6 +11387,12 @@
         if (soundEnabled) ensureEngineAudio();
       });
     }
+    if (toggleFisheye) {
+      toggleFisheye.checked = fisheyeEnabled;
+      toggleFisheye.addEventListener('change', () => {
+        setFisheyeEnabled(!!toggleFisheye.checked);
+      });
+    }
     const unlockAudio = () => {
       if (soundEnabled) {
         ensureAudioContext();
@@ -11306,6 +11425,9 @@
       if (e.code === 'KeyM' && !e.repeat) {
         setSoundEnabled(!soundEnabled, true);
         if (soundEnabled) ensureEngineAudio();
+      }
+      if (e.code === 'KeyF' && !e.repeat) {
+        setFisheyeEnabled(!fisheyeEnabled);
       }
       if (e.code === 'KeyE' && !e.repeat) shiftGear(1);
       if (e.code === 'KeyQ' && !e.repeat) shiftGear(-1);
@@ -11403,6 +11525,7 @@
       setVehicleType((moza.profile && moza.profile.vehicleType) || 'bus', true);
       setCameraMode('chase');
       applyMirrorSize('L');
+      setFisheyeEnabled(true);
       resizeViewport();
       if (soundEnabled) ensureEngineAudio();
 
@@ -11411,6 +11534,7 @@
         const mirrorRO = new ResizeObserver(resizeMirrors);
         if (leftMirrorFrame) mirrorRO.observe(leftMirrorFrame);
         if (rightMirrorFrame) mirrorRO.observe(rightMirrorFrame);
+        if (frontFisheyeFrame) mirrorRO.observe(frontFisheyeFrame);
       }
 
       isInitialized = true;

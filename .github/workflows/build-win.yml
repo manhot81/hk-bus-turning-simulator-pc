@@ -51,7 +51,7 @@ jobs:
           if ($env:BRANCH_NAME -eq "feat/v1.9-next") {
             $tag = "v1.9.0-dev"
             $title = "HK Driving & Bus Turning Simulator 3D (v1.9 HKSM L-Parking & 3-Point Turn)"
-            $notes = "Feature preview build on feat/v1.9-next (keeps v1.0–v1.8 stable untouched). Adds 2 dedicated HKSM Sha Tin exam maneuver courses that adapt to your selected vehicle (7m Bus, 12m Double-Deck, HiAce Van, 4-Door Car): (1) Course 18: HKSM L-Parking Practice (L位泊車 · Left & Right bays, Approach & Ready-to-Reverse starts, corner poles, wheel-stop bar, 4-corner clearance & handbrake pass grading), and (2) Course 19: HKSM 3-Point Turn Practice (窄路掉頭 · Standard / Tight Pro / Wide Warm-up corridors, 3-move counter, kerb hit & dry-steering checks, dead-end barrier & exit finish gate)."
+            $notes = "Feature preview build on feat/v1.9-next (keeps v1.0–v1.8 stable untouched). Adds Front Bumper Convex Fisheye Mirror (車頭魚眼鏡 / 照地鏡 · auto-shown on 3-Point Turn & L-Parking, toggleable anytime with Fisheye switch or F key, with live front-bumper cm clearance) plus 2 dedicated HKSM Sha Tin exam maneuver courses adapted to your vehicle (7m Bus, 12m Double-Deck, HiAce Van, 4-Door Car): (1) Course 18: HKSM L-Parking Practice (L位泊車) and (2) Course 19: HKSM 3-Point Turn Practice (窄路掉頭)."
             $extra = "--prerelease"
           } elseif ($env:BRANCH_NAME -eq "feat/v1.8-next") {
             $tag = "v1.8.0-dev"
