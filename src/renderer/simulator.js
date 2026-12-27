@@ -295,8 +295,26 @@
     { name: 'HKSM Bus Exam — 麗豪線 (Regal Riverside)', turnDir: -1, turnDeg: -90, curbRadius: 10.0, exitLanes: 3, targetLaneIdx: 0, isBusExamRoute: true, examRouteId: 'laiho', tip: 'Official HKSM Apr 2025 麗豪線 · HK CSDI 1:1000 Real Survey (5.7 km, Data: LandsD iB1000): Exact ±10cm surveyed kerbs, traffic islands, Shing Mun River & real-height 3D Sha Tin buildings.' },
     { name: 'HKSM Bus Exam — 新田圍線 (Sun Tin Wai)', turnDir: -1, turnDeg: -90, curbRadius: 10.0, exitLanes: 3, targetLaneIdx: 0, isBusExamRoute: true, examRouteId: 'suntinwai', tip: 'Official HKSM Apr 2025 新田圍線 · HK CSDI 1:1000 Real Survey (7.5 km, Data: LandsD iB1000): Exact ±10cm surveyed kerbs, traffic islands, real Sun Tin Wai Roundabout & real-height 3D Sha Tin buildings.' },
     { name: 'Turning Practice — 麗豪線 (2-Lane Real Map)', turnDir: -1, turnDeg: -90, curbRadius: 11.0, exitLanes: 2, targetLaneIdx: 0, isBusExamRoute: true, examRouteId: 'laiho_1lane', tip: '2-Lane Bus-Optimized Turning Practice (麗豪線 · 2線巴士轉彎專練): Uniform 2-lane bus corridor (7.7m wide, zero traffic) keeping every real Sha Tin OSM corner with bus-optimized kerb radii (11.0m local / 12.5m arterial) verified for 7m & 12m double-deck buses. Click any checkpoint to jump 38m before that corner!' },
-    { name: 'Turning Practice — 新田圍線 (2-Lane Real Map)', turnDir: -1, turnDeg: -90, curbRadius: 11.0, exitLanes: 2, targetLaneIdx: 0, isBusExamRoute: true, examRouteId: 'suntinwai_1lane', tip: '2-Lane Bus-Optimized Turning Practice (新田圍線 · 2線巴士轉彎專練): Uniform 2-lane bus corridor (7.7m wide, zero traffic) keeping every real Sha Tin OSM corner with bus-optimized kerb radii (11.0m local / 12.5m arterial) & smooth Ø26.0m Sun Tin Wai Roundabout verified for 7m & 12m buses. Click any checkpoint to jump 38m before that corner!' }
+    { name: 'Turning Practice — 新田圍線 (2-Lane Real Map)', turnDir: -1, turnDeg: -90, curbRadius: 11.0, exitLanes: 2, targetLaneIdx: 0, isBusExamRoute: true, examRouteId: 'suntinwai_1lane', tip: '2-Lane Bus-Optimized Turning Practice (新田圍線 · 2線巴士轉彎專練): Uniform 2-lane bus corridor (7.7m wide, zero traffic) keeping every real Sha Tin OSM corner with bus-optimized kerb radii (11.0m local / 12.5m arterial) & smooth Ø26.0m Sun Tin Wai Roundabout verified for 7m & 12m buses. Click any checkpoint to jump 38m before that corner!' },
+    { name: 'Hill Stop & Start Practice (1:10 斜路停車及開車)', turnDir: -1, turnDeg: 0, curbRadius: 3.0, exitLanes: 2, targetLaneIdx: 0, isHillStart: true, hillGrade: 0.10, tip: 'HK Hill Stop & Start (斜路停車及開車 · 1:10 10% 斜坡): Stop inside a Hill Stop Bay, pull Handbrake (P) [Key P], build 25–45% Gas until BITING, then release (P) to climb smoothly with zero rollback!' }
   ];
+
+  // Quick-spawn points for Scenario 17: Hill Stop & Start Practice (1:10 slope)
+  const HILL_ZONES = {
+    bottom: { id: 'bottom', label: '1. Bottom Approach (0%)', z: 36.0, handbrake: false },
+    bay1:   { id: 'bay1',   label: '2. Stop Bay 1 (1:10 · (P))', z: 9.5,  handbrake: true },
+    bay2:   { id: 'bay2',   label: '3. Stop Bay 2 (1:10 · (P))', z: -10.5, handbrake: true }
+  };
+  let activeHillZone = 'bottom';
+  const hillState = {
+    phase: 'approach', // 'approach' | 'stopped' | 'ready' | 'launching' | 'passed' | 'fault'
+    launchStartZ: null,
+    maxRollbackM: 0,
+    cleanStarts: 0,
+    lastResultText: '',
+    lastResultTone: 'emerald',
+    faultAlerted: false
+  };
 
   // Quick-spawn points inside the HKSM Sha Tin Safety Driving Centre compound
   const SHATIN_ZONES = {
@@ -7540,6 +7558,415 @@
           spawnAtCompoundZone(btn.dataset.zone);
         });
       });
+    } else if (sc && sc.isHillStart) {
+      compoundZonesTitle.textContent = 'Hill Start Bays (1:10 斜坡)';
+      const items = Object.values(HILL_ZONES);
+      compoundZonesGrid.innerHTML = items.map((it) => (
+        `<button type="button" data-hill-zone="${it.id}" class="zone-spawn-btn ${it.id === activeHillZone ? 'zone-active' : ''} bg-slate-900 hover:bg-slate-700 border border-slate-600 rounded-lg px-2 py-1 text-[10px] font-bold text-slate-100 text-left truncate">${it.label}</button>`
+      )).join('');
+      zoneSpawnBtns = compoundZonesGrid.querySelectorAll('.zone-spawn-btn');
+      zoneSpawnBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          spawnAtHillZone(btn.dataset.hillZone);
+        });
+      });
+    }
+  }
+
+  function getRoadElevationAndSlope(x, z) {
+    if (roadData && typeof roadData.getElevationAndSlope === 'function') {
+      return roadData.getElevationAndSlope(x, z);
+    }
+    return { y: 0, gradX: 0, gradZ: 0 };
+  }
+
+  function buildHillStartScenario(sc) {
+    const grade = (sc && sc.hillGrade) || 0.10; // Authentic HK 1:10 (10% / 5.71 deg) exam hill
+    const L1 = 8.0;
+    const L2 = 8.0;
+    const zEntryStart = 28.0;
+    const zEntryEnd = 20.0;
+    const zCrestStart = -28.0;
+    const zCrestEnd = -36.0;
+    const yEntryEnd = 0.5 * grade * L1; // 0.40m
+    const yCrestStart = yEntryEnd + grade * (zEntryEnd - zCrestStart); // 5.20m
+    const yTop = yCrestStart + 0.5 * grade * L2; // 5.60m
+
+    const getElevationAndSlope = (_x, z) => {
+      if (z >= zEntryStart) return { y: 0, gradX: 0, gradZ: 0 };
+      if (z >= zEntryEnd) {
+        const u = zEntryStart - z;
+        return { y: 0.5 * grade * (u * u) / L1, gradX: 0, gradZ: -(grade * u / L1) };
+      }
+      if (z >= zCrestStart) {
+        return { y: yEntryEnd + grade * (zEntryEnd - z), gradX: 0, gradZ: -grade };
+      }
+      if (z >= zCrestEnd) {
+        const v = zCrestStart - z;
+        return { y: yCrestStart + grade * (v - 0.5 * (v * v) / L2), gradX: 0, gradZ: -(grade * (1 - v / L2)) };
+      }
+      return { y: yTop, gradX: 0, gradZ: 0 };
+    };
+
+    const halfRoadW = LANE_W; // 3.3m per lane -> 6.6m 2-lane HK hill road
+    const zStart = 46.0;
+    const zEnd = -68.0;
+    const step = 1.0;
+
+    // Build continuous 3D sloped strip meshes cleanly (road asphalt, sidewalks, kerbs, embankment walls)
+    const addSlopedStrip = (xL, xR, yOffL, yOffR, mat, doubleSide) => {
+      const positions = [];
+      const indices = [];
+      let row = 0;
+      for (let z = zStart; z >= zEnd - 0.01; z -= step) {
+        const y = getElevationAndSlope(0, z).y;
+        positions.push(xL, y + yOffL, z, xR, y + yOffR, z);
+        if (row > 0) {
+          const i0 = (row - 1) * 2;
+          const i1 = i0 + 1;
+          const i2 = row * 2;
+          const i3 = i2 + 1;
+          indices.push(i0, i1, i2, i1, i3, i2);
+        }
+        row++;
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setIndex(indices);
+      geo.computeVertexNormals();
+      if (doubleSide) mat.side = THREE.DoubleSide;
+      const mesh = new THREE.Mesh(geo, mat);
+      roadGroup.add(mesh);
+    };
+
+    const asphaltMat = new THREE.MeshLambertMaterial({ color: 0x334155, side: THREE.DoubleSide });
+    const sidewalkMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8, side: THREE.DoubleSide });
+    const curbWallMat = new THREE.MeshLambertMaterial({ color: 0x64748b, side: THREE.DoubleSide });
+    const embkMat = new THREE.MeshLambertMaterial({ color: 0x475569, side: THREE.DoubleSide });
+    const whiteMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, side: THREE.DoubleSide });
+    const yellowMat = new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide });
+    const railMat = new THREE.MeshLambertMaterial({ color: 0xcbd5e1 });
+    const poleMat = new THREE.MeshLambertMaterial({ color: 0x475569 });
+
+    // Main sloped carriageway + raised left/right kerbs + sidewalks + retaining embankment walls
+    addSlopedStrip(-halfRoadW, halfRoadW, 0.01, 0.01, asphaltMat, true);
+    addSlopedStrip(-halfRoadW - 2.6, -halfRoadW, 0.24, 0.24, sidewalkMat, true);
+    addSlopedStrip(halfRoadW, halfRoadW + 2.6, 0.24, 0.24, sidewalkMat, true);
+    addSlopedStrip(-halfRoadW, -halfRoadW, 0.0, 0.24, curbWallMat, true);
+    addSlopedStrip(halfRoadW, halfRoadW, 0.24, 0.0, curbWallMat, true);
+
+    // Side retaining walls grounding the elevated 3D ramp down to y = 0 terrain
+    const addSideWall = (xPos, flip) => {
+      const pos = [];
+      const idx = [];
+      let r = 0;
+      for (let z = zStart; z >= zEnd - 0.01; z -= 2.0) {
+        const y = getElevationAndSlope(0, z).y + 0.24;
+        pos.push(xPos, 0, z, xPos, y, z);
+        if (r > 0) {
+          const i0 = (r - 1) * 2;
+          if (flip) idx.push(i0, i0 + 2, i0 + 1, i0 + 1, i0 + 2, i0 + 3);
+          else idx.push(i0, i0 + 1, i0 + 2, i0 + 1, i0 + 3, i0 + 2);
+        }
+        r++;
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setIndex(idx);
+      g.computeVertexNormals();
+      roadGroup.add(new THREE.Mesh(g, embkMat));
+    };
+    addSideWall(-halfRoadW - 2.6, false);
+    addSideWall(halfRoadW + 2.6, true);
+
+    // Continuous yellow kerbside lines (left & right) + dashed centerline
+    addSlopedStrip(-halfRoadW + 0.14, -halfRoadW + 0.26, 0.028, 0.028, yellowMat, true);
+    addSlopedStrip(halfRoadW - 0.26, halfRoadW - 0.14, 0.028, 0.028, yellowMat, true);
+
+    const placeSlopedPatch = (x, z, w, len, mat, yOff) => {
+      const e = getElevationAndSlope(x, z);
+      const pitch = Math.atan(-e.gradZ);
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, len), mat);
+      m.rotation.order = 'YXZ';
+      m.rotation.x = -Math.PI / 2 + pitch;
+      m.position.set(x, e.y + (yOff || 0.03), z);
+      roadGroup.add(m);
+    };
+
+    for (let z = zStart - 2; z > zEnd + 3; z -= 4.0) {
+      placeSlopedPatch(0, z, 0.16, 1.8, whiteMat, 0.03);
+    }
+
+    // Two marked 1:10 Hill Stop Bays (Bay 1 at z = 8m, Bay 2 at z = -12m) + Summit Finish Zone (z = -46m)
+    const bayMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.26, side: THREE.DoubleSide });
+    const passMat = new THREE.MeshBasicMaterial({ color: 0x10b981, transparent: true, opacity: 0.30, side: THREE.DoubleSide });
+    const coneMat = new THREE.MeshLambertMaterial({ color: 0xf97316 });
+
+    const stopBays = [
+      { id: 'bay1', label: 'HILL STOP 1 · 斜路停車區 1', stopZ: 5.5, bayCenterZ: 9.5 },
+      { id: 'bay2', label: 'HILL STOP 2 · 斜路停車區 2', stopZ: -14.5, bayCenterZ: -10.5 }
+    ];
+
+    stopBays.forEach((bay) => {
+      // Amber stop bay patch + bold white stop bar + ground stencil
+      placeSlopedPatch(-LANE_W / 2, bay.bayCenterZ, LANE_W - 0.35, 9.0, bayMat, 0.025);
+      placeSlopedPatch(-LANE_W / 2, bay.stopZ, LANE_W - 0.20, 0.42, whiteMat, 0.035);
+      const labelMat = new THREE.MeshBasicMaterial({
+        map: createGroundLabelTexture(bay.label, 'STOP · PULL (P) · BUILD GAS', '#fef08a'),
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide
+      });
+      placeSlopedPatch(-LANE_W / 2, bay.bayCenterZ, 2.7, 4.2, labelMat, 0.038);
+
+      // Roadside stop-line marker pole + HK "1:10 10% 斜坡" sign
+      const ey = getElevationAndSlope(0, bay.stopZ).y;
+      const sp = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 3.2, 8), poleMat);
+      sp.position.set(-halfRoadW - 1.05, ey + 1.6, bay.stopZ);
+      roadGroup.add(sp);
+      const sBoard = new THREE.Mesh(
+        new THREE.PlaneGeometry(2.6, 1.05),
+        new THREE.MeshBasicMaterial({
+          map: createCanvasSignTexture([
+            { text: '斜路停車 · HILL STOP', font: 'bold 26px "Microsoft JhengHei", Arial, sans-serif', color: '#fef08a' },
+            { text: '1:10 (10%) · PULL (P) 手掣', font: 'bold 21px Arial, sans-serif', color: '#ffffff' }
+          ], { w: 480, h: 148, bg: '#991b1b', border: '#fef08a', borderW: 6 }),
+          side: THREE.DoubleSide
+        })
+      );
+      sBoard.position.set(-halfRoadW - 1.05, ey + 2.85, bay.stopZ);
+      roadGroup.add(sBoard);
+
+      // Visual orange rollback reference cones behind the bay (visible in L/R wing mirrors!)
+      const coneZ = bay.bayCenterZ + 5.6;
+      const cy = getElevationAndSlope(0, coneZ).y;
+      [-halfRoadW - 0.55, -0.35].forEach((cx) => {
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.55, 10), coneMat);
+        cone.position.set(cx, cy + 0.275, coneZ);
+        roadGroup.add(cone);
+      });
+    });
+
+    // Summit Finish Pad (flat hilltop z = -46m)
+    placeSlopedPatch(-LANE_W / 2, -46.0, LANE_W - 0.3, 12.0, passMat, 0.025);
+    const topSignY = getElevationAndSlope(0, -38.0).y;
+    const topPole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.075, 3.4, 8), poleMat);
+    topPole.position.set(-halfRoadW - 1.1, topSignY + 1.7, -38.0);
+    roadGroup.add(topPole);
+    const topBoard = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.0, 1.1),
+      new THREE.MeshBasicMaterial({
+        map: createCanvasSignTexture([
+          { text: '山頂平路 · SUMMIT FLAT', font: 'bold 26px "Microsoft JhengHei", Arial, sans-serif', color: '#ffffff' },
+          { text: '0% GRADE · HILL START COMPLETE', font: 'bold 19px Arial, sans-serif', color: '#86efac' }
+        ], { w: 480, h: 148, bg: '#065f46', border: '#6ee7b7', borderW: 6 }),
+        side: THREE.DoubleSide
+      })
+    );
+    topBoard.position.set(-halfRoadW - 1.1, topSignY + 3.0, -38.0);
+    roadGroup.add(topBoard);
+
+    // Roadside guardrail posts & street lamps along both sides of the climb for crisp 3D depth cues
+    for (let z = zStart - 2; z >= zEnd + 2; z -= 4.0) {
+      const y = getElevationAndSlope(0, z).y + 0.24;
+      [-halfRoadW - 2.35, halfRoadW + 2.35].forEach((gx) => {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.95, 0.10), railMat);
+        post.position.set(gx, y + 0.475, z);
+        roadGroup.add(post);
+      });
+      if (Math.abs(z) % 16 === 0) {
+        [-halfRoadW - 1.7, halfRoadW + 1.7].forEach((lx) => {
+          const lp = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 5.4, 6), poleMat);
+          lp.position.set(lx, y + 2.7, z);
+          roadGroup.add(lp);
+        });
+      }
+    }
+    // Continuous sloped horizontal guardrail beam on both edges
+    addSlopedStrip(-halfRoadW - 2.40, -halfRoadW - 2.28, 1.05, 1.05, railMat, true);
+    addSlopedStrip(halfRoadW + 2.28, halfRoadW + 2.40, 1.05, 1.05, railMat, true);
+
+    // Entry HK 1:10 Steep Hill Warning Sign at bottom of ramp (z = 26m)
+    const entrySignY = getElevationAndSlope(0, 26.0).y;
+    const ePole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.075, 3.4, 8), poleMat);
+    ePole.position.set(-halfRoadW - 1.15, entrySignY + 1.7, 26.0);
+    roadGroup.add(ePole);
+    const eBoard = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.8, 1.1),
+      new THREE.MeshBasicMaterial({
+        map: createCanvasSignTexture([
+          { text: '⚠ 前面斜路 1:10 (10%)', font: 'bold 26px "Microsoft JhengHei", Arial, sans-serif', color: '#fef08a' },
+          { text: 'STEEP HILL UPWARDS · 10% GRADE', font: 'bold 19px Arial, sans-serif', color: '#ffffff' }
+        ], { w: 480, h: 148, bg: '#b91c1c', border: '#fef08a', borderW: 6 }),
+        side: THREE.DoubleSide
+      })
+    );
+    eBoard.position.set(-halfRoadW - 1.15, entrySignY + 3.0, 26.0);
+    roadGroup.add(eBoard);
+
+    const leftCurb = [{ x: -halfRoadW, z: zStart }, { x: -halfRoadW, z: zEnd }];
+    const rightCurb = [{ x: halfRoadW, z: zStart }, { x: halfRoadW, z: zEnd }];
+    const yellowLines = [
+      [{ x: -halfRoadW + 0.20, z: zStart }, { x: -halfRoadW + 0.20, z: zEnd }],
+      [{ x: halfRoadW - 0.20, z: zStart }, { x: halfRoadW - 0.20, z: zEnd }]
+    ];
+
+    return {
+      sc,
+      leftCurb,
+      rightCurb,
+      yellowLines,
+      doubleWhiteLines: [],
+      isHillStart: true,
+      stopBays,
+      getElevationAndSlope
+    };
+  }
+
+  function spawnAtHillZone(zoneId) {
+    const zCfg = HILL_ZONES[zoneId] || HILL_ZONES.bottom;
+    activeHillZone = zCfg.id;
+
+    busState.heading = -Math.PI / 2; // Facing uphill (-Z)
+    busState.rx = -LANE_W / 2;
+    busState.rz = zCfg.z + BUS.zRearAxle;
+    busState.speed = 0;
+    busState.steerDeg = 0;
+    busState.targetSteerDeg = null;
+    busState.wheelSpin = 0;
+    resetPowertrainState();
+    setGear('D');
+    if (zCfg.handbrake) {
+      setHandbrake(true, true);
+    }
+
+    hillState.phase = zCfg.handbrake ? 'ready' : 'approach';
+    hillState.launchStartZ = zCfg.handbrake ? zCfg.z : null;
+    hillState.maxRollbackM = 0;
+    hillState.lastResultText = '';
+    hillState.faultAlerted = false;
+
+    trails.front = [];
+    trails.rear = [];
+    if (leftTrailLine) leftTrailLine.geometry.setFromPoints([]);
+    if (rightTrailLine) rightTrailLine.geometry.setFromPoints([]);
+    lastTrailPos = { x: busState.rx, z: busState.rz };
+
+    resetTelemetry();
+    if (ffb && !ffb.testing) ffb.setZero('hill-spawn');
+    syncBusVisuals();
+    updateCamera();
+    updateSteerBtns();
+    updateHillStartHud();
+
+    zoneSpawnBtns.forEach((btn) => {
+      btn.classList.toggle('zone-active', btn.dataset.hillZone === activeHillZone);
+    });
+  }
+
+  function updateHillStartHud() {
+    if (!roadData || !roadData.isHillStart) return;
+    const c = getBusCenter();
+    const elev = getRoadElevationAndSlope(c.x, c.z);
+    const fX = Math.cos(busState.heading);
+    const fZ = Math.sin(busState.heading);
+    const slope = fX * elev.gradX + fZ * elev.gradZ;
+    const gradePct = Math.round(Math.abs(slope) * 100);
+    const onUphillSlope = slope >= 0.045;
+    const absKmh = Math.abs(busState.speed * 3.6);
+
+    if (onUphillSlope) {
+      if (absKmh < 0.25 && busState.handbrakeOn) {
+        hillState.phase = 'ready';
+        hillState.launchStartZ = c.z;
+        hillState.maxRollbackM = 0;
+        hillState.faultAlerted = false;
+      } else if (absKmh < 0.25 && !busState.handbrakeOn && hillState.phase !== 'launching') {
+        hillState.phase = 'stopped';
+        hillState.launchStartZ = c.z;
+        hillState.maxRollbackM = 0;
+        hillState.faultAlerted = false;
+      } else if (hillState.phase === 'ready' && !busState.handbrakeOn) {
+        hillState.phase = 'launching';
+        hillState.launchStartZ = c.z;
+        hillState.maxRollbackM = 0;
+        hillState.faultAlerted = false;
+      } else if (hillState.phase === 'stopped' && busState.speed < -0.05) {
+        hillState.phase = 'launching';
+      }
+
+      if (hillState.phase === 'launching' && hillState.launchStartZ !== null) {
+        // Uphill is -Z, so rolling backward increases c.z (> launchStartZ)
+        const rolledBack = Math.max(0, c.z - hillState.launchStartZ);
+        if (rolledBack > hillState.maxRollbackM) hillState.maxRollbackM = rolledBack;
+        const climbed = hillState.launchStartZ - c.z;
+        const rbCm = Math.round(hillState.maxRollbackM * 100);
+        if (rbCm > 30 && !hillState.faultAlerted) {
+          hillState.faultAlerted = true;
+          playLineTouchBeep(true);
+        }
+        if (climbed >= 2.8) {
+          if (rbCm <= 10) {
+            hillState.cleanStarts += 1;
+            hillState.phase = 'passed';
+            hillState.lastResultText = `✓ CLEAN HILL START! (${rbCm}cm rollback)`;
+            hillState.lastResultTone = 'emerald';
+          } else if (rbCm <= 30) {
+            hillState.phase = 'passed';
+            hillState.lastResultText = `⚠ MINOR ROLLBACK (${rbCm}cm) — Build slightly more gas before releasing (P)`;
+            hillState.lastResultTone = 'amber';
+          } else {
+            hillState.phase = 'fault';
+            hillState.lastResultText = `✗ ROLLBACK FAULT (${rbCm}cm) — Pull (P) & build gas before releasing!`;
+            hillState.lastResultTone = 'rose';
+          }
+        }
+      }
+    } else if (c.z < -36.0) {
+      hillState.phase = 'passed';
+    }
+
+    if (examNavBanner) {
+      examNavBanner.classList.remove('hidden');
+      examNavBanner.classList.toggle('exam-complete', hillState.phase === 'passed' && c.z < -36.0);
+    }
+    if (examSignalRow) examSignalRow.classList.add('hidden');
+    if (examRouteTag) {
+      examRouteTag.textContent = `斜路停車及開車 · HILL START (${gradePct > 0 ? `1:10 · ${gradePct}%` : 'FLAT 0%'})`;
+    }
+    const rbNowCm = Math.round(hillState.maxRollbackM * 100);
+    if (examProgressText) {
+      examProgressText.textContent = `Pass: ${hillState.cleanStarts} · Rollback: ${rbNowCm}cm`;
+    }
+    if (examNextTurn && examRoadTip) {
+      if (c.z < -36.0) {
+        examNextTurn.textContent = `✓ SUMMIT REACHED! Clean Starts: ${hillState.cleanStarts}`;
+        examRoadTip.textContent = 'Click Stop Bay 1 or Stop Bay 2 on the right to practice another 1:10 hill start.';
+      } else if (hillState.phase === 'ready') {
+        const biting = busState.effGas >= 0.25;
+        examNextTurn.textContent = biting
+          ? '⚡ BITING POINT READY — Release Handbrake (P) now!'
+          : '🔒 Handbrake (P) ON — Build 28–45% Gas, then release (P)';
+        examRoadTip.textContent = 'Hold steady gas (~30–40%) so the vehicle climbs immediately when you press [P] to release handbrake.';
+      } else if (hillState.phase === 'stopped') {
+        examNextTurn.textContent = '✋ Stopped on 1:10 Hill — Pull Handbrake (P) [Key P]';
+        examRoadTip.textContent = 'Keep foot brake pressed until Handbrake (P) is engaged so you do not roll backward!';
+      } else if (hillState.phase === 'launching') {
+        examNextTurn.textContent = rbNowCm > 30
+          ? `✗ ROLLING BACK (${rbNowCm}cm)! Apply Brake / (P) or more Gas!`
+          : `▲ CLIMBING 1:10 SLOPE · Rollback: ${rbNowCm}cm`;
+        examRoadTip.textContent = 'Keep steady gas until clear (+3m uphill) to pass the hill start check.';
+      } else if (hillState.lastResultText) {
+        examNextTurn.textContent = hillState.lastResultText;
+        examRoadTip.textContent = 'Continue uphill to the next Hill Stop Bay or Summit flat area.';
+      } else {
+        const nextBay = roadData.stopBays.find((b) => c.z > b.stopZ + 1.0);
+        const distBay = nextBay ? Math.max(0, Math.round(c.z - nextBay.bayCenterZ)) : 0;
+        examNextTurn.textContent = nextBay
+          ? `▲ Drive up 1:10 slope & stop at ${nextBay.id === 'bay1' ? 'Hill Stop Bay 1' : 'Hill Stop Bay 2'} (${distBay}m)`
+          : '▲ Continue climbing to Summit Flat Plateau';
+        examRoadTip.textContent = 'Stop smoothly in the amber bay, pull Handbrake (P), build gas, then release (P) with zero rollback.';
+      }
     }
   }
 
@@ -7559,6 +7986,9 @@
       }
       if (sc && sc.isBusExamRoute) {
         return buildBusExamRouteScenario(sc);
+      }
+      if (sc && sc.isHillStart) {
+        return buildHillStartScenario(sc);
       }
 
       const apprLeftX = -LANE_W;
@@ -7761,26 +8191,36 @@
     if (cameraMode === 'driver') {
       const eyeCfg = BUS.driverEye || { x: 0.58, y: 1.88, z: -1.95 };
       const eye = localToWorld(eyeCfg.x, eyeCfg.z);
+      const eyeElev = getRoadElevationAndSlope(eye.x, eye.z);
       const lookHeading = busState.heading + headYawRad;
       const lx = eye.x + Math.cos(lookHeading) * 16.0;
       const lz = eye.z + Math.sin(lookHeading) * 16.0;
-      const pitchLookOffset = Math.sin((busState.pitchRad || 0) * 0.45) * 16.0;
-      mainCam.position.set(eye.x, eyeCfg.y, eye.z);
+      const lookSlope = Math.cos(lookHeading) * eyeElev.gradX + Math.sin(lookHeading) * eyeElev.gradZ;
+      const lookRoadPitch = Math.atan(lookSlope);
+      const pitchLookOffset = Math.sin(lookRoadPitch + (busState.pitchRad || 0) * 0.45) * 16.0;
+      mainCam.position.set(eye.x, eyeElev.y + eyeCfg.y, eye.z);
       mainCam.up.set(0, 1, 0);
-      mainCam.lookAt(lx, Math.max(0.75, eyeCfg.y - 0.28 + pitchLookOffset), lz);
+      mainCam.lookAt(lx, Math.max(eyeElev.y + 0.75, eyeElev.y + eyeCfg.y - 0.28 + pitchLookOffset), lz);
     } else if (cameraMode === 'top') {
       const c = getBusCenter();
+      const cElev = getRoadElevationAndSlope(c.x, c.z);
       const topH = BUS.topHeight || 30;
-      mainCam.position.set(c.x + fX * 4, topH, c.z + fZ * 4);
+      mainCam.position.set(c.x + fX * 4, cElev.y + topH, c.z + fZ * 4);
       mainCam.up.set(0, 0, -1);
-      mainCam.lookAt(c.x + fX * 4, 0, c.z + fZ * 4);
+      mainCam.lookAt(c.x + fX * 4, cElev.y, c.z + fZ * 4);
     } else {
       const c = getBusCenter();
       const chase = BUS.chase || { dist: 11.5, height: 6.2, lookAhead: 5.0 };
       const panHeading = busState.heading + headYawRad * 0.52;
-      mainCam.position.set(c.x - fX * chase.dist, chase.height, c.z - fZ * chase.dist);
+      const camX = c.x - fX * chase.dist;
+      const camZ = c.z - fZ * chase.dist;
+      const lookX = c.x + Math.cos(panHeading) * chase.lookAhead;
+      const lookZ = c.z + Math.sin(panHeading) * chase.lookAhead;
+      const camRoadY = getRoadElevationAndSlope(camX, camZ).y;
+      const lookRoadY = getRoadElevationAndSlope(lookX, lookZ).y;
+      mainCam.position.set(camX, camRoadY + chase.height, camZ);
       mainCam.up.set(0, 1, 0);
-      mainCam.lookAt(c.x + Math.cos(panHeading) * chase.lookAhead, Math.min(2.0, BUS.height * 0.45), c.z + Math.sin(panHeading) * chase.lookAhead);
+      mainCam.lookAt(lookX, lookRoadY + Math.min(2.0, BUS.height * 0.45), lookZ);
     }
   }
 
@@ -7803,8 +8243,19 @@
   function syncBusVisuals() {
     if (!busGroup) return;
     const c = getBusCenter();
-    busGroup.position.set(c.x, 0, c.z);
+    const elev = getRoadElevationAndSlope(c.x, c.z);
+    const fX = Math.cos(busState.heading);
+    const fZ = Math.sin(busState.heading);
+    const rX = -fZ;
+    const rZ = fX;
+    const slopeAlong = fX * elev.gradX + fZ * elev.gradZ;
+    const slopeLat = rX * elev.gradX + rZ * elev.gradZ;
+
+    busGroup.rotation.order = 'YXZ';
+    busGroup.position.set(c.x, elev.y, c.z);
     busGroup.rotation.y = -(busState.heading + Math.PI / 2);
+    busGroup.rotation.x = Math.atan(slopeAlong);
+    busGroup.rotation.z = Math.atan(slopeLat);
 
     // Subtle realistic suspension pitch (nose dive on brake / squat on launch) on body shell only — keeps mirrors rock-solid
     const pitch = busState.pitchRad || 0;
@@ -7824,14 +8275,16 @@
 
     const isShatin = !!(sc && sc.isHksmShatin);
     const isExam = !!(sc && sc.isBusExamRoute);
+    const isHillStart = !!(sc && sc.isHillStart);
     const showMapPanel = isShatin || isExam;
+    const showZonesPanel = isShatin || isExam || isHillStart;
     if (compoundMinimapWrap) compoundMinimapWrap.classList.toggle('hidden', !showMapPanel);
-    if (compoundZonesPanel) compoundZonesPanel.classList.toggle('hidden', !showMapPanel);
-    if (examNavBanner) examNavBanner.classList.toggle('hidden', !isExam);
-    if (showMapPanel) populateQuickJumpPanel(sc);
+    if (compoundZonesPanel) compoundZonesPanel.classList.toggle('hidden', !showZonesPanel);
+    if (examNavBanner) examNavBanner.classList.toggle('hidden', !(isExam || isHillStart));
+    if (showZonesPanel) populateQuickJumpPanel(sc);
     if (scene && scene.fog) {
-      scene.fog.near = isExam ? 260 : (isShatin ? 125 : 75);
-      scene.fog.far = isExam ? 780 : (isShatin ? 340 : 190);
+      scene.fog.near = isExam ? 260 : (isShatin ? 125 : (isHillStart ? 110 : 75));
+      scene.fog.far = isExam ? 780 : (isShatin ? 340 : (isHillStart ? 260 : 190));
     }
 
     if (isShatin) {
@@ -7840,6 +8293,10 @@
     }
     if (isExam) {
       spawnAtExamCheckpoint(activeExamCheckpointIdx || 0);
+      return;
+    }
+    if (isHillStart) {
+      spawnAtHillZone(activeHillZone || 'bottom');
       return;
     }
 
@@ -7906,11 +8363,17 @@
     }
   }
 
-  function stepVehicleLongitudinal(dt, rawGasPedal, rawBrakePedal, quickRev, activeMaxSpeed, creepEnabled) {
+  function stepVehicleLongitudinal(dt, rawGasPedal, rawBrakePedal, quickRev, activeMaxSpeed, creepEnabled, slopeAlongHeading) {
     const dyn = BUS.dynamics || VEHICLES.bus.dynamics;
     const prevSpeed = busState.speed;
     const absSpeed = Math.abs(busState.speed);
     const speedKmh = absSpeed * 3.6;
+
+    // Road gradient physics: positive slope = uphill (gravity pulls backward); negative = downhill
+    const slope = Number.isFinite(slopeAlongHeading) ? slopeAlongHeading : 0;
+    const sinSlope = slope / Math.hypot(1, slope);
+    const gradeAccel = -9.81 * sinSlope;
+    const onSlope = Math.abs(gradeAccel) > 0.04;
 
     // Brake-override: pressing brake cuts throttle demand just like modern drive-by-wire cars & buses
     const brakeActiveInput = rawBrakePedal > 0.02;
@@ -7998,25 +8461,48 @@
     let stateTag = 'IDLE';
     let stateTone = 'slate';
 
-    // Apply forces cleanly: handbrake & service braking always halt smoothly without reversing
+    // Apply forces cleanly: handbrake & service braking hold firmly on 1:10 hills without unintended reversing
     if (busState.handbrakeOn) {
       if (controls.cruiseOn) setCruise(false);
       const hbDecel = Math.max(4.6, dyn.maxBrake * 0.82);
-      const totalStop = (Math.max(hbDecel, brakeDecel) + passiveDrag) * dt;
-      if (absSpeed <= totalStop) {
+      const holdCap = Math.max(hbDecel, brakeDecel) + passiveDrag;
+      if (absSpeed <= 0.02) {
         busState.speed = 0;
       } else {
-        busState.speed -= Math.sign(busState.speed) * totalStop;
+        const nextSpeed = busState.speed + (gradeAccel - Math.sign(busState.speed) * holdCap) * dt;
+        if (Math.sign(nextSpeed) !== Math.sign(busState.speed) || Math.abs(nextSpeed) <= 0.02) {
+          busState.speed = 0;
+        } else {
+          busState.speed = nextSpeed;
+        }
       }
-      stateTag = (rawGasPedal > 0.06 || quickRev) ? '(P) RELEASE!' : 'HANDBRAKE';
-      stateTone = 'rose';
+      if (onSlope && gradeAccel < -0.25 && controls.gear === 'D' && busState.effGas >= 0.25) {
+        stateTag = 'BITING · REL (P)';
+        stateTone = 'amber';
+      } else if (onSlope && gradeAccel < -0.25 && controls.gear === 'D' && busState.effGas > 0.04) {
+        stateTag = 'BUILD GAS (P)';
+        stateTone = 'amber';
+      } else {
+        stateTag = (rawGasPedal > 0.06 || quickRev) ? '(P) RELEASE!' : 'HANDBRAKE';
+        stateTone = 'rose';
+      }
     } else if (brakeActiveInput || (brakeDecel > 0.12 && busState.effGas < 0.05)) {
       if (controls.cruiseOn && brakeActiveInput) setCruise(false);
-      const totalStop = (brakeDecel + passiveDrag) * dt;
-      if (absSpeed <= totalStop) {
-        busState.speed = 0;
+      const holdForce = brakeDecel + rollingDrag;
+      if (absSpeed <= 0.02) {
+        if (!onSlope || holdForce >= Math.abs(gradeAccel)) {
+          busState.speed = 0;
+        } else {
+          busState.speed += (gradeAccel - Math.sign(gradeAccel) * holdForce) * dt;
+        }
       } else {
-        busState.speed -= Math.sign(busState.speed) * totalStop;
+        const netStop = gradeAccel - Math.sign(busState.speed) * (brakeDecel + passiveDrag);
+        const nextSpeed = busState.speed + netStop * dt;
+        if (Math.sign(nextSpeed) !== Math.sign(busState.speed)) {
+          busState.speed = (!onSlope || holdForce >= Math.abs(gradeAccel)) ? 0 : nextSpeed;
+        } else {
+          busState.speed = nextSpeed;
+        }
       }
       if (inRetarderBand) {
         stateTag = 'RETARDER';
@@ -8031,19 +8517,19 @@
     } else if (quickRev) {
       if (controls.cruiseOn) setCruise(false);
       if (busState.speed > 0.08) {
-        const stopStep = (dyn.maxBrake * 0.55 + passiveDrag) * dt;
-        busState.speed = Math.max(0, busState.speed - stopStep);
+        const stopStep = (dyn.maxBrake * 0.55 + passiveDrag - gradeAccel) * dt;
+        busState.speed = Math.max(0, busState.speed - Math.max(0.1, stopStep));
       } else {
-        busState.speed = Math.max(BUS.maxRev, busState.speed - dyn.revMaxAccel * dt);
+        busState.speed = Math.max(BUS.maxRev, busState.speed + (-dyn.revMaxAccel + gradeAccel) * dt);
       }
       stateTag = 'REVERSE';
       stateTone = 'amber';
     } else if (controls.cruiseOn && controls.gear === 'D' && rawGasPedal < 0.04) {
       const err = BUS.cruiseSpeed - busState.speed;
-      const maxCruiseAcc = Math.min(1.6, dyn.maxAccel * 0.85);
+      const maxCruiseAcc = Math.min(2.1, dyn.maxAccel * 1.15);
       const maxCruiseDec = Math.min(2.2, dyn.maxBrake * 0.45);
-      const cmd = Math.max(-maxCruiseDec, Math.min(maxCruiseAcc, err * 2.4));
-      busState.speed += cmd * dt;
+      const cmd = Math.max(-maxCruiseDec, Math.min(maxCruiseAcc, err * 2.4 - gradeAccel));
+      busState.speed += (cmd + gradeAccel) * dt;
       stateTag = 'CRUISE';
       stateTone = 'amber';
     } else if (busState.effGas > 0.008 && controls.gear === 'D') {
@@ -8059,6 +8545,15 @@
       // Partial-throttle ECU speed governor so holding 20-35% MOZA gas holds steady urban speed cleanly
       const govTarget = activeMaxSpeed * (0.16 + 0.84 * Math.pow(busState.effGas, 0.72));
       let driveAccel = dyn.maxAccel * gasCurve * powerFactor * gearFactor * shiftFactor;
+
+      // Real D1 / torque-converter stall gradeability reserve when climbing hills (zero effect on flat ground)
+      if (gradeAccel < -0.10 && speedKmh < 24) {
+        const lowSpeedFrac = Math.max(0, 1 - speedKmh / 24);
+        const stallGain = currentVehicleId === 'dd12' ? 1.35 : (currentVehicleId === 'bus' ? 1.15 : 0.85);
+        const throttleRamp = Math.min(1, Math.pow(busState.effGas / 0.38, 1.35));
+        driveAccel += Math.abs(gradeAccel) * stallGain * throttleRamp * lowSpeedFrac;
+      }
+
       if (dyn.creepKmh > 0.05 && dyn.creepAccel > 0.01 && busState.speed < dyn.creepKmh / 3.6) {
         driveAccel = Math.max(driveAccel, dyn.creepAccel * 0.9);
       }
@@ -8068,16 +8563,29 @@
         driveAccel *= Math.max(0, (govTarget - busState.speed) / 1.4);
       }
 
-      // Include any residual air-brake release drag when jumping immediately from brake to gas
-      const net = driveAccel - brakeDecel - (busState.speed > 0.02 ? (rollingDrag + dyn.aeroDrag * absSpeed * absSpeed + steerScrub) : 0);
-      if (busState.speed <= 0 && net <= 0) {
-        busState.speed = 0;
+      // Include gravity grade acceleration & residual air-brake release drag
+      const motionDrag = absSpeed > 0.02 ? Math.sign(busState.speed) * (rollingDrag + dyn.aeroDrag * absSpeed * absSpeed + steerScrub) : 0;
+      const brakeSign = absSpeed > 0.02 ? Math.sign(busState.speed) : (gradeAccel < 0 ? -1 : 1);
+      const net = driveAccel + gradeAccel - brakeSign * brakeDecel - motionDrag;
+      if (!onSlope) {
+        if (busState.speed <= 0 && net <= 0) {
+          busState.speed = 0;
+        } else {
+          busState.speed += net * dt;
+          if (busState.speed < 0 && prevSpeed >= 0) busState.speed = 0;
+        }
       } else {
-        busState.speed += net * dt;
-        if (busState.speed < 0 && prevSpeed >= 0) busState.speed = 0;
+        if (absSpeed <= 0.02 && Math.abs(driveAccel + gradeAccel) <= rollingDrag + brakeDecel) {
+          busState.speed = 0;
+        } else {
+          busState.speed += net * dt;
+        }
       }
 
-      if (busState.shiftTimer > 0) {
+      if (onSlope && busState.speed < -0.12) {
+        stateTag = 'ROLLBACK!';
+        stateTone = 'rose';
+      } else if (busState.shiftTimer > 0) {
         stateTag = `SHIFT D${busState.autoGear}`;
         stateTone = 'sky';
       } else if (rawGasPedal > busState.effGas + 0.14) {
@@ -8100,11 +8608,11 @@
         revAccel *= Math.max(0, (busState.speed - govRev) / 1.0);
       }
       if (busState.speed > 0.05) {
-        const stopStep = (dyn.maxBrake * 0.45 + passiveDrag) * dt;
-        busState.speed = Math.max(0, busState.speed - stopStep);
+        const stopStep = (dyn.maxBrake * 0.45 + passiveDrag - gradeAccel) * dt;
+        busState.speed = Math.max(0, busState.speed - Math.max(0.1, stopStep));
       } else {
-        const netRev = revAccel - brakeDecel - (busState.speed < -0.02 ? (rollingDrag + steerScrub) : 0);
-        busState.speed = Math.min(0, busState.speed - netRev * dt);
+        const netRev = -revAccel + gradeAccel + (busState.speed < -0.02 ? (rollingDrag + steerScrub + brakeDecel) : 0);
+        busState.speed = Math.min(0, busState.speed + netRev * dt);
       }
       stateTag = 'REVERSE';
       stateTone = 'amber';
@@ -8112,33 +8620,79 @@
       const creepTarget = controls.gear === 'D'
         ? (dyn.creepKmh / 3.6)
         : -(dyn.creepKmh * 0.75 / 3.6);
-      if (controls.gear === 'D') {
-        if (busState.speed < creepTarget) {
-          const blend = Math.min(1, (creepTarget - busState.speed) / 0.8);
-          const creepNet = Math.max(0, dyn.creepAccel * blend - brakeDecel);
-          busState.speed = Math.min(creepTarget, busState.speed + creepNet * dt);
+      if (!onSlope) {
+        if (controls.gear === 'D') {
+          if (busState.speed < creepTarget) {
+            const blend = Math.min(1, (creepTarget - busState.speed) / 0.8);
+            const creepNet = Math.max(0, dyn.creepAccel * blend - brakeDecel);
+            busState.speed = Math.min(creepTarget, busState.speed + creepNet * dt);
+          } else {
+            const dragStep = (passiveDrag + brakeDecel) * dt;
+            busState.speed = Math.max(creepTarget, busState.speed - dragStep);
+          }
         } else {
-          const dragStep = (passiveDrag + brakeDecel) * dt;
-          busState.speed = Math.max(creepTarget, busState.speed - dragStep);
+          if (busState.speed > creepTarget) {
+            const blend = Math.min(1, (busState.speed - creepTarget) / 0.8);
+            const creepNet = Math.max(0, dyn.creepAccel * 0.8 * blend - brakeDecel);
+            busState.speed = Math.max(creepTarget, busState.speed - creepNet * dt);
+          } else {
+            const dragStep = (passiveDrag + brakeDecel) * dt;
+            busState.speed = Math.min(creepTarget, busState.speed + dragStep);
+          }
         }
       } else {
-        if (busState.speed > creepTarget) {
-          const blend = Math.min(1, (busState.speed - creepTarget) / 0.8);
-          const creepNet = Math.max(0, dyn.creepAccel * 0.8 * blend - brakeDecel);
-          busState.speed = Math.max(creepTarget, busState.speed - creepNet * dt);
+        // On a steep slope, idle creep competes realistically with gravity (heavy 12m bus / car still roll back on 1:10 without gas!)
+        const creepDrive = controls.gear === 'D'
+          ? (busState.speed < creepTarget ? dyn.creepAccel * Math.min(1, Math.max(0.25, (creepTarget - busState.speed) / 0.8)) : 0)
+          : (busState.speed > creepTarget ? -dyn.creepAccel * 0.8 * Math.min(1, Math.max(0.25, (busState.speed - creepTarget) / 0.8)) : 0);
+        const resistive = rollingDrag + brakeDecel + (absSpeed > 0.02 ? (dyn.aeroDrag * absSpeed * absSpeed + steerScrub) : 0);
+        if (absSpeed <= 0.02 && Math.abs(creepDrive + gradeAccel) <= resistive) {
+          busState.speed = 0;
         } else {
-          const dragStep = (passiveDrag + brakeDecel) * dt;
-          busState.speed = Math.min(creepTarget, busState.speed + dragStep);
+          const dragDir = absSpeed > 0.02 ? Math.sign(busState.speed) : Math.sign(creepDrive + gradeAccel);
+          busState.speed += (creepDrive + gradeAccel - dragDir * resistive) * dt;
         }
       }
-      stateTag = busState.speed > creepTarget + 0.35 ? 'COAST' : 'CREEP';
-      stateTone = stateTag === 'CREEP' ? 'sky' : 'slate';
+      if (onSlope && controls.gear === 'D' && busState.speed < -0.12) {
+        stateTag = 'ROLLBACK!';
+        stateTone = 'rose';
+      } else {
+        stateTag = busState.speed > creepTarget + 0.35 ? 'COAST' : 'CREEP';
+        stateTone = stateTag === 'CREEP' ? 'sky' : 'slate';
+      }
     } else {
-      const dragStep = (passiveDrag + brakeDecel) * dt;
-      if (absSpeed <= dragStep) busState.speed = 0;
-      else busState.speed -= Math.sign(busState.speed) * dragStep;
-      stateTag = absSpeed > 0.08 ? 'COAST' : 'IDLE';
-      stateTone = 'slate';
+      if (!onSlope) {
+        const dragStep = (passiveDrag + brakeDecel) * dt;
+        if (absSpeed <= dragStep) busState.speed = 0;
+        else busState.speed -= Math.sign(busState.speed) * dragStep;
+        stateTag = absSpeed > 0.08 ? 'COAST' : 'IDLE';
+        stateTone = 'slate';
+      } else {
+        // Unbraked on a 1:10 hill (e.g. 7m Bus with no idle creep, or Neutral): gravity rolls the vehicle back!
+        const holdStatic = rollingDrag + brakeDecel;
+        if (absSpeed <= 0.02) {
+          if (Math.abs(gradeAccel) <= holdStatic) {
+            busState.speed = 0;
+          } else {
+            busState.speed += (gradeAccel - Math.sign(gradeAccel) * holdStatic) * dt;
+          }
+        } else {
+          const net = gradeAccel - Math.sign(busState.speed) * (passiveDrag + brakeDecel);
+          const nextSpeed = busState.speed + net * dt;
+          if (Math.sign(nextSpeed) !== Math.sign(busState.speed) && Math.abs(gradeAccel) <= holdStatic) {
+            busState.speed = 0;
+          } else {
+            busState.speed = nextSpeed;
+          }
+        }
+        if (busState.speed < -0.12 && controls.gear !== 'R') {
+          stateTag = 'ROLLBACK!';
+          stateTone = 'rose';
+        } else {
+          stateTag = absSpeed > 0.08 ? 'COAST' : 'IDLE';
+          stateTone = 'slate';
+        }
+      }
     }
 
     busState.speed = Math.max(BUS.maxRev, Math.min(activeMaxSpeed, busState.speed));
@@ -8204,7 +8758,7 @@
       busState.steerDeg = Math.max(-BUS.maxWheelAngleDeg, Math.min(BUS.maxWheelAngleDeg, busState.steerDeg));
       updateTurnSignals(dt);
 
-      // 2. Realistic Per-Vehicle Analog + Digital Throttle, Brake & Reverse
+      // 2. Realistic Per-Vehicle Analog + Digital Throttle, Brake & Reverse (with 3D Road Slope Gravity)
       const digitalGasHeld = !!(keys.ArrowUp || keys.KeyW || controls.holdGas);
       const digitalBrakeHeld = !!(keys.ArrowDown || keys.KeyS || keys.Space || controls.holdBrake);
       const quickRev = controls.holdRev;
@@ -8226,7 +8780,11 @@
         : BUS.maxSpeed;
       const creepEnabled = toggleCreep ? !!toggleCreep.checked : true;
 
-      const pt = stepVehicleLongitudinal(dt, gasAmount, brakeAmount, quickRev, activeMaxSpeed, creepEnabled);
+      const cNow = getBusCenter();
+      const elevNow = getRoadElevationAndSlope(cNow.x, cNow.z);
+      const slopeAlongHeading = Math.cos(busState.heading) * elevNow.gradX + Math.sin(busState.heading) * elevNow.gradZ;
+
+      const pt = stepVehicleLongitudinal(dt, gasAmount, brakeAmount, quickRev, activeMaxSpeed, creepEnabled, slopeAlongHeading);
 
       if (btnGas) btnGas.classList.toggle('pressed', gasAmount > 0.05);
       if (btnBrake) btnBrake.classList.toggle('pressed', brakeAmount > 0.05);
@@ -8282,16 +8840,20 @@
       } else if (roadData && roadData.examRoute) {
         updateExamRouteHud();
         drawExamRouteMinimap();
+      } else if (roadData && roadData.isHillStart) {
+        updateHillStartHud();
       }
 
-      // 4. Wheel Trails
+      // 4. Wheel Trails (elevated along 3D sloped asphalt on Hill Start practice)
       if (Math.hypot(busState.rx - lastTrailPos.x, busState.rz - lastTrailPos.z) > 0.4) {
         lastTrailPos = { x: busState.rx, z: busState.rz };
         const isLeft = roadData.sc.turnDir === -1;
         const fo = localToWorld(isLeft ? BUS.halfWidth : -BUS.halfWidth, BUS.zFront);
         const ir = localToWorld(isLeft ? -BUS.halfWidth + 0.14 : BUS.halfWidth - 0.14, BUS.zRearAxle);
-        trails.front.push(new THREE.Vector3(fo.x, 0.04, fo.z));
-        trails.rear.push(new THREE.Vector3(ir.x, 0.04, ir.z));
+        const foY = getRoadElevationAndSlope(fo.x, fo.z).y + 0.04;
+        const irY = getRoadElevationAndSlope(ir.x, ir.z).y + 0.04;
+        trails.front.push(new THREE.Vector3(fo.x, foY, fo.z));
+        trails.rear.push(new THREE.Vector3(ir.x, irY, ir.z));
         if (trails.front.length > 420) { trails.front.shift(); trails.rear.shift(); }
         if (leftTrailLine) leftTrailLine.geometry.setFromPoints(trails.front);
         if (rightTrailLine) rightTrailLine.geometry.setFromPoints(trails.rear);
@@ -8587,6 +9149,8 @@
       scenarioSelect.addEventListener('change', (e) => {
         currentScenarioId = parseInt(e.target.value, 10) || 0;
         activeExamCheckpointIdx = 0;
+        activeHillZone = 'bottom';
+        hillState.cleanStarts = 0;
         resetScenario();
       });
     }
