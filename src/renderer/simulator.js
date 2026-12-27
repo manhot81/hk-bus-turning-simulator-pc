@@ -9558,7 +9558,7 @@
     }
 
     // Track Right Turn Signal usage during Move 1
-    if (signalState.mode === 'right') threePtState.signaledRight = true;
+    if (busState.signalMode === 'right') threePtState.signaledRight = true;
 
     // Detect Dry Steering (扭死軚) while stationary during an active maneuver
     const dSteer = Math.abs(busState.steerDeg - threePtState.lastSteerDeg);
