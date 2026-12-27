@@ -5247,7 +5247,7 @@
     const csdiData = (!isSimplified && typeof window !== 'undefined' && window.SHATIN_CSDI_DATA) ? window.SHATIN_CSDI_DATA : null;
     const useCsdi = !!csdiData;
     const osmWays = (window.SHATIN_OSM_ROUTES && window.SHATIN_OSM_ROUTES[cfg.osmRouteId || cfg.id]) || [];
-    const curbH = 0.22;
+    const curbH = useCsdi ? 0.15 : 0.20;
 
     const asphaltMat = new THREE.MeshLambertMaterial({ color: 0x334155, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
     const whiteMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
@@ -6293,8 +6293,19 @@
       const routeCsdiKerbs = [];
       const rbClipR = rbCfg ? (rbOuterR - 0.35) : 0;
       for (let ci = 0; ci < csdiData.kerbs.length; ci++) {
-        const ch = csdiData.kerbs[ci];
+        let ch = csdiData.kerbs[ci];
         if (!ch || ch.length < 2) continue;
+        // Sha Kok Estate (沙角邨) 4-lane kerb bulge fixes:
+        // K34[15..16] juts 2.8m into Lane 1 on Sha Tin Wai Rd NW 4->5L approach; K33 juts into Lane 1 on Tai Chung Kiu Rd 4L NE
+        if (ci === 34 && ch.length > 16) {
+          ch = ch.map((p, idx) => {
+            if (idx === 15) return [-1584.7, 309.0];
+            if (idx === 16) return [-1573.4, 316.2];
+            return p;
+          });
+        } else if (ci === 33) {
+          ch = ch.map((p) => [p[0] - 1.15, p[1] - 1.05]);
+        }
         const mid = ch[Math.floor(ch.length / 2)];
         if (distToThisRoute(mid[0], mid[1], 62) > 60 && distToThisRoute(ch[0][0], ch[0][1], 62) > 60 && distToThisRoute(ch[ch.length - 1][0], ch[ch.length - 1][1], 62) > 60) {
           continue;
@@ -6336,10 +6347,17 @@
 
       const routeCsdiIslands = [];
       for (let ii = 0; ii < csdiData.islands.length; ii++) {
-        const ring = csdiData.islands[ii];
+        let ring = csdiData.islands[ii];
         if (!ring || ring.length < 3) continue;
         if (distToThisRoute(ring[0][0], ring[0][1], 62) > 60) continue;
         if (rbCfg && ring.some((p) => Math.hypot(p[0] - rbCfg.x, p[1] - rbCfg.z) < rbClipR)) continue;
+        // Sha Kok Estate (沙角邨) 4-lane channelizing island nose trims:
+        // I13 north edge protrudes into 4L NW Lane 1; I19 south nose protrudes into 4L SE Lane 1
+        if (ii === 13 && ring.length >= 9) {
+          ring = ring.map((p, idx) => (idx >= 4 && idx <= 8) ? [p[0] + 0.55, p[1] + 1.35] : p);
+        } else if (ii === 19 && ring.length >= 13) {
+          ring = ring.map((p, idx) => (idx >= 9 && idx <= 12) ? [p[0] - 0.85, p[1] - 1.65] : p);
+        }
         routeCsdiIslands.push(ring);
         for (let i = 0; i < ring.length; i++) {
           const nxt = ring[(i + 1) % ring.length];
@@ -6540,8 +6558,9 @@
             const rawL = s.csdiRawL;
             const rawR = s.csdiRawR;
             let w = blockW;
-            if (rawL !== null && rawR !== null && (rawL + rawR) < blockW) {
-              w = Math.max(nL * 3.05, rawL + rawR);
+            if (rawL !== null && rawR !== null) {
+              const physAvail = Math.max(nL * 2.85, (rawL - 0.10) + (rawR - 0.10));
+              if (physAvail < w) w = physAvail;
             }
             wArr[k] = w;
           }
@@ -6557,10 +6576,10 @@
             const halfWLoc = wArr[k] * 0.5;
             const rawL = s.csdiRawL;
             const rawR = s.csdiRawR;
-            let lBound = rawL !== null ? (-rawL + halfWLoc) : -99;
-            let rBound = rawR !== null ? (rawR - halfWLoc) : 99;
+            let lBound = rawL !== null ? (-(rawL - 0.10) + halfWLoc) : -99;
+            let rBound = rawR !== null ? ((rawR - 0.10) - halfWLoc) : 99;
             if (lBound > rBound) {
-              // Genuine physical pinch: center evenly between the two kerbs instead of jumping over either median
+              // Keep left kerb clean (protect Lane 1 bus lane) rather than pushing laneLeft behind the physical left kerb
               const c = 0.5 * (lBound + rBound);
               lBound = c;
               rBound = c;
@@ -6602,6 +6621,13 @@
                 const excess = s.laneRight - capR;
                 s.laneRight = capR;
                 s.laneLeft -= Math.min(excess, 1.4);
+              }
+            }
+            // Hard-protect Lane 1 from ever starting behind a physical left kerb!
+            if (s.csdiHitL && s.csdiRawL !== null) {
+              const minSafeLeft = -(s.csdiRawL - 0.10);
+              if (s.laneLeft < minSafeLeft) {
+                s.laneLeft = minSafeLeft;
               }
             }
             // Ensure asphalt always covers the full running lane span cleanly without crossing median boundary
@@ -6940,7 +6966,7 @@
       const islandGreenTris = [];
       for (let ci = 0; ci < routeCsdiKerbs.length; ci++) {
         const ch = routeCsdiKerbs[ci];
-        pushKerbWallChain(ch, false, curbH, 0.13);
+        pushKerbWallChain(ch, false, curbH, 0.08);
         const objPoly = ch.map((p) => ({ x: p[0], z: p[1] }));
         if (primaryLeftCurb.length === 0) primaryLeftCurb = objPoly;
         else if (primaryRightCurb.length === 0) primaryRightCurb = objPoly;
@@ -6949,7 +6975,7 @@
 
       for (let ii = 0; ii < routeCsdiIslands.length; ii++) {
         const ring = routeCsdiIslands[ii];
-        pushKerbWallChain(ring, true, curbH + 0.02, 0.12);
+        pushKerbWallChain(ring, true, curbH + 0.015, 0.08);
         let area2 = 0;
         for (let k = 0; k < ring.length; k++) {
           const p1 = ring[k], p2 = ring[(k + 1) % ring.length];
@@ -6958,7 +6984,7 @@
         const area = Math.abs(area2) * 0.5;
         const tris = triangulatePoly2D(ring);
         const target = area >= 120 ? islandGreenTris : islandConcreteTris;
-        const capY = curbH + 0.02;
+        const capY = curbH + 0.015;
         for (let t = 0; t < tris.length; t++) {
           target.push(tris[t][0], capY, tris[t][1]);
         }
@@ -7004,7 +7030,7 @@
                 if (isLeft) sk.synthKerbL = true;
                 else sk.synthKerbR = true;
               }
-              pushKerbWallChain(pts, false, curbH, 0.13);
+              pushKerbWallChain(pts, false, curbH, 0.08);
               extraCurbs.push(objPoly);
             }
             i = j;
@@ -7193,8 +7219,15 @@
     const getDividerOffset = (s, k) => {
       if (s.isTaper || k >= s.nLanes) return null;
       const lb = getLaneBounds(s);
-      const effLaneW = lb.w / s.nLanes;
-      return lb.l + k * effLaneW;
+      const avgW = lb.w / s.nLanes;
+      // HK TPDM bus-lane priority: ensure nearside Lane 1 on 3/4/5-lane one-way roads stays comfortable (>= 3.30m) for 7m & 12m buses
+      if (useCsdi && !(s.oppLanes > 0) && s.nLanes >= 3 && avgW < 3.30) {
+        const lane1W = Math.min(3.35, Math.max(avgW, lb.w - (s.nLanes - 1) * 2.85));
+        if (k === 1) return lb.l + lane1W;
+        const remW = Math.max(2.6, (lb.w - lane1W) / (s.nLanes - 1));
+        return lb.l + lane1W + (k - 1) * remW;
+      }
+      return lb.l + k * avgW;
     };
 
     for (let i = 0; i < nS - 1; i++) {
