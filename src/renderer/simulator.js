@@ -673,124 +673,142 @@
 
   const ENGINE_PROFILES = {
     bus: {
-      // 7m Toyota Coaster 4.0L 4-cyl Turbo Diesel
-      idleRpm: 740,
-      shiftRpm: 2380,
-      maxRpm: 2700,
-      cylFactor: 2.0,
-      mainType: 'sawtooth',
-      harmType: 'triangle',
-      subGain: 0.44,
-      mainGain: 0.34,
-      harmGain: 0.22,
-      clatterGain: 0.14,
-      clatterFreq: 760,
-      lpIdle: 175,
-      lpLoad: 640,
-      lpQ: 1.8,
-      turboFreq: 1350,
-      turboGain: 0.022,
-      retarderFreq: 175,
-      retarderGain: 0.065,
-      baseVol: 0.20,
-      loadVol: 0.14,
-      rpmTauUp: 0.24,
-      rpmTauDown: 0.34
+      // 7m Toyota Coaster 4.0L Diesel — deep, smooth cabin bass hum (46–106 Hz)
+      idleRpm: 720,
+      shiftRpm: 2150,
+      maxRpm: 2450,
+      baseHzIdle: 46,
+      baseHzMax: 106,
+      mainRatio: 1.5,
+      harmRatio: 2.0,
+      mainType: 'triangle',
+      subGain: 0.62,
+      mainGain: 0.30,
+      harmGain: 0.14,
+      throbHzIdle: 11.5,
+      throbHzMax: 24.0,
+      throbDepthIdle: 0.085,
+      throbDepthRev: 0.025,
+      rumbleGain: 0.14,
+      rumbleLpIdle: 88,
+      rumbleLpLoad: 145,
+      lpIdle: 108,
+      lpLoad: 205,
+      retarderFreq: 105,
+      retarderGain: 0.032,
+      baseVol: 0.28,
+      loadVol: 0.16,
+      rpmTauUp: 0.42,
+      rpmTauDown: 0.55
     },
     dd12: {
-      // 12m Enviro500 MMC 8.9L 6-cyl Heavy Diesel + Voith Retarder
+      // 12m Enviro500 MMC 8.9L Heavy Diesel — extra deep, velvety rear-engine bass (38–86 Hz)
       idleRpm: 600,
-      shiftRpm: 2020,
-      maxRpm: 2300,
-      cylFactor: 3.0,
-      mainType: 'sawtooth',
-      harmType: 'sawtooth',
-      subGain: 0.52,
-      mainGain: 0.36,
-      harmGain: 0.18,
-      clatterGain: 0.16,
-      clatterFreq: 620,
-      lpIdle: 145,
-      lpLoad: 520,
-      lpQ: 2.1,
-      turboFreq: 1180,
-      turboGain: 0.026,
-      retarderFreq: 225,
-      retarderGain: 0.095,
-      baseVol: 0.22,
-      loadVol: 0.15,
-      rpmTauUp: 0.34,
-      rpmTauDown: 0.44
+      shiftRpm: 1850,
+      maxRpm: 2100,
+      baseHzIdle: 38,
+      baseHzMax: 86,
+      mainRatio: 1.5,
+      harmRatio: 2.0,
+      mainType: 'triangle',
+      subGain: 0.68,
+      mainGain: 0.28,
+      harmGain: 0.13,
+      throbHzIdle: 9.8,
+      throbHzMax: 20.0,
+      throbDepthIdle: 0.095,
+      throbDepthRev: 0.028,
+      rumbleGain: 0.16,
+      rumbleLpIdle: 76,
+      rumbleLpLoad: 128,
+      lpIdle: 92,
+      lpLoad: 168,
+      retarderFreq: 96,
+      retarderGain: 0.045,
+      baseVol: 0.31,
+      loadVol: 0.17,
+      rpmTauUp: 0.55,
+      rpmTauDown: 0.68
     },
     van: {
-      // HiAce 2.8L 4-cyl Turbo Diesel
-      idleRpm: 780,
-      shiftRpm: 2850,
-      maxRpm: 3250,
-      cylFactor: 2.0,
-      mainType: 'sawtooth',
-      harmType: 'triangle',
-      subGain: 0.36,
+      // HiAce 2.8L Diesel — smooth warm medium-deep diesel hum (54–126 Hz)
+      idleRpm: 760,
+      shiftRpm: 2650,
+      maxRpm: 3000,
+      baseHzIdle: 54,
+      baseHzMax: 126,
+      mainRatio: 1.5,
+      harmRatio: 2.0,
+      mainType: 'triangle',
+      subGain: 0.52,
       mainGain: 0.32,
-      harmGain: 0.24,
-      clatterGain: 0.11,
-      clatterFreq: 920,
-      lpIdle: 210,
-      lpLoad: 780,
-      lpQ: 1.5,
-      turboFreq: 1580,
-      turboGain: 0.018,
+      harmGain: 0.15,
+      throbHzIdle: 12.5,
+      throbHzMax: 26.0,
+      throbDepthIdle: 0.065,
+      throbDepthRev: 0.02,
+      rumbleGain: 0.10,
+      rumbleLpIdle: 100,
+      rumbleLpLoad: 165,
+      lpIdle: 130,
+      lpLoad: 255,
       retarderFreq: 0,
       retarderGain: 0,
-      baseVol: 0.17,
-      loadVol: 0.13,
-      rpmTauUp: 0.16,
-      rpmTauDown: 0.24
+      baseVol: 0.24,
+      loadVol: 0.15,
+      rpmTauUp: 0.26,
+      rpmTauDown: 0.36
     },
     car: {
-      // 4-Door 1.5L 4-cyl Petrol Auto (smooth quiet cabin purr)
+      // 4-Door 1.5L Petrol Auto — silky quiet smooth cabin purr (58–142 Hz)
       idleRpm: 700,
-      shiftRpm: 3350,
-      maxRpm: 4200,
-      cylFactor: 2.0,
-      mainType: 'triangle',
-      harmType: 'sine',
-      subGain: 0.30,
-      mainGain: 0.36,
-      harmGain: 0.22,
-      clatterGain: 0.025,
-      clatterFreq: 1150,
-      lpIdle: 165,
-      lpLoad: 720,
-      lpQ: 1.1,
-      turboFreq: 0,
-      turboGain: 0,
+      shiftRpm: 3200,
+      maxRpm: 3900,
+      baseHzIdle: 58,
+      baseHzMax: 142,
+      mainRatio: 1.5,
+      harmRatio: 2.0,
+      mainType: 'sine',
+      subGain: 0.48,
+      mainGain: 0.28,
+      harmGain: 0.12,
+      throbHzIdle: 14.0,
+      throbHzMax: 28.0,
+      throbDepthIdle: 0.02,
+      throbDepthRev: 0.008,
+      rumbleGain: 0.04,
+      rumbleLpIdle: 95,
+      rumbleLpLoad: 150,
+      lpIdle: 118,
+      lpLoad: 240,
       retarderFreq: 0,
       retarderGain: 0,
-      baseVol: 0.14,
-      loadVol: 0.13,
-      rpmTauUp: 0.10,
-      rpmTauDown: 0.18
+      baseVol: 0.19,
+      loadVol: 0.14,
+      rpmTauUp: 0.18,
+      rpmTauDown: 0.26
     }
   };
 
   const engineAudio = {
     started: false,
     vehicleId: null,
-    rpm: 740,
+    rpm: 720,
     outGain: null,
-    lpFilter: null,
+    modGain: null,
+    lpFilter1: null,
+    lpFilter2: null,
     subOsc: null,
     mainOsc: null,
     harmOsc: null,
     subGain: null,
     mainGain: null,
     harmGain: null,
-    clatterSrc: null,
-    clatterFilter: null,
-    clatterGain: null,
-    turboOsc: null,
-    turboGain: null,
+    throbOsc: null,
+    throbDepthGain: null,
+    rumbleSrc: null,
+    rumbleFilter: null,
+    rumbleGain: null,
     retOsc: null,
     retGain: null
   };
@@ -834,12 +852,12 @@
     const now = audioCtx.currentTime;
     try {
       engineAudio.mainOsc.type = p.mainType;
-      engineAudio.harmOsc.type = p.harmType;
-      engineAudio.subGain.gain.setTargetAtTime(p.subGain, now, 0.06);
-      engineAudio.mainGain.gain.setTargetAtTime(p.mainGain, now, 0.06);
-      engineAudio.harmGain.gain.setTargetAtTime(p.harmGain, now, 0.06);
-      engineAudio.clatterFilter.frequency.setTargetAtTime(p.clatterFreq, now, 0.06);
-      engineAudio.lpFilter.Q.setTargetAtTime(p.lpQ, now, 0.06);
+      engineAudio.subGain.gain.setTargetAtTime(p.subGain, now, 0.08);
+      engineAudio.mainGain.gain.setTargetAtTime(p.mainGain, now, 0.08);
+      engineAudio.harmGain.gain.setTargetAtTime(p.harmGain, now, 0.08);
+      engineAudio.rumbleFilter.frequency.setTargetAtTime(p.rumbleLpIdle, now, 0.08);
+      engineAudio.lpFilter1.frequency.setTargetAtTime(p.lpIdle, now, 0.08);
+      engineAudio.lpFilter2.frequency.setTargetAtTime(p.lpIdle * 1.05, now, 0.08);
     } catch (_e) { /* ignore */ }
   }
 
@@ -855,19 +873,34 @@
       outGain.gain.setValueAtTime(0.0001, now);
       outGain.connect(masterGain);
 
-      const lpFilter = ctx.createBiquadFilter();
-      lpFilter.type = 'lowpass';
-      lpFilter.frequency.setValueAtTime(p.lpIdle, now);
-      lpFilter.Q.setValueAtTime(p.lpQ, now);
-      lpFilter.connect(outGain);
+      // Dual-stage 24 dB/oct Butterworth lowpass (Q = 0.707) — removes all high-frequency buzz & harshness
+      const lpFilter1 = ctx.createBiquadFilter();
+      lpFilter1.type = 'lowpass';
+      lpFilter1.frequency.setValueAtTime(p.lpIdle, now);
+      lpFilter1.Q.setValueAtTime(0.707, now);
 
-      // Sub-octave warmth (sine) + primary firing fundamental + 2nd harmonic
+      const lpFilter2 = ctx.createBiquadFilter();
+      lpFilter2.type = 'lowpass';
+      lpFilter2.frequency.setValueAtTime(p.lpIdle * 1.05, now);
+      lpFilter2.Q.setValueAtTime(0.707, now);
+
+      const modGain = ctx.createGain();
+      modGain.gain.setValueAtTime(1.0, now);
+
+      lpFilter1.connect(lpFilter2);
+      lpFilter2.connect(modGain);
+      modGain.connect(outGain);
+
+      // Smooth bass core: pure sine fundamental + mellow triangle 1.5x diesel body + soft sine 2x warmth
       const subOsc = ctx.createOscillator();
       const mainOsc = ctx.createOscillator();
       const harmOsc = ctx.createOscillator();
       subOsc.type = 'sine';
       mainOsc.type = p.mainType;
-      harmOsc.type = p.harmType;
+      harmOsc.type = 'sine';
+      subOsc.frequency.setValueAtTime(p.baseHzIdle, now);
+      mainOsc.frequency.setValueAtTime(p.baseHzIdle * p.mainRatio, now);
+      harmOsc.frequency.setValueAtTime(p.baseHzIdle * p.harmRatio, now);
 
       const subGain = ctx.createGain();
       const mainGain = ctx.createGain();
@@ -876,70 +909,74 @@
       mainGain.gain.setValueAtTime(p.mainGain, now);
       harmGain.gain.setValueAtTime(p.harmGain, now);
 
-      subOsc.connect(subGain); subGain.connect(lpFilter);
-      mainOsc.connect(mainGain); mainGain.connect(lpFilter);
-      harmOsc.connect(harmGain); harmGain.connect(lpFilter);
+      subOsc.connect(subGain); subGain.connect(lpFilter1);
+      mainOsc.connect(mainGain); mainGain.connect(lpFilter1);
+      harmOsc.connect(harmGain); harmGain.connect(lpFilter1);
 
-      // Soft filtered diesel combustion clatter noise (looping 1.5s pink-ish noise buffer)
+      // Gentle slow diesel idle thrum LFO (gives warm rhythmic heavy-engine idle without any high frequencies)
+      const throbOsc = ctx.createOscillator();
+      throbOsc.type = 'sine';
+      throbOsc.frequency.setValueAtTime(p.throbHzIdle, now);
+      const throbDepthGain = ctx.createGain();
+      throbDepthGain.gain.setValueAtTime(p.throbDepthIdle, now);
+      throbOsc.connect(throbDepthGain);
+      throbDepthGain.connect(modGain.gain);
+
+      // Deep brown-noise cabin/exhaust air rumble (strictly low-passed <= 165 Hz, zero hiss or clatter)
       const sr = ctx.sampleRate || 44100;
-      const nLen = Math.floor(sr * 1.5);
+      const nLen = Math.floor(sr * 2.0);
       const nBuf = ctx.createBuffer(1, nLen, sr);
       const ch = nBuf.getChannelData(0);
-      let b0 = 0, b1 = 0, b2 = 0;
+      let lastBrown = 0;
       for (let i = 0; i < nLen; i++) {
         const w = Math.random() * 2 - 1;
-        b0 = 0.997 * b0 + w * 0.029;
-        b1 = 0.985 * b1 + w * 0.032;
-        b2 = 0.950 * b2 + w * 0.048;
-        ch[i] = Math.max(-1, Math.min(1, (b0 + b1 + b2 + w * 0.18) * 1.4));
+        lastBrown = (lastBrown + 0.025 * w) / 1.025;
+        ch[i] = Math.max(-1, Math.min(1, lastBrown * 3.8));
       }
-      const clatterSrc = ctx.createBufferSource();
-      clatterSrc.buffer = nBuf;
-      clatterSrc.loop = true;
-      const clatterFilter = ctx.createBiquadFilter();
-      clatterFilter.type = 'bandpass';
-      clatterFilter.frequency.setValueAtTime(p.clatterFreq, now);
-      clatterFilter.Q.setValueAtTime(1.1, now);
-      const clatterGain = ctx.createGain();
-      clatterGain.gain.setValueAtTime(p.clatterGain * 0.5, now);
-      clatterSrc.connect(clatterFilter);
-      clatterFilter.connect(clatterGain);
-      clatterGain.connect(outGain);
+      // Seamless loop crossfade over last 2048 samples so looping never clicks
+      const fadeLen = Math.min(2048, Math.floor(nLen * 0.05));
+      for (let i = 0; i < fadeLen; i++) {
+        const t = i / fadeLen;
+        ch[nLen - fadeLen + i] = ch[nLen - fadeLen + i] * (1 - t) + ch[i] * t;
+      }
+      const rumbleSrc = ctx.createBufferSource();
+      rumbleSrc.buffer = nBuf;
+      rumbleSrc.loop = true;
+      const rumbleFilter = ctx.createBiquadFilter();
+      rumbleFilter.type = 'lowpass';
+      rumbleFilter.frequency.setValueAtTime(p.rumbleLpIdle, now);
+      rumbleFilter.Q.setValueAtTime(0.65, now);
+      const rumbleGain = ctx.createGain();
+      rumbleGain.gain.setValueAtTime(p.rumbleGain * 0.6, now);
+      rumbleSrc.connect(rumbleFilter);
+      rumbleFilter.connect(rumbleGain);
+      rumbleGain.connect(outGain);
 
-      // Subtle turbocharger spool whistle under load (diesel buses & van)
-      const turboOsc = ctx.createOscillator();
-      turboOsc.type = 'sine';
-      turboOsc.frequency.setValueAtTime(p.turboFreq || 1300, now);
-      const turboGain = ctx.createGain();
-      turboGain.gain.setValueAtTime(0.0, now);
-      turboOsc.connect(turboGain);
-      turboGain.connect(outGain);
-
-      // Subtle hydraulic retarder deceleration hum (7m Coaster / 12m Enviro500)
+      // Deep, smooth hydraulic retarder deceleration hum (pure sine, routed through lpFilter2)
       const retOsc = ctx.createOscillator();
-      retOsc.type = 'triangle';
-      retOsc.frequency.setValueAtTime(p.retarderFreq || 180, now);
+      retOsc.type = 'sine';
+      retOsc.frequency.setValueAtTime(p.retarderFreq || 100, now);
       const retGain = ctx.createGain();
       retGain.gain.setValueAtTime(0.0, now);
       retOsc.connect(retGain);
-      retGain.connect(outGain);
+      retGain.connect(lpFilter2);
 
       subOsc.start(now);
       mainOsc.start(now);
       harmOsc.start(now);
-      clatterSrc.start(now);
-      turboOsc.start(now);
+      throbOsc.start(now);
+      rumbleSrc.start(now);
       retOsc.start(now);
 
       Object.assign(engineAudio, {
         started: true,
         vehicleId: currentVehicleId,
         rpm: p.idleRpm,
-        outGain, lpFilter,
+        outGain, modGain, lpFilter1, lpFilter2,
         subOsc, mainOsc, harmOsc,
         subGain, mainGain, harmGain,
-        clatterSrc, clatterFilter, clatterGain,
-        turboOsc, turboGain,
+        throbOsc, throbDepthGain,
+        rumbleSrc, rumbleFilter, rumbleGain,
         retOsc, retGain
       });
       return true;
@@ -969,73 +1006,75 @@
       return;
     }
 
-    // Compute realistic target RPM based on gear (N / D1..D4 / R), speed, throttle, shift dip & Hill-Start biting-point load
+    // Compute smooth, heavy-flywheel target RPM based on gear (N / D1..D4 / R), speed, throttle, shift dip & Hill-Start load
     let targetRpm = p.idleRpm;
     if (controls.gear === 'N') {
-      const revIn = Math.max(effGas, gasAmount * 0.85);
-      targetRpm = p.idleRpm + revIn * (p.maxRpm - p.idleRpm) * 0.80;
+      const revIn = Math.max(effGas, gasAmount * 0.80);
+      targetRpm = p.idleRpm + revIn * (p.maxRpm - p.idleRpm) * 0.72;
     } else if (controls.gear === 'R' || busState.speed < -0.15) {
       const revRatio = Math.min(1, absKmh / 14.0);
-      const slip = effGas * 620 * Math.max(0, 1 - absKmh / 8.0);
-      targetRpm = p.idleRpm + revRatio * (p.shiftRpm - p.idleRpm) * 0.85 + slip;
+      const slip = effGas * 380 * Math.max(0, 1 - absKmh / 8.0);
+      targetRpm = p.idleRpm + revRatio * (p.shiftRpm - p.idleRpm) * 0.78 + slip;
     } else {
       const gears = (dyn.gearsKmh && dyn.gearsKmh.length >= 4) ? dyn.gearsKmh : [0, 15, 29, 44];
       const gIdx = Math.max(0, Math.min(gears.length - 1, (busState.autoGear || 1) - 1));
       const gTop = gIdx < gears.length - 1 ? gears[gIdx + 1] : Math.max(58, gears[gIdx] + 22);
       const gFloor = gIdx === 0 ? 0 : gears[gIdx] * 0.52;
-      const inGearFrac = Math.max(0, Math.min(1.12, (absKmh - gFloor) / Math.max(8, gTop - gFloor)));
+      const inGearFrac = Math.max(0, Math.min(1.08, (absKmh - gFloor) / Math.max(8, gTop - gFloor)));
       const gearBaseRpm = p.idleRpm + inGearFrac * (p.shiftRpm - p.idleRpm);
-      // Torque-converter slip & Hill-Start biting-point load against Handbrake (P)
-      const hbSlip = busState.handbrakeOn ? 880 : 580;
+      // Smooth torque-converter & Hill-Start biting-point load against Handbrake (P)
+      const hbSlip = busState.handbrakeOn ? 520 : 340;
       const tcSlip = effGas * hbSlip * Math.max(0, 1 - absKmh / 16.0);
-      const shiftDip = (busState.shiftTimer > 0) ? -240 : 0;
+      const shiftDip = (busState.shiftTimer > 0) ? -220 : 0;
       targetRpm = Math.max(p.idleRpm, gearBaseRpm + tcSlip + shiftDip);
     }
-    targetRpm = Math.max(p.idleRpm * 0.94, Math.min(p.maxRpm, targetRpm));
+    targetRpm = Math.max(p.idleRpm * 0.95, Math.min(p.maxRpm, targetRpm));
 
     const tau = targetRpm > engineAudio.rpm ? p.rpmTauUp : p.rpmTauDown;
-    engineAudio.rpm += (targetRpm - engineAudio.rpm) * (1 - Math.exp(-dt / Math.max(0.03, tau)));
+    engineAudio.rpm += (targetRpm - engineAudio.rpm) * (1 - Math.exp(-dt / Math.max(0.04, tau)));
 
     const rpmNorm = Math.max(0, Math.min(1, (engineAudio.rpm - p.idleRpm) / Math.max(300, p.maxRpm - p.idleRpm)));
     const load = Math.max(effGas, busState.handbrakeOn && gasAmount > 0.05 ? gasAmount * 0.8 : 0);
 
-    // Firing frequency = (RPM / 60) * cylFactor
-    const fireHz = Math.max(18, (engineAudio.rpm / 60) * p.cylFactor);
-    engineAudio.subOsc.frequency.setTargetAtTime(fireHz * 0.5, now, 0.035);
-    engineAudio.mainOsc.frequency.setTargetAtTime(fireHz, now, 0.035);
-    engineAudio.harmOsc.frequency.setTargetAtTime(fireHz * 2.0, now, 0.035);
+    // Smooth, deep cabin fundamental frequency (strictly low-frequency range)
+    const baseHz = p.baseHzIdle + rpmNorm * (p.baseHzMax - p.baseHzIdle);
+    engineAudio.subOsc.frequency.setTargetAtTime(baseHz, now, 0.055);
+    engineAudio.mainOsc.frequency.setTargetAtTime(baseHz * p.mainRatio, now, 0.055);
+    engineAudio.harmOsc.frequency.setTargetAtTime(baseHz * p.harmRatio, now, 0.055);
 
-    // Open warm cabin lowpass filter with RPM + throttle load
-    const cutoff = p.lpIdle + (p.lpLoad - p.lpIdle) * Math.min(1, rpmNorm * 0.65 + load * 0.55);
-    engineAudio.lpFilter.frequency.setTargetAtTime(cutoff, now, 0.045);
+    // Subtle harmonic warmth swells softly under torque load while keeping bass dominant
+    engineAudio.harmGain.gain.setTargetAtTime(p.harmGain * (0.75 + 0.55 * load), now, 0.07);
 
-    // Diesel injection clatter tracks RPM & throttle load gently
-    const clatLvl = p.clatterGain * (0.45 + 0.55 * rpmNorm + 0.65 * load);
-    engineAudio.clatterGain.gain.setTargetAtTime(clatLvl, now, 0.05);
-    engineAudio.clatterFilter.frequency.setTargetAtTime(p.clatterFreq * (0.85 + 0.45 * rpmNorm), now, 0.05);
+    // Slow idle thrum tapers smoothly into a steady velvety drone at driving RPM
+    const throbHz = p.throbHzIdle + rpmNorm * (p.throbHzMax - p.throbHzIdle);
+    const throbDepth = p.throbDepthIdle + rpmNorm * (p.throbDepthRev - p.throbDepthIdle);
+    engineAudio.throbOsc.frequency.setTargetAtTime(throbHz, now, 0.06);
+    engineAudio.throbDepthGain.gain.setTargetAtTime(Math.max(0.005, throbDepth), now, 0.08);
 
-    // Turbo spool whistle under >28% diesel throttle
-    if (p.turboGain > 0 && load > 0.25) {
-      const tFrac = Math.min(1, (load - 0.25) / 0.75);
-      engineAudio.turboOsc.frequency.setTargetAtTime(p.turboFreq + rpmNorm * 720 + tFrac * 360, now, 0.08);
-      engineAudio.turboGain.gain.setTargetAtTime(p.turboGain * tFrac * (0.45 + 0.55 * rpmNorm), now, 0.09);
-    } else {
-      engineAudio.turboGain.gain.setTargetAtTime(0.0, now, 0.08);
-    }
+    // Dual-stage 24 dB/oct lowpass stays warm & deep across all RPMs
+    const cutoff = p.lpIdle + (p.lpLoad - p.lpIdle) * Math.min(1, rpmNorm * 0.62 + load * 0.52);
+    engineAudio.lpFilter1.frequency.setTargetAtTime(cutoff, now, 0.065);
+    engineAudio.lpFilter2.frequency.setTargetAtTime(cutoff * 1.05, now, 0.065);
 
-    // Hydraulic retarder hum during bus braking above ~4 km/h
+    // Deep low-passed brown-noise cabin/exhaust air rumble (never bright or hissy)
+    const rumbleLvl = p.rumbleGain * (0.55 + 0.45 * rpmNorm + 0.55 * load);
+    const rumbleCut = p.rumbleLpIdle + (p.rumbleLpLoad - p.rumbleLpIdle) * Math.min(1, rpmNorm * 0.6 + load * 0.5);
+    engineAudio.rumbleGain.gain.setTargetAtTime(rumbleLvl, now, 0.07);
+    engineAudio.rumbleFilter.frequency.setTargetAtTime(rumbleCut, now, 0.07);
+
+    // Deep, smooth hydraulic retarder deceleration hum during bus braking above ~4 km/h
     if (p.retarderGain > 0 && pt && pt.inRetarderBand && absKmh > 3.5 && brakeAmount > 0.04) {
       const spdFrac = Math.min(1, absKmh / 32.0);
-      engineAudio.retOsc.frequency.setTargetAtTime(p.retarderFreq * (0.7 + 0.85 * spdFrac), now, 0.05);
-      engineAudio.retGain.gain.setTargetAtTime(p.retarderGain * spdFrac, now, 0.06);
+      engineAudio.retOsc.frequency.setTargetAtTime(p.retarderFreq * (0.85 + 0.55 * spdFrac), now, 0.07);
+      engineAudio.retGain.gain.setTargetAtTime(p.retarderGain * spdFrac, now, 0.08);
     } else {
-      engineAudio.retGain.gain.setTargetAtTime(0.0, now, 0.07);
+      engineAudio.retGain.gain.setTargetAtTime(0.0, now, 0.09);
     }
 
-    // Slightly quieter in Chase/Top exterior views vs Driver cab, always smooth and comfortable
+    // Warm comfortable cabin volume (slightly softer in Chase/Top exterior views)
     const viewScale = cameraMode === 'driver' ? 1.0 : (cameraMode === 'top' ? 0.68 : 0.88);
-    const totalVol = (p.baseVol + p.loadVol * (rpmNorm * 0.55 + load * 0.65)) * viewScale;
-    engineAudio.outGain.gain.setTargetAtTime(totalVol, now, 0.045);
+    const totalVol = (p.baseVol + p.loadVol * (rpmNorm * 0.48 + load * 0.62)) * viewScale;
+    engineAudio.outGain.gain.setTargetAtTime(totalVol, now, 0.06);
   }
 
   function playHandbrakeSound(engaged, isAirBrake) {
