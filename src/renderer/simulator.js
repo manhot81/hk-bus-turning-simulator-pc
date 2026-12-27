@@ -303,7 +303,7 @@
     { name: 'Hill Stop & Start Practice (1:10 斜路停車及開車)', turnDir: -1, turnDeg: 0, curbRadius: 3.0, exitLanes: 2, targetLaneIdx: 0, isHillStart: true, hillGrade: 0.10, tip: 'HK Hill Stop & Start (斜路停車及開車 · 1:10 10% 斜坡): Stop inside a Hill Stop Bay, pull Handbrake (P) [Key P], build 25–45% Gas until BITING, then release (P) to climb smoothly with zero rollback!' },
     { name: 'HKSM L-Parking Practice (香港駕駛學院 L位泊車)', turnDir: -1, turnDeg: -90, curbRadius: 2.0, exitLanes: 2, targetLaneIdx: 0, isHksmLPark: true, tip: 'HKSM L-Parking (香港駕駛學院 L位泊車): Drive past the L-bay mouth until your reference clears the corner pole, select R, reverse smoothly watching BOTH lower wing mirrors & red/white corner poles, straighten inside the yellow box, stop & pull Handbrake (P)!' },
     { name: 'HKSM 3-Point Turn Practice (香港駕駛學院 窄路掉頭)', turnDir: 1, turnDeg: 180, curbRadius: 2.0, exitLanes: 2, targetLaneIdx: 0, isHksm3Pt: true, tip: 'HKSM 3-Point Turn (香港駕駛學院 窄路掉頭): Move 1 — Signal Right (E) & full right lock toward right kerb (stop ~30cm short); Move 2 — Select R & full left lock reversing toward left kerb; Move 3 — Select D & turn right out through the green Exit Gate in 3 moves with zero kerb hits!' },
-    { name: 'HKSM Part B Exam: L-Parking → 3-Point Turn (乙部綜合試：泊位+掉頭)', turnDir: -1, turnDeg: 180, curbRadius: 2.0, exitLanes: 2, targetLaneIdx: 0, isHksmPartB: true, tip: 'HKSM Part B Combined Exam (乙部綜合試 · 泊位 → 窄路掉頭): Stage 1 — Reverse cleanly into the L-Bay & pull Handbrake (P). Stage 2 — Release (P), drive straight out North into the connected 3-Point Turn zone, complete the 180° turnaround in ≤3 moves with zero kerb hits & exit through the green Finish Gate!' }
+    { name: 'HKSM Part B Exam: L-Parking → 3-Point Turn (乙部綜合試：泊位+掉頭)', turnDir: -1, turnDeg: 180, curbRadius: 2.0, exitLanes: 2, targetLaneIdx: 0, isHksmPartB: true, tip: 'HKSM Part B Combined Exam (乙部綜合試 · 同區泊位+掉頭): Stage 1 — Reverse cleanly into the L-Bay & pull Handbrake (P). Stage 2 — Release (P), drive out of the L-Bay and IMMEDIATELY perform the 3-Point Turn right on the same road outside the bay in ≤3 moves, then exit South through the green Finish Gate!' }
   ];
 
   // Quick-spawn points for Scenario 17: Hill Stop & Start Practice (1:10 slope)
@@ -9882,38 +9882,33 @@
 
   function buildHksmPartBScenario(sc) {
     const zCfg = PARTB_ZONES[activePartBZone] || PARTB_ZONES.left_standard;
-    const side = zCfg.side; // -1 = Left L-Bay (aisle on +X), +1 = Right L-Bay (aisle on -X)
+    const side = zCfg.side; // -1 = Left L-Bay (road on +X), +1 = Right L-Bay (road on -X)
     const lSpec = getLParkSpecs(currentVehicleId);
     const tpSpec = getThreePtSpecs(currentVehicleId, zCfg.mode);
 
     const bayW = lSpec.bayW;
     const bayD = lSpec.bayD;
     const halfBayW = bayW / 2;
-    const aisleW = lSpec.aisleW;
-    const roadW = Math.max(aisleW + 0.4, tpSpec.width);
+    // Single unified HKSM Part B yard road width right in front of the L-bay (authentic compact exam area!)
+    const roadW = tpSpec.width;
+    const aisleW = roadW;
 
-    // Continuous South -> North Part B Yard Layout:
-    // Stage 1 L-Bay centered at z = 0, aisle runs [taperStartZ .. aisleZMax]
-    // 10m smooth taper runs [tpStartZ .. taperStartZ]
-    // Stage 2 3-Point Turn corridor runs [tpZMin .. tpStartZ] with Dead-End Barrier at tpDeadEndZ & Finish Gate at tpExitGateZ
-    const aisleZMax = Math.max(26.0, lSpec.approachZ + 12.0);
-    const taperStartZ = -(halfBayW + Math.max(10.0, BUS.length * 1.35));
-    const tpStartZ = taperStartZ - 10.0;
-    const tpLen = Math.max(36.0, BUS.length * 3.8);
-    const tpZMin = tpStartZ - tpLen;
-    const tpExitGateZ = tpStartZ - 3.5;
-    const tpEntryTriggerZ = tpStartZ - 7.5;
-    const tpTurnCenterZ = tpStartZ - tpLen * 0.54;
-    const tpDeadEndZ = tpZMin + 4.2;
+    // Single compact yard:
+    // - L-Bay opens directly onto the road at z in [-halfBayW, +halfBayW]
+    // - 3-Point Turn is performed IMMEDIATELY on the same road right outside/north of the L-Bay
+    // - Dead-End Barrier sits just ahead (tpDeadEndZ); Green Finish Gate sits right behind on the South side (tpExitGateZ)
+    const aisleZMax = Math.max(25.0, lSpec.approachZ + 10.5);
+    const tpDeadEndZ = -(halfBayW + Math.max(17.5, BUS.length * 2.55));
+    const tpZMin = tpDeadEndZ - 4.2;
+    const tpTurnCenterZ = -(halfBayW + Math.max(7.5, BUS.length * 1.15));
+    const tpExitGateZ = halfBayW + Math.max(8.5, BUS.length * 1.25);
 
     const tpLeftX = side < 0 ? 0 : -roadW;
     const tpRightX = side < 0 ? roadW : 0;
     const tpCenterX = (tpLeftX + tpRightX) / 2;
-    const aisleCenterX = (-side * aisleW) / 2;
     const bayCenterX = (side * bayD) / 2;
     const bayBackX = side * bayD;
-    const oppAisleX = -side * aisleW;
-    const oppTpX = -side * roadW;
+    const oppX = -side * roadW;
 
     const compoundMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
     const asphaltMat = new THREE.MeshLambertMaterial({ color: 0x334155, side: THREE.DoubleSide });
@@ -9975,39 +9970,20 @@
       roadGroup.add(b);
     };
 
-    // Wide HKSM Part B compound surround pad
-    const surround = new THREE.Mesh(new THREE.PlaneGeometry(180, 180), compoundMat);
+    // Compact HKSM Part B compound surround pad
+    const surround = new THREE.Mesh(new THREE.PlaneGeometry(140, 140), compoundMat);
     surround.rotation.x = -Math.PI / 2;
     surround.position.set(tpCenterX, -0.025, (aisleZMax + tpZMin) / 2);
     roadGroup.add(surround);
 
-    // 1. Stage 1 Access Aisle Asphalt (z in [taperStartZ, aisleZMax])
-    const aisleLen = aisleZMax - taperStartZ;
-    const aisleMesh = new THREE.Mesh(new THREE.PlaneGeometry(aisleW, aisleLen), asphaltMat);
-    aisleMesh.rotation.x = -Math.PI / 2;
-    aisleMesh.position.set(aisleCenterX, 0.0, (taperStartZ + aisleZMax) / 2);
-    roadGroup.add(aisleMesh);
+    // 1. Single Straight Unified Part B Road Asphalt (z in [tpZMin, aisleZMax], exact width = roadW)
+    const fullLen = aisleZMax - tpZMin;
+    const roadMesh = new THREE.Mesh(new THREE.PlaneGeometry(roadW, fullLen), asphaltMat);
+    roadMesh.rotation.x = -Math.PI / 2;
+    roadMesh.position.set(tpCenterX, 0.0, (tpZMin + aisleZMax) / 2);
+    roadGroup.add(roadMesh);
 
-    // 2. Smooth Taper Transition Trapezoid Asphalt (z in [tpStartZ, taperStartZ])
-    const tapGeo = new THREE.BufferGeometry();
-    tapGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([
-      0, 0.001, taperStartZ,
-      oppAisleX, 0.001, taperStartZ,
-      oppTpX, 0.001, tpStartZ,
-      0, 0.001, taperStartZ,
-      oppTpX, 0.001, tpStartZ,
-      0, 0.001, tpStartZ
-    ]), 3));
-    tapGeo.computeVertexNormals();
-    roadGroup.add(new THREE.Mesh(tapGeo, asphaltMat));
-
-    // 3. Stage 2 3-Point Turn Corridor Asphalt (z in [tpZMin, tpStartZ])
-    const tpRoadMesh = new THREE.Mesh(new THREE.PlaneGeometry(roadW, tpLen), asphaltMat);
-    tpRoadMesh.rotation.x = -Math.PI / 2;
-    tpRoadMesh.position.set(tpCenterX, 0.0, (tpZMin + tpStartZ) / 2);
-    roadGroup.add(tpRoadMesh);
-
-    // 4. Perpendicular L-Bay Asphalt & Markings (z in [-halfBayW, +halfBayW])
+    // 2. Perpendicular L-Bay Asphalt & Markings (directly off the side of this same road at z = 0)
     const bayAsphalt = new THREE.Mesh(new THREE.PlaneGeometry(bayD + 0.4, bayW + 0.4), asphaltMat);
     bayAsphalt.rotation.x = -Math.PI / 2;
     bayAsphalt.position.set(bayCenterX, 0.002, 0);
@@ -10047,47 +10023,22 @@
     bayLabel.position.set(bayCenterX, 0.032, 0);
     roadGroup.add(bayLabel);
 
-    // Approach dashes & amber Ready-R reference cue line
-    for (let z = aisleZMax - 2; z > taperStartZ + 2; z -= 3.6) {
-      addFlatLine(aisleCenterX, z, aisleCenterX, z - 1.7, 0.14, new THREE.MeshBasicMaterial({ color: 0xcbd5e1, transparent: true, opacity: 0.5 }), 0.022);
-    }
-    addFlatLine(-side * 0.15, lSpec.readyRz, -side * (aisleW - 0.25), lSpec.readyRz, 0.10, new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.55 }), 0.023);
+    // Subtle amber Ready-R reference cue line across the approach road
+    addFlatLine(-side * 0.15, lSpec.readyRz, -side * (roadW - 0.25), lSpec.readyRz, 0.10, new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.50 }), 0.023);
 
-    // Glowing Green Stage 2 Transit Arrows (revealed once Stage 1 L-Parking is passed!)
-    const transitArrowsGroup = new THREE.Group();
-    const arrowMat = new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.85 });
-    for (let az = -halfBayW - 3.0; az >= tpEntryTriggerZ + 1.0; az -= 5.0) {
-      const frac = Math.max(0, Math.min(1, (taperStartZ - az) / Math.max(1, taperStartZ - tpStartZ)));
-      const ax = aisleCenterX + (tpCenterX - aisleCenterX) * frac;
-      const shaft = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 2.2), arrowMat);
-      shaft.rotation.x = -Math.PI / 2;
-      shaft.position.set(ax, 0.032, az);
-      transitArrowsGroup.add(shaft);
-      const hL = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 1.0), arrowMat);
-      hL.rotation.x = -Math.PI / 2;
-      hL.rotation.z = -0.62;
-      hL.position.set(ax - 0.28, 0.032, az - 1.15);
-      transitArrowsGroup.add(hL);
-      const hR = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 1.0), arrowMat);
-      hR.rotation.x = -Math.PI / 2;
-      hR.rotation.z = 0.62;
-      hR.position.set(ax + 0.28, 0.032, az - 1.15);
-      transitArrowsGroup.add(hR);
-    }
-    transitArrowsGroup.visible = false;
-    roadGroup.add(transitArrowsGroup);
-
-    // 5. Stage 2 Amber 3-Point Turn Zone & Green Exam Finish Gate
-    const turnZoneLen = Math.max(22.0, tpLen - 14.0);
+    // 3. Stage 2 Amber 3-Point Turn Zone RIGHT OUTSIDE the L-Bay (same area!)
+    const turnZoneZMax = halfBayW + 2.0;
+    const turnZoneZMin = tpDeadEndZ + 1.5;
+    const turnZoneLen = Math.max(14.0, turnZoneZMax - turnZoneZMin);
     const turnZone = new THREE.Mesh(new THREE.PlaneGeometry(roadW - 0.5, turnZoneLen), zoneTintMat);
     turnZone.rotation.x = -Math.PI / 2;
-    turnZone.position.set(tpCenterX, 0.015, tpTurnCenterZ);
+    turnZone.position.set(tpCenterX, 0.015, (turnZoneZMin + turnZoneZMax) / 2);
     roadGroup.add(turnZone);
 
     const zLabel = new THREE.Mesh(
-      new THREE.PlaneGeometry(Math.min(5.6, roadW - 1.2), 3.2),
+      new THREE.PlaneGeometry(Math.min(5.6, roadW - 1.2), 3.0),
       new THREE.MeshBasicMaterial({
-        map: createGroundLabelTexture('STAGE 2 · 窄路掉頭 3-POINT TURN', `WIDTH ${roadW.toFixed(1)}m · MAX 3 MOVES`, '#fef08a'),
+        map: createGroundLabelTexture('STAGE 2 · 同區窄路掉頭', `3-POINT TURN (${roadW.toFixed(1)}m · MAX 3 MOVES)`, '#fef08a'),
         transparent: true,
         depthWrite: false
       })
@@ -10096,17 +10047,40 @@
     zLabel.position.set(tpCenterX, 0.028, tpTurnCenterZ);
     roadGroup.add(zLabel);
 
-    // Green Finish Gate Pad at South exit of 3-Point Turn Corridor (z = tpExitGateZ)
-    const exitPad = new THREE.Mesh(new THREE.PlaneGeometry(roadW - 0.4, 5.5), exitTintMat);
+    // Glowing Green Exit-Bay Arrow (revealed when Stage 1 passes, showing immediate exit onto the same road!)
+    const transitArrowsGroup = new THREE.Group();
+    const arrowMat = new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.85 });
+    const axExit = tpLeftX + Math.min(roadW * 0.35, BUS.halfWidth + 1.2);
+    [ -halfBayW - 2.2, -halfBayW - 6.0 ].forEach((az) => {
+      const shaft = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 2.0), arrowMat);
+      shaft.rotation.x = -Math.PI / 2;
+      shaft.position.set(axExit, 0.032, az);
+      transitArrowsGroup.add(shaft);
+      const hL = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.9), arrowMat);
+      hL.rotation.x = -Math.PI / 2;
+      hL.rotation.z = -0.62;
+      hL.position.set(axExit - 0.25, 0.032, az - 1.05);
+      transitArrowsGroup.add(hL);
+      const hR = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.9), arrowMat);
+      hR.rotation.x = -Math.PI / 2;
+      hR.rotation.z = 0.62;
+      hR.position.set(axExit + 0.25, 0.032, az - 1.05);
+      transitArrowsGroup.add(hR);
+    });
+    transitArrowsGroup.visible = false;
+    roadGroup.add(transitArrowsGroup);
+
+    // 4. Green Finish Gate Pad right behind the L-Bay (South exit, z = tpExitGateZ)
+    const exitPad = new THREE.Mesh(new THREE.PlaneGeometry(roadW - 0.4, 5.2), exitTintMat);
     exitPad.rotation.x = -Math.PI / 2;
-    exitPad.position.set(tpCenterX, 0.016, tpExitGateZ + 1.2);
+    exitPad.position.set(tpCenterX, 0.016, tpExitGateZ + 1.5);
     roadGroup.add(exitPad);
     const exitBar = new THREE.Mesh(new THREE.PlaneGeometry(roadW - 0.2, 0.42), whiteMat);
     exitBar.rotation.x = -Math.PI / 2;
     exitBar.position.set(tpCenterX, 0.028, tpExitGateZ);
     roadGroup.add(exitBar);
     const exitLabel = new THREE.Mesh(
-      new THREE.PlaneGeometry(Math.min(5.0, roadW - 1.2), 2.4),
+      new THREE.PlaneGeometry(Math.min(5.0, roadW - 1.2), 2.3),
       new THREE.MeshBasicMaterial({
         map: createGroundLabelTexture('PART B FINISH · 乙部完成線', 'EXIT FACING SOUTH AFTER 3-PT TURN', '#86efac'),
         transparent: true,
@@ -10115,11 +10089,10 @@
     );
     exitLabel.rotation.x = -Math.PI / 2;
     exitLabel.rotation.z = Math.PI;
-    exitLabel.position.set(tpCenterX, 0.030, tpExitGateZ + 2.2);
+    exitLabel.position.set(tpCenterX, 0.030, tpExitGateZ + 2.3);
     roadGroup.add(exitLabel);
 
-    // 6. Concrete Kerbs, Sidewalks & Yellow Kerb Lines enclosing the ENTIRE continuous yard
-    // Bay-side straight wall: south of mouth + north of mouth all the way to tpZMin
+    // 5. Straight Concrete Kerbs, Sidewalks & Yellow Kerb Lines enclosing the compact yard
     addKerbSeg(0, halfBayW, 0, aisleZMax, side, 0, 2.6);
     addKerbSeg(0, tpZMin, 0, -halfBayW, side, 0, 2.6);
     addFlatLine(-side * 0.18, halfBayW, -side * 0.18, aisleZMax, 0.12, yellowMat, 0.025);
@@ -10130,28 +10103,17 @@
     addKerbSeg(0, halfBayW, bayBackX, halfBayW, 0, 1, 2.2);
     addKerbSeg(bayBackX, -halfBayW - 2.2, bayBackX, halfBayW + 2.2, side, 0, 2.4);
 
-    // Opposite continuous wall: aisle -> smooth 10m taper -> 3-Point Turn wall
-    addKerbSeg(oppAisleX, taperStartZ, oppAisleX, aisleZMax, -side, 0, 2.6);
-    const tapDx = oppTpX - oppAisleX;
-    const tapDz = tpStartZ - taperStartZ;
-    const tapLen = Math.hypot(tapDx, tapDz) || 1;
-    // Outward normal of taper pointing away from carriageway
-    const tapNx = -side * (Math.abs(tapDz) / tapLen);
-    const tapNz = (Math.abs(tapDx) / tapLen);
-    addKerbSeg(oppAisleX, taperStartZ, oppTpX, tpStartZ, tapNx, tapNz, 2.6);
-    addKerbSeg(oppTpX, tpZMin, oppTpX, tpStartZ, -side, 0, 2.6);
+    // Opposite straight kerb wall
+    addKerbSeg(oppX, tpZMin, oppX, aisleZMax, -side, 0, 2.6);
+    addFlatLine(oppX + side * 0.18, tpZMin + 0.5, oppX + side * 0.18, aisleZMax, 0.12, yellowMat, 0.025);
 
-    addFlatLine(oppAisleX + side * 0.18, taperStartZ, oppAisleX + side * 0.18, aisleZMax, 0.12, yellowMat, 0.025);
-    addFlatLine(oppAisleX + side * 0.18, taperStartZ, oppTpX + side * 0.18, tpStartZ, 0.12, yellowMat, 0.025);
-    addFlatLine(oppTpX + side * 0.18, tpZMin + 0.5, oppTpX + side * 0.18, tpStartZ, 0.12, yellowMat, 0.025);
-
-    // Red/White Striped Corner Poles (L-Bay) & 3-Point Turn Marker Poles every 4m
+    // Red/White Striped Corner Poles (L-Bay) & 3-Point Turn Kerb Poles right along the same road
     addHksmStripedPole(side * 0.16, -halfBayW - 0.16, 1.48);
     addHksmStripedPole(side * 0.16, halfBayW + 0.16, 1.48);
     addHksmStripedPole(bayBackX + side * 0.16, -halfBayW - 0.16, 1.48);
     addHksmStripedPole(bayBackX + side * 0.16, halfBayW + 0.16, 1.48);
-    addHksmStripedPole(oppAisleX - side * 0.25, lSpec.readyRz, 1.48);
-    addHksmStripedPole(oppAisleX - side * 0.25, 0, 1.48);
+    addHksmStripedPole(oppX - side * 0.25, lSpec.readyRz, 1.48);
+    addHksmStripedPole(oppX - side * 0.25, 0, 1.48);
 
     for (let d = 1.6; d < bayD - 0.6; d += 2.2) {
       [-halfBayW - 0.24, halfBayW + 0.24].forEach((cz) => {
@@ -10161,12 +10123,12 @@
       });
     }
 
-    for (let pz = tpStartZ - 2.0; pz >= tpDeadEndZ + 1.5; pz -= 4.0) {
+    for (let pz = -halfBayW - 3.5; pz >= tpDeadEndZ + 1.5; pz -= 4.0) {
       addHksmStripedPole(tpLeftX - 0.22, pz, 1.42);
       addHksmStripedPole(tpRightX + 0.22, pz, 1.42);
     }
 
-    // Red & White Dead-End Barrier across North end of Stage 2 (z = tpDeadEndZ)
+    // Red & White Dead-End Barrier directly ahead of the L-bay area (z = tpDeadEndZ)
     const plankRed = new THREE.MeshLambertMaterial({ color: 0xdc2626 });
     const plankWhite = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
     const segCount = Math.max(6, Math.round(roadW / 1.1));
@@ -10186,14 +10148,10 @@
     // HKSM Stage 1, Stage 2 & Finish Signboards
     addSign(bayBackX + side * 1.4, 0, side < 0 ? Math.PI / 2 : -Math.PI / 2,
       '乙部第一關 · L位泊車 (STAGE 1)',
-      `L-PARKING (${bayW.toFixed(2)}m × ${bayD.toFixed(1)}m · PULL (P) THEN DRIVE NORTH)`,
+      `L-PARKING (${bayW.toFixed(2)}m × ${bayD.toFixed(1)}m · PULL (P) THEN 3-PT TURN OUTSIDE)`,
       '#1e3a8a', '#facc15');
-    addSign(side * 1.4, taperStartZ + 1.5, 0,
-      '▲ 前往第二關：窄路掉頭',
-      'STAGE 2 AHEAD · 3-POINT TURN ZONE',
-      '#065f46', '#6ee7b7');
     addSign(tpCenterX, tpDeadEndZ - 0.8, 0,
-      '乙部第二關 · 窄路掉頭 (STAGE 2)',
+      '乙部第二關 · 同區窄路掉頭 (STAGE 2)',
       `DEAD END · WIDTH ${roadW.toFixed(1)}m · MAX 3 MOVES (${tpSpec.label})`,
       '#991b1b', '#fef08a');
     addSign(tpRightX + 1.2, tpExitGateZ + 0.8, Math.PI,
@@ -10202,12 +10160,7 @@
       '#065f46', '#6ee7b7');
 
     // Curbs & yellow lines for telemetry, Front Fisheye Mirror & 4-corner collision
-    const oppFullCurb = [
-      { x: oppAisleX, z: aisleZMax },
-      { x: oppAisleX, z: taperStartZ },
-      { x: oppTpX, z: tpStartZ },
-      { x: oppTpX, z: tpZMin }
-    ];
+    const oppFullCurb = [{ x: oppX, z: aisleZMax }, { x: oppX, z: tpZMin }];
     const southBayWall = [{ x: 0, z: aisleZMax }, { x: 0, z: halfBayW }];
     const northStraightWall = [{ x: 0, z: -halfBayW }, { x: 0, z: tpZMin }];
     const bayNorthCurb = [{ x: 0, z: -halfBayW }, { x: bayBackX, z: -halfBayW }];
@@ -10225,7 +10178,8 @@
       [{ x: 0, z: bayInnerS }, { x: bayInnerBackX, z: bayInnerS }],
       [{ x: bayInnerBackX, z: bayInnerN }, { x: bayInnerBackX, z: bayInnerS }],
       [{ x: -side * 0.18, z: tpZMin + 0.5 }, { x: -side * 0.18, z: -halfBayW }],
-      [{ x: oppAisleX + side * 0.18, z: aisleZMax }, { x: oppAisleX + side * 0.18, z: taperStartZ }, { x: oppTpX + side * 0.18, z: tpStartZ }, { x: oppTpX + side * 0.18, z: tpZMin + 0.5 }]
+      [{ x: -side * 0.18, z: halfBayW }, { x: -side * 0.18, z: aisleZMax }],
+      [{ x: oppX + side * 0.18, z: tpZMin + 0.5 }, { x: oppX + side * 0.18, z: aisleZMax }]
     ];
 
     return {
@@ -10248,10 +10202,7 @@
         bayMaxX: Math.max(0, bayBackX),
         bayMinZ: -halfBayW,
         bayMaxZ: halfBayW,
-        taperStartZ,
-        tpStartZ,
         tpExitGateZ,
-        tpEntryTriggerZ,
         tpTurnCenterZ,
         tpDeadEndZ,
         tpLeftX,
@@ -10276,13 +10227,13 @@
     const pb = roadData.partB;
 
     if (zCfg.jumpStage2) {
-      // Spawn directly inside Stage 2 3-Point Turn corridor on left side facing North (-Z)
+      // Spawn right outside the L-Bay on the same road facing North (-Z) to practice immediate 3-Point Turn
       busState.heading = -Math.PI / 2;
       busState.rx = pb.tpLeftX + BUS.halfWidth + pb.tpSpec.startOff;
-      busState.rz = (pb.tpEntryTriggerZ - 3.5) + BUS.zRearAxle;
+      busState.rz = -(pb.halfBayW + 2.5) + BUS.zRearAxle;
     } else {
       // Spawn at Stage 1 L-Parking approach facing North (-Z)
-      const startX = -pb.side * Math.min(pb.aisleW - BUS.halfWidth - 0.55, pb.lSpec.readyLat);
+      const startX = -pb.side * Math.min(pb.roadW - BUS.halfWidth - 0.55, pb.lSpec.readyLat);
       busState.heading = -Math.PI / 2;
       busState.rx = startX;
       busState.rz = pb.lSpec.approachZ + BUS.zRearAxle;
@@ -10449,8 +10400,22 @@
         partBState.phase = 's1_approach';
       }
     } else if (partBState.phase === 's2_transit') {
-      // Wait for candidate to drive out of L-Bay and enter the Stage 2 3-Point Turn corridor
-      if (c.z <= pb.tpEntryTriggerZ) {
+      // Activate Stage 2 (3-Point Turn) IMMEDIATELY once all 4 corners have exited the L-Bay onto the same road!
+      const allOutOfBay = corners.every((p) => (pb.side < 0 ? p.x >= 0.10 : p.x <= -0.10));
+      const northDiff = Math.atan2(Math.sin(busState.heading - (-Math.PI / 2)), Math.cos(busState.heading - (-Math.PI / 2)));
+      const northErrDeg = Math.abs(northDiff) * (180 / Math.PI);
+      if (allOutOfBay && (controls.gear === 'R' || busState.speed < -0.08)) {
+        // Candidate exited straight across to the opposite kerb and shifted to R -> start directly on Move 2/3!
+        partBState.phase = 's2_move2';
+        partBState.s2Moves = 1;
+        partBState.curDir = 1;
+        partBState.lastCountedDir = 1;
+        partBState.dirDistM = 0;
+        partBState.lastSteerDeg = busState.steerDeg;
+        partBState.drySteerAccumDeg = 0;
+        if (pb.transitArrowsGroup) pb.transitArrowsGroup.visible = false;
+      } else if (allOutOfBay && northErrDeg <= 38) {
+        // Candidate exited bay & straightened along the road right outside the bay -> start Move 1/3 immediately!
         partBState.phase = 's2_move1';
         partBState.s2Moves = 0;
         partBState.curDir = 0;
@@ -10545,24 +10510,23 @@
         examNextTurn.textContent = distToStop > 0.6
           ? `STAGE 1 (L-Park): Drive forward ${distToStop.toFixed(1)}m past ${sideLabel} L-Bay to amber line`
           : `STAGE 1 (L-Park): ✋ Stop, select R & steer FULL ${sideLabel} into the bay`;
-        examRoadTip.textContent = `Reverse cleanly into the ${sideLabel} L-Bay & pull Handbrake (P) — then drive North into Stage 2 (3-Point Turn).`;
+        examRoadTip.textContent = `Reverse cleanly into the ${sideLabel} L-Bay & pull Handbrake (P) — then exit & do the 3-Point Turn right here on the same road.`;
       } else if (partBState.phase === 's1_reversing') {
         examNextTurn.textContent = partBState.s1Hits > 0
           ? `STAGE 1: ✗ KERB/POLE HIT (${partBState.s1Hits})! Min wall: ${partBState.minWallCm}cm`
           : `STAGE 1: ↶ Reversing into ${sideLabel} L-Bay · Min Wall: ${partBState.minWallCm}cm · Angle: ${partBState.angleErrDeg.toFixed(0)}°`;
-        examRoadTip.textContent = `Watch both L & R lower wing mirrors around the red/white corner poles; straighten parallel inside the yellow box.`;
+        examRoadTip.textContent = `Watch both L & R lower wing mirrors & yellow rear mudguard around the corner poles; straighten inside the yellow box.`;
       } else if (partBState.phase === 's1_in_bay') {
         examNextTurn.textContent = partBState.angleErrDeg <= 7.5
           ? `STAGE 1: ✓ IN BAY (${partBState.angleErrDeg.toFixed(1)}°) — Stop & Pull Handbrake (P) [Key P] to unlock Stage 2!`
           : `STAGE 1: ↘ INSIDE BAY — Straighten wheels (Angle ${partBState.angleErrDeg.toFixed(1)}° > 7.5°)`;
         examRoadTip.textContent = `Bay Gaps — L: ${partBState.leftGapCm}cm · R: ${partBState.rightGapCm}cm · Rear: ${partBState.rearGapCm}cm.`;
       } else if (partBState.phase === 's2_transit') {
-        const distToTp = Math.max(0, c.z - pb.tpEntryTriggerZ);
-        const exitDir = pb.side < 0 ? 'LEFT (North)' : 'RIGHT (North)';
+        const exitDir = pb.side < 0 ? 'LEFT' : 'RIGHT';
         examNextTurn.textContent = busState.handbrakeOn
-          ? `✓ STAGE 1 L-PARK DONE! Release Handbrake (P), select D & exit ${exitDir} → Stage 2`
-          : `▲ STAGE 1 ✓ — Follow green arrows ${distToTp.toFixed(1)}m North into Stage 2 (3-Point Turn)`;
-        examRoadTip.textContent = `Clear the L-Bay corner pole cleanly before turning North; hug the left kerb as you enter the 3-Point Turn zone.`;
+          ? `✓ STAGE 1 L-PARK DONE! Release (P), select D & exit ${exitDir} for immediate 3-Point Turn`
+          : `▲ STAGE 1 ✓ — Clear the bay mouth & straighten on this road to begin 3-Point Turn right here!`;
+        examRoadTip.textContent = `Clear the bay corner pole cleanly, then start your 3-Point Turn immediately on the same road (or pull straight across & shift to R).`;
       } else if (partBState.phase === 's2_move1') {
         const sigHint = partBState.s2SignaledRight ? '' : 'Signal Right (E) & ';
         examNextTurn.textContent = partBState.tpRightClearCm < 65
