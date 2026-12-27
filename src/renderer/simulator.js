@@ -6295,8 +6295,11 @@
       for (let ci = 0; ci < csdiData.kerbs.length; ci++) {
         let ch = csdiData.kerbs[ci];
         if (!ch || ch.length < 2) continue;
-        // Sha Kok Estate (沙角邨) 4-lane kerb bulge fixes:
-        // K34[15..16] juts 2.8m into Lane 1 on Sha Tin Wai Rd NW 4->5L approach; K33 juts into Lane 1 on Tai Chung Kiu Rd 4L NE
+        // Targeted 1:1000 CSDI kerb refinements for clean HK bus lane clearances & smooth turn fillets:
+        // - Sha Kok Estate (沙角邨): K34[15..16] juts 2.8m into 4->5L Lane 1; K33 juts into 4L NE Lane 1
+        // - Tai Chung Kiu Rd (大涌橋路): K29[42..45] juts 3.6m into 4L Lane 1; K32[8] pinches 5L NB approach
+        // - Che Kung Miu -> Sha Tin Tau Rd left turn (車公廟路→沙田頭路): K225 ends abruptly 10m before corner with missing W44/45 left kerb -> extend with C1-tangent R=10m corner arc & smooth left kerb
+        // - Sha Tin Tau Rd SB right lane (沙田頭路): K233[0] is a loose spur jutting into the right lane; K231/K232 pinch into the right lane despite wide central median
         if (ci === 34 && ch.length > 16) {
           ch = ch.map((p, idx) => {
             if (idx === 15) return [-1584.7, 309.0];
@@ -6305,6 +6308,44 @@
           });
         } else if (ci === 33) {
           ch = ch.map((p) => [p[0] - 1.15, p[1] - 1.05]);
+        } else if (ci === 29 && ch.length > 45) {
+          ch = ch.map((p, idx) => {
+            if (idx === 42) return [-851.4, -585.6];
+            if (idx === 43) return [-854.7, -582.0];
+            if (idx === 44) return [-889.6, -543.5];
+            if (idx === 45) return [-893.5, -539.4];
+            return p;
+          });
+        } else if (ci === 32 && ch.length > 8) {
+          ch = ch.map((p, idx) => (idx === 8 ? [-1699.6, 316.2] : p));
+        } else if (ci === 225 && ch.length >= 14) {
+          // Extend K225[13] (-2510.5, 993.5) with a C1-tangent R~10m left-turn fillet into Sha Tin Tau Rd SB left edge
+          ch = ch.concat([
+            [-2512.4, 993.4], [-2514.1, 993.6], [-2515.6, 993.9], [-2516.9, 994.5],
+            [-2518.1, 995.3], [-2519.1, 996.3], [-2519.9, 997.5], [-2520.5, 999.0],
+            [-2521.0, 1000.6], [-2521.2, 1002.5],
+            [-2523.5, 1028.5], [-2525.6, 1054.6], [-2524.7, 1071.0], [-2521.7, 1086.9],
+            [-2517.7, 1099.2], [-2512.0, 1111.5], [-2506.0, 1122.9], [-2497.9, 1134.7],
+            [-2480.0, 1155.5], [-2461.2, 1176.5], [-2449.5, 1186.8]
+          ]);
+        } else if (ci === 233 && ch.length >= 20) {
+          // Drop the dangling east-protruding spur K233[0] (-2523.9, 1099.9) blocking Sha Tin Tau Rd SB right lane
+          // and ease K233[1..2] smoothly onto the median edge joining K231[0] (-2528.6, 1090.8)
+          ch = ch.slice(1).map((p, idx) => {
+            if (idx === 0) return [-2528.9, 1086.6];
+            if (idx === 1) return [-2530.7, 1080.2];
+            return p;
+          });
+          ch.unshift([-2528.6, 1090.8]);
+        } else if (ci === 231 && ch.length >= 6) {
+          // Shift K231 south end smoothly ~1.0m toward the wide central median so Sha Tin Tau Rd SB right lane is unobstructed
+          ch = ch.map((p, idx) => {
+            const f = idx === 0 ? 0 : Math.min(1, idx / 3);
+            return [p[0] - 0.90 * f, p[1] + 0.60 * f];
+          });
+        } else if (ci === 232 && ch.length >= 2) {
+          // Shift K232 ~1.2m toward the central median (still >5.3m clear of northbound W49) so W45 right lane is completely clear
+          ch = ch.map((p) => [p[0] - 0.95, p[1] + 0.75]);
         }
         const mid = ch[Math.floor(ch.length / 2)];
         if (distToThisRoute(mid[0], mid[1], 62) > 60 && distToThisRoute(ch[0][0], ch[0][1], 62) > 60 && distToThisRoute(ch[ch.length - 1][0], ch[ch.length - 1][1], 62) > 60) {
@@ -6351,12 +6392,15 @@
         if (!ring || ring.length < 3) continue;
         if (distToThisRoute(ring[0][0], ring[0][1], 62) > 60) continue;
         if (rbCfg && ring.some((p) => Math.hypot(p[0] - rbCfg.x, p[1] - rbCfg.z) < rbClipR)) continue;
-        // Sha Kok Estate (沙角邨) 4-lane channelizing island nose trims:
-        // I13 north edge protrudes into 4L NW Lane 1; I19 south nose protrudes into 4L SE Lane 1
+        // Channelizing island nose trims:
+        // - Sha Kok Estate (沙角邨): I13 north edge protrudes into 4L NW Lane 1; I19 south nose protrudes into 4L SE Lane 1
+        // - Tai Chung Kiu Rd (大涌橋路): I5 west edge pinches 5L SW Lane 1
         if (ii === 13 && ring.length >= 9) {
           ring = ring.map((p, idx) => (idx >= 4 && idx <= 8) ? [p[0] + 0.55, p[1] + 1.35] : p);
         } else if (ii === 19 && ring.length >= 13) {
           ring = ring.map((p, idx) => (idx >= 9 && idx <= 12) ? [p[0] - 0.85, p[1] - 1.65] : p);
+        } else if (ii === 5 && ring.length >= 6) {
+          ring = ring.map((p, idx) => (idx >= 1 && idx <= 5) ? [p[0] + 0.85, p[1] + 0.85] : p);
         }
         routeCsdiIslands.push(ring);
         for (let i = 0; i < ring.length; i++) {
@@ -6430,10 +6474,12 @@
         const dL = rayCastKerbDist(s.x, s.z, -s.rx, -s.rz, 24.0);
         const hitsR = rayCastKerbHits(s.x, s.z, s.rx, s.rz, 24.0);
         const dR = hitsR.length > 0 ? hitsR[0] : Infinity;
-        const minSpan = Math.max(2.0, s.halfW * 0.50);
+        const minSpanL = Math.max(1.8, s.halfW * 0.42);
+        const minSpanR = Math.max(1.6, s.halfW * 0.36);
+        const minSpan = minSpanR;
         const maxTight = s.halfW + 9.0;
         const openExp = s.isCorner ? 3.2 : 3.6;
-        if (dL >= minSpan && dL <= maxTight) {
+        if (dL >= minSpanL && dL <= maxTight) {
           s.csdiLeft = -(dL + 0.12);
           s.csdiHitL = true;
           s.csdiRawL = dL;
@@ -6446,7 +6492,7 @@
           s.csdiHitL = false;
           s.csdiRawL = null;
         }
-        if (dR >= minSpan && dR <= maxTight) {
+        if (dR >= minSpanR && dR <= maxTight) {
           s.csdiRight = dR + 0.12;
           s.csdiHitR = true;
           s.csdiRawR = dR;
@@ -6615,12 +6661,12 @@
               const share = s.halfW / Math.max(2.0, s.halfW + (s.oppHalfW || s.halfW));
               const propCap = Math.max(2.8, s.oppCenterDist * share - 0.25);
               const capR = (s.csdiHitR && s.csdiRawR !== null && s.csdiRawR < s.oppCenterDist - 1.2)
-                ? (s.csdiRawR + 0.05)
+                ? (s.csdiRawR - 0.10)
                 : propCap;
               if (s.laneRight > capR) {
                 const excess = s.laneRight - capR;
                 s.laneRight = capR;
-                s.laneLeft -= Math.min(excess, 1.4);
+                s.laneLeft -= Math.min(excess, 1.8);
               }
             }
             // Hard-protect Lane 1 from ever starting behind a physical left kerb!
@@ -6628,6 +6674,20 @@
               const minSafeLeft = -(s.csdiRawL - 0.10);
               if (s.laneLeft < minSafeLeft) {
                 s.laneLeft = minSafeLeft;
+              }
+            }
+            // Hard-protect rightmost lane from ever extending past a physical right/median kerb!
+            if (s.csdiHitR && s.csdiRawR !== null) {
+              const maxSafeRight = s.csdiRawR - 0.10;
+              if (s.laneRight > maxSafeRight) {
+                const shift = s.laneRight - maxSafeRight;
+                s.laneRight = maxSafeRight;
+                if (!s.csdiHitL || s.csdiRawL === null) {
+                  s.laneLeft -= shift;
+                } else {
+                  const minSafeLeft = -(s.csdiRawL - 0.10);
+                  s.laneLeft = Math.max(minSafeLeft, s.laneLeft - shift);
+                }
               }
             }
             // Ensure asphalt always covers the full running lane span cleanly without crossing median boundary
