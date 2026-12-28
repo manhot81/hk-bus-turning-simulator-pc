@@ -41,7 +41,7 @@
       { w: 727336373, nm: '牛皮沙街 Ngau Pei Sha Street', hw: 'tertiary', ow: true, fl: 3, ol: 0, tl: 'through|through|right', j: null, pts: [[-333.8, 236.5], [-343.8, 222.3]] },
       { w: 297892972, nm: '源順圍 Yuen Shun Circuit', hw: 'unclassified', ow: false, fl: 2, ol: 2, tl: null, j: null, pts: [[-343.8, 222.3], [-336.5, 215.6]] },
       { w: 32780204, nm: '源順圍 Yuen Shun Circuit', hw: 'unclassified', ow: false, fl: 2, ol: 2, tl: 'through|through;right', j: null, pts: [[-336.5, 215.6], [-281.2, 175.4], [-243.8, 146.5], [-225.8, 129.8], [-167.3, 70.9], [-162.2, 62.7], [-161.7, 56.7], [-162.9, 50.7], [-166, 46.4], [-248.7, -32.5]] },
-      { w: 150102542, nm: '源康街 Yuen Hong Street', hw: 'unclassified', ow: false, fl: 2, ol: 2, tl: 'left|left;through', j: null, pts: [[-248.7, -32.5], [-171.6, -115.2]] },
+      { w: 150102542, nm: '源康街 Yuen Hong Street', hw: 'unclassified', ow: false, fl: 3, ol: 2, tl: 'left|left;through|through;right', j: null, pts: [[-248.7, -32.5], [-171.6, -115.2]] },
       { w: 135995621, nm: '小瀝源路 Siu Lek Yuen Road', hw: 'secondary', ow: true, fl: 3, ol: 0, tl: null, j: null, pts: [[-171.6, -115.2], [-278.5, -218.1], [-329.7, -269.2]] },
       { w: 495765177, nm: '小瀝源路 Siu Lek Yuen Road', hw: 'secondary', ow: true, fl: 3, ol: 0, tl: null, j: 'intersection', pts: [[-329.7, -269.2], [-338, -277.7]] },
       { w: 135995619, nm: '小瀝源路 Siu Lek Yuen Road', hw: 'secondary', ow: true, fl: 3, ol: 0, tl: null, j: null, pts: [[-338, -277.7], [-468.6, -408.2]] },

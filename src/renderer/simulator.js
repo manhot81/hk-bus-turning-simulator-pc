@@ -5626,7 +5626,7 @@
         { match: '沙田圍路', nextTurn: '↱ 燈位右轉 牛皮沙街 · Right → Ngau Pei Sha St', tip: '3線單程 (直/左 | 直/右 | 右轉 · 3.3m)：出沙田駕院靠左線，提早切入右轉線入牛皮沙街' },
         { match: '牛皮沙街', nextTurn: '↱ 擴闊3線後右轉 源順圍 (2+2雙向) · Right → Yuen Shun Circuit', tip: '接駁2線→擴闊3線 (直 | 直 | 右轉)：靠右線準備右轉入雙向2+2源順圍' },
         { match: '源順圍', nextTurn: '↱ 過巴士廠真實90°左彎後右轉 源康街 · Bus Depot Bend → Right → Yuen Hong St', tip: '雙向2+2 (左邊2條前行線 · 3.3m/線)：右邊雙白線對面為對頭車！收慢過九巴沙田車廠彎位後右轉源康街' },
-        { match: '源康街', nextTurn: '↰ 燈位左轉 小瀝源路西行 (3線接駁) · Left → Siu Lek Yuen Rd W', tip: '雙向2+2 (左轉 | 直/左 · 3.2m)：右邊兩線為對頭車，燈位左轉入小瀝源路西行3線大道' },
+        { match: '源康街', nextTurn: '↰ 燈位左轉 小瀝源路西行 (3線接駁) · Left → Siu Lek Yuen Rd W', tip: '雙向3+2 (3前行線 + 安全島 + 對行2線)：過安全島保持左邊3條前行線，燈位左轉入小瀝源路西行3線大道' },
         { match: '小瀝源路', nextTurn: '↰ 第一城4線路口 (雙左轉線) 入2線左轉支路 → 大涌橋路 · 2L Slip Rd → Tai Chung Kiu Rd', tip: '3線→4線單程 (左 | 左 | 直/右 | 右)：經沙田第一城，靠最左線駛入2線左轉支路' },
         { match: '小瀝源路左轉支路', nextTurn: '↰ 順暢匯入 大涌橋路南行 (4線接駁) · Merge → Tai Chung Kiu Rd (4L)', tip: '2線左轉支路 (3.55m/線)：留意右方匯入車輛，匯入大涌橋路4線→5線→3線大道' },
         { match: '大涌橋路', nextTurn: '↰ 經麗豪酒店、河畔花園5線路口入1線左轉支路 → 沙田圍路 · 1L Slip Rd → Sha Tin Wai Rd', tip: '4→5→3→4→5線大道 (左 | 直 | 直 | 右 | 右)：沿城門河畔保持左線，入最左1線支路' },
@@ -6882,14 +6882,43 @@
         return false;
       };
 
+      const smoothSubdivideCorner = (pts, startIdx, endIdx, segsPerSpan = 4) => {
+        const s0 = Math.max(0, startIdx);
+        const s1 = Math.min(pts.length - 1, endIdx);
+        if (s1 <= s0) return pts;
+        const out = pts.slice(0, s0);
+        for (let i = s0; i < s1; i++) {
+          const p0 = pts[Math.max(0, i - 1)];
+          const p1 = pts[i];
+          const p2 = pts[i + 1];
+          const p3 = pts[Math.min(pts.length - 1, i + 2)];
+          for (let k = 0; k < segsPerSpan; k++) {
+            const t = k / segsPerSpan;
+            const t2 = t * t;
+            const t3 = t2 * t;
+            const x = 0.5 * ((2 * p1[0]) + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3);
+            const z = 0.5 * ((2 * p1[1]) + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3);
+            out.push([x, z]);
+          }
+        }
+        for (let i = s1; i < pts.length; i++) out.push(pts[i]);
+        return out;
+      };
+
       const routeCsdiKerbs = [];
       const rbClipR = rbCfg ? (rbOuterR - 0.35) : 0;
       for (let ci = 0; ci < csdiData.kerbs.length; ci++) {
         let ch = csdiData.kerbs[ci];
         if (!ch || ch.length < 2) continue;
+        // Skip incomplete 5-pt refuge nose K146 (replaced by full 2-part HK Pedestrian Refuge Island on 源康街)
+        // and loose 10m hospital-entrance spur K188 jutting into Ngan Shing St Lane 1 (replaced by smooth K60 extension)
+        if (ci === 146 || ci === 188) continue;
         // Targeted 1:1000 CSDI kerb refinements for clean HK bus lane clearances & smooth turn fillets:
         // - Sha Kok Estate (沙角邨): K34[15..16] juts 2.8m into 4->5L Lane 1; K33 juts into 4L NE Lane 1
-        // - Tai Chung Kiu Rd (大涌橋路): K29[42..45] juts 3.6m into 4L Lane 1; K32[8] pinches 5L NB approach
+        // - Tai Chung Kiu Rd (大涌橋路): K29[42..45] juts 3.6m into 4L Lane 1; K29[28..38] smooth left-turn slip road; K32[8] pinches 5L NB approach
+        // - Yuen Hong St -> Siu Lek Yuen Rd (源康街→小瀝源路): K126[8..13] dense C1-smooth rounded left corner
+        // - Garden Rivera (河畔花園): bridge the 8.3m missing left-apex gap between K0[13] and K35[6] smoothly
+        // - Sha Tin Wai Rd -> Ngan Shing St (沙田圍路→銀城街): smooth K60[15..21] corner & extend seamlessly along hospital hoarding
         // - Che Kung Miu -> Sha Tin Tau Rd left turn (車公廟路→沙田頭路): K225 ends abruptly 10m before corner with missing W44/45 left kerb -> extend with C1-tangent R=10m corner arc & smooth left kerb
         // - Sha Tin Tau Rd SB right lane (沙田頭路): K233[0] is a loose spur jutting into the right lane; K231/K232 pinch into the right lane despite wide central median
         if (ci === 34 && ch.length > 16) {
@@ -6908,6 +6937,21 @@
             if (idx === 45) return [-893.5, -539.4];
             return p;
           });
+          ch = smoothSubdivideCorner(ch, 27, 39, 4);
+        } else if (ci === 126 && ch.length > 14) {
+          ch = smoothSubdivideCorner(ch, 8, 13, 4);
+        } else if (ci === 0 && ch.length >= 14) {
+          // Bridge 8.3m Garden Rivera left-turn apex gap cleanly from K0[13] (-1597.7,249.7) to K35[6] (-1598.0,258.0)
+          ch = ch.concat([
+            [-1598.35, 251.6], [-1598.70, 253.8], [-1598.50, 255.9], [-1598.00, 258.0]
+          ]);
+          ch = smoothSubdivideCorner(ch, 12, ch.length - 1, 4);
+        } else if (ci === 60 && ch.length >= 22) {
+          // Smooth Sha Tin Wai Rd -> Ngan Shing St rounded left corner & continue seamlessly along Prince of Wales Hospital left kerb
+          ch = ch.concat([
+            [-584.7, 459.2], [-591.2, 449.1], [-608.1, 424.3], [-630.8, 391.3], [-653.5, 358.4], [-673.4, 329.6]
+          ]);
+          ch = smoothSubdivideCorner(ch, 15, 23, 4);
         } else if (ci === 32 && ch.length > 8) {
           ch = ch.map((p, idx) => (idx === 8 ? [-1699.6, 316.2] : p));
         } else if (ci === 225 && ch.length >= 14) {
@@ -7394,13 +7438,14 @@
           const b = samples[i + 1];
           if ((a.nm || '') === (b.nm || '')) continue;
           if (isRoundaboutArea(a) || isRoundaboutArea(b)) continue;
+          const isSlySlip = (a.nm || '').includes('小瀝源路左轉支路') || (b.nm || '').includes('小瀝源路左轉支路');
           const isSlipTransition = (a.nm || '').includes('支路') || (b.nm || '').includes('支路');
           const dCenter = a.dist;
-          const halfPad = isSlipTransition ? 10.5 : 13.5;
+          const halfPad = isSlySlip ? 4.0 : (isSlipTransition ? 10.5 : 13.5);
           for (let k = Math.max(0, i - 8); k <= Math.min(nLoop - 1, i + 8); k++) {
             const sk = samples[k];
             if (isRoundaboutArea(sk)) continue;
-            if (Math.abs(sk.dist - dCenter) <= halfPad || (sk.isCorner && Math.abs(sk.dist - dCenter) <= 20)) {
+            if (Math.abs(sk.dist - dCenter) <= halfPad || (!isSlySlip && sk.isCorner && Math.abs(sk.dist - dCenter) <= 20)) {
               sk.inJunctionBox = true;
             }
           }
@@ -7476,23 +7521,380 @@
       const mainAsphalt = buildVariableRibbon(samples, (s) => s.csdiLeft, (s) => s.csdiRight, 0.004, asphaltMat);
       if (mainAsphalt) roadGroup.add(mainAsphalt);
 
-      // Clean paved merge apron at Garden Rivera (河畔花園: 大涌橋路 SW arm + 沙田圍路 NW arm merging cleanly with the left-turn slip road)
+      // Clean paved merge aprons & Street-View-accurate 3D junction details across 5 key Sha Tin junctions:
+      // 1) 源順圍 × 源康街 (3+2 + 安全島 + HK Keep-Left bollards + tactile crossing)
+      // 2) 源康街 → 小瀝源路西行 (smooth K126 corner, junction crossing island, yellow crossing, double yellow lines)
+      // 3) 小瀝源路左轉支路 → 大涌橋路 (wide seamless merge apron, curved dashed merge line, yellow crossing, railing & bus stop)
+      // 4) 河畔花園左轉支路 → 沙田圍路 (bridged smooth left kerb, W-beam guardrail, white stop line & merge chevron island)
+      // 5) 沙田圍路 → 銀城街 (smooth K60 corner, double yellow lines, railing, yellow crossing & stop line)
       if (cfg.id === 'laiho' || cfg.id === 'suntinwai') {
         const apronMat = new THREE.MeshLambertMaterial({ color: 0x1e293b, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 });
-        const addApronQuad = (pts) => {
+        const islandTopMat = new THREE.MeshLambertMaterial({ color: 0xcbd5e1 });
+        const islandSideMat = new THREE.MeshLambertMaterial({ color: 0x64748b });
+        const tactileYellowMat = new THREE.MeshLambertMaterial({ color: 0xfacc15 });
+        const railSteelMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
+        const brickWalkMat = new THREE.MeshLambertMaterial({ color: 0x9f4a3c, side: THREE.DoubleSide });
+        const bollardAmberMat = new THREE.MeshLambertMaterial({ color: 0xd97706 });
+        const bollardDarkMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+        const bollardYellowMat = new THREE.MeshLambertMaterial({ color: 0xfacc15 });
+        const bollardWhiteMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+        const bollardBlueMat = new THREE.MeshBasicMaterial({ color: 0x1d4ed8 });
+
+        const addApronQuad = (pts, mat = apronMat, y = 0.001) => {
           const pos = new Float32Array([
-            pts[0][0], 0.001, pts[0][1], pts[1][0], 0.001, pts[1][1], pts[2][0], 0.001, pts[2][1],
-            pts[0][0], 0.001, pts[0][1], pts[2][0], 0.001, pts[2][1], pts[3][0], 0.001, pts[3][1]
+            pts[0][0], y, pts[0][1], pts[1][0], y, pts[1][1], pts[2][0], y, pts[2][1],
+            pts[0][0], y, pts[0][1], pts[2][0], y, pts[2][1], pts[3][0], y, pts[3][1]
           ]);
           const geo = new THREE.BufferGeometry();
           geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
           geo.computeVertexNormals();
-          roadGroup.add(new THREE.Mesh(geo, apronMat));
+          roadGroup.add(new THREE.Mesh(geo, mat));
         };
+
+        const addFlatStrip = (x1, z1, x2, z2, w, mat, y = 0.029) => {
+          const len = Math.hypot(x2 - x1, z2 - z1);
+          if (len < 0.05) return;
+          const m = new THREE.Mesh(new THREE.PlaneGeometry(len, w), mat);
+          m.rotation.x = -Math.PI / 2;
+          m.rotation.z = -Math.atan2(z2 - z1, x2 - x1);
+          m.position.set((x1 + x2) / 2, y, (z1 + z2) / 2);
+          roadGroup.add(m);
+        };
+
+        // Paint HK yellow-striped pedestrian crossing (黃間行人過路處) + white stud dots from pA to pB across the carriageway
+        const addYellowPedCrossing = (pA, pB, crossWidth = 3.4) => {
+          const dx = pB[0] - pA[0];
+          const dz = pB[1] - pA[1];
+          const span = Math.hypot(dx, dz);
+          if (span < 2.0) return;
+          const ux = dx / span;
+          const uz = dz / span;
+          const nx = -uz;
+          const nz = ux;
+          const pitch = 0.80;
+          const count = Math.floor(span / pitch);
+          for (let i = 0; i < count; i++) {
+            const d = (i + 0.5) * pitch;
+            const cx = pA[0] + ux * d;
+            const cz = pA[1] + uz * d;
+            addFlatStrip(cx - nx * (crossWidth * 0.48), cz - nz * (crossWidth * 0.48), cx + nx * (crossWidth * 0.48), cz + nz * (crossWidth * 0.48), 0.38, yellowMat, 0.029);
+          }
+          // Flanking white metal crossing stud dots
+          for (let d = 0.4; d <= span - 0.3; d += 0.95) {
+            const cx = pA[0] + ux * d;
+            const cz = pA[1] + uz * d;
+            [-1, 1].forEach((sgn) => {
+              const sx = cx + nx * (sgn * (crossWidth * 0.5 + 0.16));
+              const sz = cz + nz * (sgn * (crossWidth * 0.5 + 0.16));
+              const stud = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.16), whiteMat);
+              stud.rotation.x = -Math.PI / 2;
+              stud.position.set(sx, 0.030, sz);
+              roadGroup.add(stud);
+            });
+          }
+        };
+
+        // Offset polyline by signed lateral distance (+right / -left along chain direction)
+        const offsetPolyline = (pts, off) => pts.map((p, i) => {
+          const prev = pts[Math.max(0, i - 1)];
+          const next = pts[Math.min(pts.length - 1, i + 1)];
+          const tx = next[0] - prev[0];
+          const tz = next[1] - prev[1];
+          const l = Math.hypot(tx, tz) || 1;
+          return [p[0] + (-tz / l) * off, p[1] + (tx / l) * off];
+        });
+
+        const addLineAlongPoly = (pts, w, mat, y = 0.028) => {
+          for (let i = 0; i < pts.length - 1; i++) {
+            addFlatStrip(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], w, mat, y);
+          }
+        };
+
+        // Tubular HK grey pedestrian steel railing along a polyline (strictly behind kerb!)
+        const addPedRailing = (pts, height = 0.95) => {
+          for (let i = 0; i < pts.length - 1; i++) {
+            const a = pts[i];
+            const b = pts[i + 1];
+            const segL = Math.hypot(b[0] - a[0], b[1] - a[1]);
+            if (segL < 0.25) continue;
+            const ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
+            [height, height * 0.55].forEach((ry) => {
+              const bar = new THREE.Mesh(new THREE.BoxGeometry(segL + 0.04, 0.05, 0.05), railSteelMat);
+              bar.position.set((a[0] + b[0]) / 2, ry, (a[1] + b[1]) / 2);
+              bar.rotation.y = -ang;
+              roadGroup.add(bar);
+            });
+            const post = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.035, height, 6), railSteelMat);
+            post.position.set(a[0], height / 2, a[1]);
+            roadGroup.add(post);
+          }
+        };
+
+        // W-beam metal highway guardrail behind curved slip-road kerb (e.g. Garden Rivera)
+        const addWBeamGuardrail = (pts) => {
+          for (let i = 0; i < pts.length - 1; i++) {
+            const a = pts[i];
+            const b = pts[i + 1];
+            const segL = Math.hypot(b[0] - a[0], b[1] - a[1]);
+            if (segL < 0.25) continue;
+            const ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
+            const beam = new THREE.Mesh(new THREE.BoxGeometry(segL + 0.06, 0.26, 0.08), railSteelMat);
+            beam.position.set((a[0] + b[0]) / 2, 0.62, (a[1] + b[1]) / 2);
+            beam.rotation.y = -ang;
+            roadGroup.add(beam);
+            const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.72, 0.08), islandSideMat);
+            post.position.set(a[0], 0.36, a[1]);
+            roadGroup.add(post);
+          }
+        };
+
+        // Authentic HK Illuminated Keep-Left Bollard (amber/white column + blue Keep-Left disc) or Yellow Refuge Bollard
+        const addHkRefugeBollard = (bx, bz, facingYaw, style = 'keepLeft') => {
+          const g = new THREE.Group();
+          if (style === 'keepLeft') {
+            const base = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.19, 0.62, 12), bollardAmberMat);
+            base.position.y = 0.51;
+            g.add(base);
+            const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.175, 0.175, 0.18, 12), bollardWhiteMat);
+            collar.position.y = 0.88;
+            g.add(collar);
+            const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.175, 0.10, 12), bollardDarkMat);
+            cap.position.y = 1.02;
+            g.add(cap);
+            const disc = new THREE.Mesh(new THREE.CircleGeometry(0.125, 16), bollardBlueMat);
+            disc.position.set(0, 0.88, 0.182);
+            g.add(disc);
+            const arrow = new THREE.Mesh(new THREE.PlaneGeometry(0.13, 0.042), bollardWhiteMat);
+            arrow.position.set(0, 0.88, 0.186);
+            arrow.rotation.z = Math.PI / 4;
+            g.add(arrow);
+          } else {
+            // Sleek yellow/black HK refuge island shield bollard (photo-1 & photo-3)
+            const foot = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.08, 0.26), bollardDarkMat);
+            foot.position.y = 0.24;
+            g.add(foot);
+            const body = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.78, 0.26), bollardDarkMat);
+            body.position.y = 0.66;
+            g.add(body);
+            const panel = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.62, 0.20), bollardYellowMat);
+            panel.position.y = 0.68;
+            g.add(panel);
+          }
+          g.position.set(bx, 0, bz);
+          g.rotation.y = facingYaw;
+          roadGroup.add(g);
+        };
+
+        // Helper: Rounded concrete pedestrian refuge island (安全島) with registered curb polygon
+        const addRefugeIslandSection = (ox, oz, ux, uz, s0, s1, latCenter, width = 1.40, h = 0.20) => {
+          const rx = -uz;
+          const rz = ux;
+          const len = Math.max(0.8, s1 - s0);
+          const sm = (s0 + s1) * 0.5;
+          const cx = ox + ux * sm + rx * latCenter;
+          const cz = oz + uz * sm + rz * latCenter;
+          const yaw = -Math.atan2(uz, ux);
+          const halfW = width * 0.5;
+          const coreLen = Math.max(0.2, len - width);
+          const g = new THREE.Group();
+          const body = new THREE.Mesh(new THREE.BoxGeometry(coreLen, h, width), [islandSideMat, islandSideMat, islandTopMat, islandSideMat, islandSideMat, islandSideMat]);
+          body.position.y = h / 2;
+          g.add(body);
+          [-coreLen * 0.5, coreLen * 0.5].forEach((endX) => {
+            const cap = new THREE.Mesh(new THREE.CylinderGeometry(halfW, halfW, h, 14), [islandSideMat, islandTopMat, islandSideMat]);
+            cap.position.set(endX, h / 2, 0);
+            g.add(cap);
+          });
+          g.position.set(cx, 0, cz);
+          g.rotation.y = yaw;
+          roadGroup.add(g);
+          // Register bounding rectangle in extraCurbs for live mirror clearance & curb-hit detection
+          const c0 = { x: ox + ux * s0 + rx * (latCenter - halfW), z: oz + uz * s0 + rz * (latCenter - halfW) };
+          const c1 = { x: ox + ux * s1 + rx * (latCenter - halfW), z: oz + uz * s1 + rz * (latCenter - halfW) };
+          const c2 = { x: ox + ux * s1 + rx * (latCenter + halfW), z: oz + uz * s1 + rz * (latCenter + halfW) };
+          const c3 = { x: ox + ux * s0 + rx * (latCenter + halfW), z: oz + uz * s0 + rz * (latCenter + halfW) };
+          extraCurbs.push([c0, c1, c2, c3, c0]);
+        };
+
+        // ===== 4. GARDEN RIVERA (河畔花園左轉支路 → 沙田圍路) — shared by 麗豪線 & 新田圍線 =====
         // Tai Chung Kiu Rd continuing SW past the splitter island (strictly west of Garden Rivera kerb)
         addApronQuad([[-1603.5, 232.0], [-1618.5, 226.5], [-1636.0, 266.0], [-1611.0, 269.0]]);
         // Sha Tin Wai Rd arriving from NW into the slip-road merge mouth (strictly west of Garden Rivera kerb)
         addApronQuad([[-1636.0, 240.0], [-1602.5, 249.0], [-1599.5, 270.0], [-1632.0, 278.0]]);
+        // Seamless asphalt fill along the bridged Garden Rivera left-turn curve (K0[13] -> K35[6])
+        addApronQuad([[-1596.0, 244.0], [-1605.0, 246.0], [-1604.5, 263.5], [-1592.0, 266.5]]);
+        {
+          const grLeftCurve = smoothSubdivideCorner([
+            [-1593.5, 243.6], [-1597.7, 249.7], [-1598.35, 251.6], [-1598.70, 253.8],
+            [-1598.50, 255.9], [-1598.00, 258.0], [-1596.5, 260.6], [-1591.4, 266.8]
+          ], 0, 7, 3);
+          // Single yellow kerbside line on asphalt (right side of left kerb = +0.26m) & W-beam guardrail behind kerb (-0.52m)
+          addLineAlongPoly(offsetPolyline(grLeftCurve, 0.26), 0.14, yellowMat, 0.028);
+          addWBeamGuardrail(offsetPolyline(grLeftCurve, -0.52));
+          // Crisp white stop line across the 1-lane slip road right at NT050 traffic light
+          addFlatStrip(-1598.6, 251.0, -1603.4, 251.8, 0.34, whiteMat, 0.029);
+          // Painted white hatched merge chevron outline on Sha Tin Wai Rd right outside slip-road mouth (Photo 5)
+          addFlatStrip(-1604.0, 259.2, -1599.2, 264.8, 0.20, whiteMat, 0.028);
+          addFlatStrip(-1604.0, 259.2, -1601.5, 266.5, 0.20, whiteMat, 0.028);
+          addFlatStrip(-1601.5, 266.5, -1599.2, 264.8, 0.20, whiteMat, 0.028);
+        }
+
+        if (cfg.id === 'laiho') {
+          // ===== 1. 源順圍 × 源康街 (3 Forward + 中間安全島 + 2 Opposite · Photo 1) =====
+          const yhA = [-248.7, -32.5];
+          const yhB = [-171.6, -115.2];
+          const yhLen = Math.hypot(yhB[0] - yhA[0], yhB[1] - yhA[1]);
+          const yhUx = (yhB[0] - yhA[0]) / yhLen;
+          const yhUz = (yhB[1] - yhA[1]) / yhLen;
+          const yhRx = -yhUz;
+          const yhRz = yhUx;
+          const yhPt = (s, lat) => [yhA[0] + yhUx * s + yhRx * lat, yhA[1] + yhUz * s + yhRz * lat];
+
+          // Seamless asphalt apron across the Yuen Shun Circuit -> Yuen Hong St junction mouth
+          addApronQuad([yhPt(-12, -15), yhPt(-12, 13), yhPt(20, 8), yhPt(20, -14)]);
+          // Dashed white give-way / junction mouth line across Yuen Shun Circuit entering Yuen Hong St (bottom of Photo 1)
+          for (let lat = -11.5; lat <= 3.5; lat += 1.6) {
+            const p1 = yhPt(5.5, lat);
+            const p2 = yhPt(5.5, Math.min(4.2, lat + 0.9));
+            addFlatStrip(p1[0], p1[1], p2[0], p2[1], 0.16, whiteMat, 0.029);
+          }
+          // 2-Part Raised HK Pedestrian Refuge Island (安全島) at exact CSDI K146 alignment (lat = -2.2, width = 1.40m)
+          // Left side (lat -12.7..-2.9) = 3 forward lanes (9.8m); Right side (lat -1.5..+5.4) = 2 opposite lanes (6.9m)
+          addRefugeIslandSection(yhA[0], yhA[1], yhUx, yhUz, 11.5, 16.2, -2.2, 1.40, 0.20);
+          addRefugeIslandSection(yhA[0], yhA[1], yhUx, yhUz, 20.2, 24.9, -2.2, 1.40, 0.20);
+          // Dropped flush pedestrian crossing pad with bright yellow tactile paving tiles between the two island halves
+          addApronQuad([yhPt(16.2, -2.88), yhPt(16.2, -1.52), yhPt(20.2, -1.52), yhPt(20.2, -2.88)], tactileYellowMat, 0.032);
+          // Iconic HK Orange-White Illuminated Keep-Left Bollard (facing approaching SW traffic) + Far Yellow Refuge Bollard
+          const bNear = yhPt(12.5, -2.2);
+          addHkRefugeBollard(bNear[0], bNear[1], Math.atan2(-yhUx, -yhUz), 'keepLeft');
+          const bFar = yhPt(23.8, -2.2);
+          addHkRefugeBollard(bFar[0], bFar[1], Math.atan2(yhUx, yhUz), 'yellowShield');
+          // White painted taper lines closing out the far nose of the refuge island into the 3+2 double white divider
+          {
+            const nL = yhPt(25.0, -2.85);
+            const nR = yhPt(25.0, -1.55);
+            const tip = yhPt(30.5, -2.20);
+            addFlatStrip(nL[0], nL[1], tip[0], tip[1], 0.14, whiteMat, 0.029);
+            addFlatStrip(nR[0], nR[1], tip[0], tip[1], 0.14, whiteMat, 0.029);
+          }
+
+          // ===== 2. 源康街 → 左轉 小瀝源路西行 (1 源康街 · Photo 3) =====
+          // Seamless full-junction dark asphalt apron so ZERO concrete gap appears inside the smooth K126[8..13] corner!
+          addApronQuad([[-192.5, -106.0], [-161.0, -98.5], [-168.5, -132.0], [-196.0, -130.5]]);
+          // Double yellow lines wrapping smoothly around K126[8..13] left corner
+          if (csdiData.kerbs[126] && csdiData.kerbs[126].length > 13) {
+            const yhCorner = smoothSubdivideCorner(csdiData.kerbs[126].slice(8, 14), 0, 5, 4);
+            addLineAlongPoly(offsetPolyline(yhCorner, 0.22), 0.11, yellowMat, 0.029);
+            addLineAlongPoly(offsetPolyline(yhCorner, 0.40), 0.11, yellowMat, 0.029);
+          }
+          // Crisp white stop line across Yuen Hong St 3 outbound lanes before turning left onto Siu Lek Yuen Rd
+          {
+            const sl1 = yhPt(94.5, -10.8);
+            const sl2 = yhPt(94.5, -1.3);
+            addFlatStrip(sl1[0], sl1[1], sl2[0], sl2[1], 0.36, whiteMat, 0.029);
+          }
+          // Rounded junction pedestrian crossing island (安全島) + Traffic Light Pole + Keep-Left Bollard (Photo 3)
+          // At s=98m K126 is at lat=-10.9 & K142 is at lat=+6.9, so the 3+2 divider sits cleanly at lat=-0.50 (3 outbound lanes = 9.6m!)
+          addRefugeIslandSection(yhA[0], yhA[1], yhUx, yhUz, 96.8, 101.6, -0.50, 1.45, 0.20);
+          addApronQuad([yhPt(101.6, -1.20), yhPt(101.6, 0.20), yhPt(105.0, 0.20), yhPt(105.0, -1.20)], tactileYellowMat, 0.032);
+          {
+            const bolP = yhPt(97.7, -0.50);
+            addHkRefugeBollard(bolP[0], bolP[1], Math.atan2(-yhUx, -yhUz), 'yellowShield');
+            const sigP = yhPt(99.2, -0.50);
+            const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 4.2, 10), railSteelMat);
+            pole.position.set(sigP[0], 2.1, sigP[1]);
+            roadGroup.add(pole);
+            const head = new THREE.Mesh(new THREE.BoxGeometry(0.34, 1.05, 0.34), bollardDarkMat);
+            head.position.set(sigP[0], 3.45, sigP[1]);
+            head.rotation.y = Math.atan2(-yhUx, -yhUz);
+            roadGroup.add(head);
+          }
+          // Yellow-striped pedestrian crossing across Siu Lek Yuen Rd WB (3 lanes) right past the smooth left corner
+          {
+            const slyB = [-171.6, -115.2];
+            const slyC = [-278.5, -218.1];
+            const slyL = Math.hypot(slyC[0] - slyB[0], slyC[1] - slyB[1]);
+            const sux = (slyC[0] - slyB[0]) / slyL;
+            const suz = (slyC[1] - slyB[1]) / slyL;
+            const srx = -suz;
+            const srz = sux;
+            const slyPt = (s, lat) => [slyB[0] + sux * s + srx * lat, slyB[1] + suz * s + srz * lat];
+            addYellowPedCrossing(slyPt(18.5, -5.2), slyPt(18.5, 6.2), 3.6);
+          }
+
+          // ===== 3. 小瀝源路左轉支路 → 大涌橋路 (Photo 2) =====
+          // Wide seamless open-merge asphalt apron bridging the 8m merge zone between Slip Rd and Tai Chung Kiu Rd main lanes (K18/I55)
+          addApronQuad([[-728.0, -647.5], [-735.5, -660.0], [-765.0, -660.5], [-757.5, -647.0]]);
+          addApronQuad([[-744.0, -668.5], [-774.0, -656.5], [-795.0, -646.5], [-756.0, -646.5]]);
+          // Smooth curved dashed white merge line from I55 nose separating Slip Rd Lane 2 from Tai Chung Kiu Rd Lanes 3 & 4 (Photo 2)
+          {
+            const mergeCurve = smoothSubdivideCorner([
+              [-735.6, -659.4], [-745.0, -659.2], [-756.0, -657.2], [-768.0, -653.4], [-782.0, -646.8], [-796.0, -638.8]
+            ], 0, 5, 3);
+            for (let i = 0; i < mergeCurve.length - 1; i++) {
+              if (i % 2 === 0) addFlatStrip(mergeCurve[i][0], mergeCurve[i][1], mergeCurve[i + 1][0], mergeCurve[i + 1][1], 0.14, whiteMat, 0.029);
+            }
+          }
+          // Yellow-striped pedestrian crossing across the 2-lane slip road entry (bottom of Photo 2)
+          addYellowPedCrossing([-723.6, -645.8], [-723.3, -655.6], 3.4);
+          // Smooth double yellow lines, red-brick sidewalk, grey steel railing & bus stop shelter along K29[28..38] (Photo 2)
+          if (csdiData.kerbs[29] && csdiData.kerbs[29].length > 38) {
+            const slipLeft = smoothSubdivideCorner(csdiData.kerbs[29].slice(28, 39), 0, 10, 4);
+            // Note: K29[28..38] runs along travel direction, so +off = right side (asphalt), -off = left side (sidewalk)
+            addLineAlongPoly(offsetPolyline(slipLeft, 0.22), 0.11, yellowMat, 0.029);
+            addLineAlongPoly(offsetPolyline(slipLeft, 0.40), 0.11, yellowMat, 0.029);
+            const railPoly = smoothSubdivideCorner(csdiData.kerbs[29].slice(28, 36), 0, 7, 2);
+            addPedRailing(offsetPolyline(railPoly, -0.55), 0.95);
+            // Red-brick sidewalk strip strictly behind kerb K29[29..36]
+            const innerWalk = offsetPolyline(railPoly, -0.18);
+            const outerWalk = offsetPolyline(railPoly, -3.40);
+            for (let i = 0; i < innerWalk.length - 1; i++) {
+              addApronQuad([innerWalk[i], outerWalk[i], outerWalk[i + 1], innerWalk[i + 1]], brickWalkMat, curbH - 0.02);
+            }
+            // Bus stop shelter strictly behind the Tai Chung Kiu Rd left kerb around K29[35..36]
+            const bsPt = offsetPolyline(csdiData.kerbs[29].slice(35, 37), -1.85);
+            if (bsPt.length >= 2) {
+              const bx = (bsPt[0][0] + bsPt[1][0]) * 0.5;
+              const bz = (bsPt[0][1] + bsPt[1][1]) * 0.5;
+              const bang = -Math.atan2(bsPt[1][1] - bsPt[0][1], bsPt[1][0] - bsPt[0][0]);
+              const roof = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.16, 1.45), islandSideMat);
+              roof.position.set(bx, 2.55, bz);
+              roof.rotation.y = bang;
+              roadGroup.add(roof);
+              [-2.2, 2.2].forEach((ox) => {
+                const col = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.5, 8), railSteelMat);
+                col.position.set(bx + Math.cos(-bang) * ox, 1.25, bz + Math.sin(-bang) * ox);
+                roadGroup.add(col);
+              });
+            }
+          }
+
+          // ===== 5. 沙田圍路 → 左轉 銀城街 (Prince of Wales Hospital · Photo 4) =====
+          // Seamless full-junction dark asphalt apron covering the rounded K60 corner & crossing mouth
+          addApronQuad([[-586.5, 484.0], [-554.0, 494.0], [-555.0, 456.0], [-586.0, 458.0]]);
+          // Smooth double yellow lines & grey steel pedestrian railing hugging K60[15..21] rounded left corner (Photo 4)
+          if (csdiData.kerbs[60] && csdiData.kerbs[60].length >= 22) {
+            const nsCorner = smoothSubdivideCorner(csdiData.kerbs[60].slice(15, 22).concat([[-584.7, 459.2], [-591.2, 449.1]]), 0, 8, 4);
+            addLineAlongPoly(offsetPolyline(nsCorner, 0.22), 0.11, yellowMat, 0.029);
+            addLineAlongPoly(offsetPolyline(nsCorner, 0.40), 0.11, yellowMat, 0.029);
+            const nsRailPts = smoothSubdivideCorner(csdiData.kerbs[60].slice(15, 21), 0, 5, 2);
+            addPedRailing(offsetPolyline(nsRailPts, -0.55), 0.95);
+          }
+          // Yellow-striped pedestrian crossing across Ngan Shing St right past the smooth left corner (Photo 4)
+          {
+            const nsA = [-564.9, 479.5];
+            const nsB = [-683.7, 307.0];
+            const nsL = Math.hypot(nsB[0] - nsA[0], nsB[1] - nsA[1]);
+            const nux = (nsB[0] - nsA[0]) / nsL;
+            const nuz = (nsB[1] - nsA[1]) / nsL;
+            const nrx = -nuz;
+            const nrz = nux;
+            const nsPt = (s, lat) => [nsA[0] + nux * s + nrx * lat, nsA[1] + nuz * s + nrz * lat];
+            addYellowPedCrossing(nsPt(15.5, -5.6), nsPt(15.5, 2.5), 3.6);
+            // Crisp white stop line on Sha Tin Wai Rd right before the left-turn corner
+            addFlatStrip(-584.5, 482.5, -571.5, 495.0, 0.36, whiteMat, 0.029);
+          }
+        }
       }
 
       // Opposite carriageway asphalt, raised central median cap & dashed white lane dividers on divided dual carriageways
@@ -7654,17 +8056,19 @@
           while (i < nLoop) {
             const s = samples[i];
             const nearRb = isInsideRoundabout(s.x, s.z, 3.0) || (s.nm || '').includes('迴旋處');
+            const isOpenMergeSlip = !isLeft && (s.nm || '').includes('小瀝源路左轉支路');
             const isMissing = isLeft
               ? (!s.csdiHitL && !s.inJunctionBox && !nearRb)
-              : (!s.csdiHitR && !s.inJunctionBox && !s.narrowRightMedian && !s.hasRouteOppositePass && !nearRb);
+              : (!s.csdiHitR && !s.inJunctionBox && !s.narrowRightMedian && !s.hasRouteOppositePass && !nearRb && !isOpenMergeSlip);
             if (!isMissing) { i++; continue; }
             let j = i + 1;
             while (j < nLoop) {
               const sj = samples[j];
               const nearRbJ = isInsideRoundabout(sj.x, sj.z, 3.0) || (sj.nm || '').includes('迴旋處');
+              const isOpenMergeSlipJ = !isLeft && (sj.nm || '').includes('小瀝源路左轉支路');
               const m = isLeft
                 ? (!sj.csdiHitL && !sj.inJunctionBox && !nearRbJ)
-                : (!sj.csdiHitR && !sj.inJunctionBox && !sj.narrowRightMedian && !sj.hasRouteOppositePass && !nearRbJ);
+                : (!sj.csdiHitR && !sj.inJunctionBox && !sj.narrowRightMedian && !sj.hasRouteOppositePass && !nearRbJ && !isOpenMergeSlipJ);
               if (!m || (sj.nm || '') !== (s.nm || '')) break;
               j++;
             }
@@ -7868,8 +8272,34 @@
       return { l, r, w: Math.max(2.8, r - l) };
     };
 
+    const getYuenHongLaneSplit = (s) => {
+      if (!useCsdi || !(s.nm || '').includes('源康街') || (s.fwdLanes || 0) !== 3 || (s.oppLanes || 0) !== 2) return null;
+      const lb = getLaneBounds(s);
+      // Real CSDI 18.2m span: 3 forward lanes (left, ~9.8m) + 1.40m refuge island strip (center at lat=-2.2) + 2 opposite lanes (right, ~6.8m)
+      const islandW = Math.min(1.40, Math.max(0.60, lb.w - 15.6));
+      const fwdSpan = Math.max(8.7, (lb.w - islandW) * (3 / 5));
+      const oppSpan = Math.max(5.8, lb.w - islandW - fwdSpan);
+      return {
+        l: lb.l,
+        r: lb.r,
+        fwdW: fwdSpan / 3,
+        oppW: oppSpan / 2,
+        islandL: lb.l + fwdSpan,
+        islandMid: lb.l + fwdSpan + islandW * 0.5,
+        islandR: lb.l + fwdSpan + islandW
+      };
+    };
+
     const getDividerOffset = (s, k) => {
       if (s.isTaper || k >= s.nLanes) return null;
+      const yhSplit = getYuenHongLaneSplit(s);
+      if (yhSplit) {
+        if (k === 1) return yhSplit.l + yhSplit.fwdW;
+        if (k === 2) return yhSplit.l + yhSplit.fwdW * 2;
+        if (k === 3) return yhSplit.islandMid;
+        if (k === 4) return yhSplit.islandR + yhSplit.oppW;
+        return null;
+      }
       const lb = getLaneBounds(s);
       const avgW = lb.w / s.nLanes;
       // HK TPDM bus-lane priority: ensure nearside Lane 1 on 3/4/5-lane one-way roads stays comfortable (>= 3.30m) for 7m & 12m buses
@@ -7895,6 +8325,10 @@
         ? (Math.floor(a.dist / 2.2) % 2 === 0)
         : (Math.floor(a.dist / 4.8) % 2 === 0);
       const sameLaneLayout = (a.nLanes === b.nLanes) && ((a.oppLanes || 0) === (b.oppLanes || 0)) && !a.isTaper && !b.isTaper;
+      const isYuenHongIslandSpan = useCsdi && (a.nm || '').includes('源康街') && (() => {
+        const sPos = (mx - (-248.7)) * 0.6817 + (mz - (-32.5)) * (-0.7316);
+        return (sPos >= 9.0 && sPos <= 29.5) || sPos >= 94.5;
+      })();
 
       for (let k = 1; k <= 4; k++) {
         const offA = getDividerOffset(a, k);
@@ -7904,6 +8338,14 @@
         const isCornerDouble = useCsdi
           ? (a.isCorner && !isOpenRight && a.nLanes <= 2)
           : (a.isCorner && !isOpenRight);
+
+        if (valid && isTwoWayCenter && isYuenHongIslandSpan) {
+          if (activeDWPolys[k - 1]) {
+            if (activeDWPolys[k - 1].length >= 2) examDoubleWhiteLines.push(activeDWPolys[k - 1]);
+            activeDWPolys[k - 1] = null;
+          }
+          continue;
+        }
 
         if (valid && (isCornerDouble || isTwoWayCenter)) {
           pushSegQuad(a, b, offA - 0.11, offB - 0.11, 0.052, yMark);
@@ -8000,11 +8442,14 @@
           if (!best) return;
           const laneCount = best.nLanes;
           const fwdCount = best.fwdLanes || laneCount;
+          const yhSplit = getYuenHongLaneSplit(best);
           const lb = getLaneBounds(best);
           const effLaneW = lb.w / laneCount;
           for (let ln = 0; ln < laneCount; ln++) {
-            const off = lb.l + (ln + 0.5) * effLaneW;
             const isOncoming = ln >= fwdCount;
+            const off = yhSplit
+              ? (isOncoming ? (yhSplit.islandR + (ln - fwdCount + 0.5) * yhSplit.oppW) : (yhSplit.l + (ln + 0.5) * yhSplit.fwdW))
+              : (lb.l + (ln + 0.5) * effLaneW);
             let kind = 'S';
             if (!isOncoming && parsedArrows && parsedArrows.length > 0) {
               kind = parsedArrows[Math.min(parsedArrows.length - 1, ln)] || 'S';
