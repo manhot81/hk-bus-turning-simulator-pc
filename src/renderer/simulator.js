@@ -2943,7 +2943,7 @@
         [towelSideMat, towelSideMat, towelTopMat, towelSideMat, towelSideMat, towelSideMat]
       );
       towelMesh.position.set(-0.56, 1.56, -3.40); // x: -0.80..-0.32 (mid-left!), z: -3.49..-3.31 (long front edge at z=-3.49)
-      busGroup.add(towelMesh);
+      cabShellGroup.add(towelMesh); // Visible in Front Fisheye Mirror & exterior views; hidden in Driver View so forward sightline stays wide open!
       busTowelGeom = {
         c1: [-0.32, 1.56, -3.49], // 長邊第一隻角 (Right-Front corner -> touches right kerb first, start unwinding left)
         c2: [-0.80, 1.56, -3.49]  // 長邊第二隻角 (Left-Front corner -> touches right kerb second, STOP!)
@@ -2989,12 +2989,12 @@
         busGroup.add(bl);
       });
 
-      // Clean Driver View Dashboard (sits flush underneath the 3D folded instructor towel) & Subtle Left-Corner Reference Pin
-      const dashLip = new THREE.Mesh(new THREE.BoxGeometry(BUS.width - 0.1, 0.10, 0.54), new THREE.MeshLambertMaterial({ color: 0x1e293b }));
-      dashLip.position.set(0, 1.48, BUS.zFront + 0.28);
+      // Clean Low Driver View Dashboard & Subtle Left-Corner Reference Pin (keeps forward road view completely unobstructed)
+      const dashLip = new THREE.Mesh(new THREE.BoxGeometry(BUS.width - 0.1, 0.1, 0.42), new THREE.MeshLambertMaterial({ color: 0x1e293b }));
+      dashLip.position.set(0, 1.05, BUS.zFront + 0.22);
       driverDashGroup.add(dashLip);
-      const leftCornerPin = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.18, 10), stripeMat);
-      leftCornerPin.position.set(-BUS.halfWidth + 0.12, 1.58, BUS.zFront + 0.08);
+      const leftCornerPin = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.20, 10), stripeMat);
+      leftCornerPin.position.set(-BUS.halfWidth + 0.12, 1.15, BUS.zFront + 0.08);
       driverDashGroup.add(leftCornerPin);
 
       // Authentic tall black HKSM commercial twin-pane wing mirrors on curved stalks
@@ -3009,7 +3009,7 @@
         ? { fx: 0.80, fy: 0.72, rx: 0.80, ry: 0.76, highRy: null, sideY: 0.90, sideZs: [-1.72], dashY: 1.03, dashZ: BUS.zFront + 0.30, dashX: 0.44 }
         : currentVehicleId === 'car'
           ? { fx: 0.80, fy: 0.66, rx: 0.80, ry: 0.72, highRy: null, sideY: 0.74, sideZs: [-1.18], dashY: 0.93, dashZ: -0.84, dashX: 0.40 }
-          : { fx: 1.00, fy: 0.72, rx: 1.00, ry: 0.85, highRy: null, sideY: 1.08, sideZs: [-2.65, 1.15], dashY: 1.55, dashZ: BUS.zFront + 0.28, dashX: 0.58 };
+          : { fx: 1.00, fy: 0.72, rx: 1.00, ry: 0.85, highRy: null, sideY: 1.08, sideZs: [-2.65, 1.15], dashY: 1.12, dashZ: BUS.zFront + 0.28, dashX: 0.58 };
 
     [-1, 1].forEach((sideSign) => {
       const mat = sideSign < 0 ? leftSignalMat : rightSignalMat;
