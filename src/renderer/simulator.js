@@ -3098,10 +3098,11 @@
     frontWheelPivots = [flPivot, frPivot];
     wheelMeshes.push(flWheel, frWheel);
 
-    // Authentic HKSM Rear Wheel Mudguard (clean black rubber flap behind rear wheel arch + crisp yellow outer strip)
-    // Calibrated on 7m Bus (YB 3570) so in R Mirror Move 2: mudguard covers kerb -> unwind; mudguard passes kerb -> stop (~25-35cm tire clearance)
+    // Authentic HKSM Rear Wheel Mudguard (clean black rubber flap behind rear wheel arch + crisp hi-vis lemon-yellow outer strip)
+    // Distinct fluorescent lemon-yellow (#dcff1a) contrasts cleanly against warm golden road kerb & bay yellow lines (#facc15)
+    // Calibrated on 7m Bus (YB 3570) for both 3-Pt Move 2 kerb cue & L-Park right-mirror back-yellow-line stop cue
     const mudRubberMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
-    const mudYellowMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+    const mudYellowMat = new THREE.MeshBasicMaterial({ color: 0xdcff1a });
     const rW = BUS.wheelRadius;
     const rearmostAxleZ = rearAxles[rearAxles.length - 1];
     const flapZ = rearmostAxleZ + rW + (currentVehicleId === 'car' ? 0.06 : (currentVehicleId === 'van' ? 0.16 : (currentVehicleId === 'dd12' ? 0.30 : 0.28)));
@@ -9604,6 +9605,39 @@
     return { state: 'approaching', xTop, xBot };
   }
 
+  // Live 3D perspective ray from the Right Wing Mirror (rUpper) through the Right Rear Mudguard (右泥檔)
+  // onto the L-Bay back yellow line (尾黃線, y=0.026) during L-Parking ("望右鏡：右泥檔掂尾黃線即停")
+  function getRightMudguardBackLineCue(backYellowX, side) {
+    if (!busMudguardGeom || !BUS.mirrors || !BUS.mirrors.rUpper) {
+      return { state: 'approaching', topDepth: -Infinity, botDepth: -Infinity };
+    }
+    const targetHeading = side < 0 ? 0 : Math.PI;
+    const hDiff = Math.abs(Math.atan2(Math.sin(busState.heading - targetHeading), Math.cos(busState.heading - targetHeading)));
+    if (hDiff > 0.28) { // Only active once aligned within ~16 deg of bay axis
+      return { state: 'approaching', topDepth: -Infinity, botDepth: -Infinity };
+    }
+    const cam = BUS.mirrors.rUpper.pos;
+    const { flapZ, flapBotY, flapTopY, mudX } = busMudguardGeom;
+    const projWorldX = (mudY) => {
+      const denom = mudY - cam[1];
+      if (Math.abs(denom) < 1e-4) return side * -999;
+      const t = (0.026 - cam[1]) / denom;
+      const lx = cam[0] + t * (mudX - cam[0]);
+      const lz = cam[2] + t * (flapZ - cam[2]);
+      return localToWorld(lx, lz).x;
+    };
+    const topDepth = side * projWorldX(flapTopY);
+    const botDepth = side * projWorldX(flapBotY);
+    const lineDepth = side * backYellowX;
+    if (topDepth > botDepth && botDepth >= lineDepth - 0.06) {
+      return { state: 'past', topDepth, botDepth };
+    }
+    if (topDepth > botDepth && topDepth >= lineDepth - 0.10) {
+      return { state: 'touch', topDepth, botDepth };
+    }
+    return { state: 'approaching', topDepth, botDepth };
+  }
+
   // Live 3D perspective ray from the Front Fisheye Mirror (魚眼鏡) through the front-left dashboard rectangular towel
   // Corner 1 (第一隻角) & Corner 2 (第二隻角) onto the Right Kerbstone top plane during 3-Point Turn Move 1
   function getFrontTowelKerbCue(kerbInnerX, kerbH = 0.21) {
@@ -9723,11 +9757,13 @@
   }
 
   function getLParkSpecs(vehId) {
+    // Calibrated to real HKSM Sha Tin bay depth & right-mirror mudguard-to-back-yellow-line optics:
+    // Stopping when the right mudguard touches the back yellow line in R Mirror (upper or lower) places all 4 corners cleanly inside the bay with zero kerb hits.
     const map = {
-      car:  { bayW: 2.75, bayD: 5.50, aisleW: 6.50, readyLat: 3.65, readyRz: -3.65, approachZ: 12.5, label: 'Class 1 · 4-Door Car' },
-      van:  { bayW: 2.85, bayD: 5.80, aisleW: 6.80, readyLat: 3.55, readyRz: -3.45, approachZ: 13.0, label: 'Class 2 · HiAce Van' },
-      bus:  { bayW: 3.50, bayD: 7.80, aisleW: 9.10, readyLat: 4.15, readyRz: -4.05, approachZ: 12.5, label: 'Class 4/9 · 7m Bus' },
-      dd12: { bayW: 4.20, bayD: 13.50, aisleW: 15.80, readyLat: 8.50, readyRz: -6.75, approachZ: 20.5, label: 'Class 17 · 12m Double-Deck' }
+      car:  { bayW: 2.75, bayD: 5.70, backLineOff: 0.30, aisleW: 6.50, readyLat: 3.65, readyRz: -3.65, approachZ: 12.5, label: 'Class 1 · 4-Door Car' },
+      van:  { bayW: 2.85, bayD: 6.10, backLineOff: 0.32, aisleW: 6.80, readyLat: 3.55, readyRz: -3.45, approachZ: 13.0, label: 'Class 2 · HiAce Van' },
+      bus:  { bayW: 3.50, bayD: 9.35, backLineOff: 0.43, aisleW: 9.10, readyLat: 4.15, readyRz: -4.05, approachZ: 12.5, label: 'Class 4/9 · 7m Bus' },
+      dd12: { bayW: 4.20, bayD: 14.65, backLineOff: 1.35, aisleW: 15.80, readyLat: 8.50, readyRz: -6.75, approachZ: 20.5, label: 'Class 17 · 12m Double-Deck' }
     };
     return map[vehId] || map.bus;
   }
@@ -9808,29 +9844,19 @@
     };
 
     const bayBackX = side * bayD;
-    const bayInnerBackX = side * (bayD - 0.16);
+    const bayInnerBackX = side * (bayD - (spec.backLineOff || 0.43));
     const bayInnerN = -halfBayW + 0.14;
     const bayInnerS = halfBayW - 0.14;
     addFlatLine(0, bayInnerN, bayInnerBackX, bayInnerN, 0.14, yellowMat, 0.026);
     addFlatLine(0, bayInnerS, bayInnerBackX, bayInnerS, 0.14, yellowMat, 0.026);
-    addFlatLine(bayInnerBackX, bayInnerN, bayInnerBackX, bayInnerS, 0.16, yellowMat, 0.026);
+    // Crisp 0.20m solid back yellow stop line (尾黃線) — unobstructed in R Mirror so mudguard touching this line marks exact stop position
+    addFlatLine(bayInnerBackX, bayInnerN, bayInnerBackX, bayInnerS, 0.20, yellowMat, 0.027);
     // Dashed white bay mouth line across x = 0
     for (let z = -halfBayW + 0.35; z < halfBayW - 0.2; z += 0.7) {
       addFlatLine(0, z, 0, Math.min(halfBayW - 0.2, z + 0.38), 0.12, whiteMat, 0.025);
     }
     // Faint bay centerline guide
-    addFlatLine(side * 0.4, 0, side * (bayD - 0.7), 0, 0.08, new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.45 }), 0.024);
-
-    // Authentic HKSM yellow-and-black rear wheel-stop bar (0.65m ahead of rear kerb)
-    const wheelStopX = side * (bayD - 0.65);
-    const wsLen = bayW - 0.55;
-    const wsBar = new THREE.Mesh(
-      new THREE.BoxGeometry(wsLen, 0.12, 0.22),
-      createYellowBlackKerbMat(wsLen, 0.45)
-    );
-    wsBar.rotation.y = Math.PI / 2;
-    wsBar.position.set(wheelStopX, 0.06, 0);
-    roadGroup.add(wsBar);
+    addFlatLine(side * 0.4, 0, side * (bayD - (spec.backLineOff || 0.43) - 0.35), 0, 0.08, new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.45 }), 0.024);
 
     // Bay ground stencil ("L1 · L位泊車")
     const bayLabel = new THREE.Mesh(
@@ -9963,6 +9989,7 @@
         bayD,
         halfBayW,
         aisleW,
+        backYellowX: bayInnerBackX,
         bayMinX: Math.min(0, bayBackX),
         bayMaxX: Math.max(0, bayBackX),
         bayMinZ: -halfBayW,
@@ -10146,15 +10173,20 @@
         examNextTurn.textContent = lParkState.lastResultText;
         examRoadTip.textContent = `Bay Gaps — L: ${lParkState.leftGapCm}cm · R: ${lParkState.rightGapCm}cm · Rear: ${lParkState.rearGapCm}cm. Click any mode on the right to practice again!`;
       } else if (lParkState.phase === 'in_bay') {
-        examNextTurn.textContent = lParkState.angleErrDeg <= 7.5
-          ? `✓ ALL 4 CORNERS IN BAY (${lParkState.angleErrDeg.toFixed(1)}°) — Stop & Pull Handbrake (P) [Key P]!`
-          : `↘ INSIDE BAY — Straighten wheels (Angle ${lParkState.angleErrDeg.toFixed(1)}° > 7.5°)`;
-        examRoadTip.textContent = `L Gap: ${lParkState.leftGapCm}cm · R Gap: ${lParkState.rightGapCm}cm · Rear Wall: ${lParkState.rearGapCm}cm (Wheel stop at 65cm).`;
+        const backCue = getRightMudguardBackLineCue(lp.backYellowX, lp.side);
+        if (lParkState.angleErrDeg > 7.5) {
+          examNextTurn.textContent = `↘ INSIDE BAY — Straighten wheels (Angle ${lParkState.angleErrDeg.toFixed(1)}° > 7.5°)`;
+        } else if (backCue.state === 'touch' || backCue.state === 'past') {
+          examNextTurn.textContent = `✓ 右鏡右泥檔掂尾黃線 (${lParkState.angleErrDeg.toFixed(1)}°) — 立即停車拉手掣 (P) [Key P]!`;
+        } else {
+          examNextTurn.textContent = `✓ ALL 4 CORNERS IN BAY (${lParkState.angleErrDeg.toFixed(1)}°) — Stop & Pull Handbrake (P) [Key P]!`;
+        }
+        examRoadTip.textContent = `望右鏡：螢光黃右泥檔掂到尾黃線即停拉手掣 (P) · L: ${lParkState.leftGapCm}cm · R: ${lParkState.rightGapCm}cm · Rear Kerb: ${lParkState.rearGapCm}cm.`;
       } else if (lParkState.phase === 'reversing') {
         examNextTurn.textContent = lParkState.hits > 0
           ? `✗ KERB/POLE HIT (${lParkState.hits})! Min wall: ${lParkState.minWallCm}cm — Adjust steering`
           : `↶ REVERSING INTO ${sideLabel} L-BAY · Min Wall: ${lParkState.minWallCm}cm · Angle: ${lParkState.angleErrDeg.toFixed(0)}°`;
-        examRoadTip.textContent = `Watch both L & R lower wing mirrors around the red/white corner poles; unwind to 0° once parallel to bay lines.`;
+        examRoadTip.textContent = `Watch both wing mirrors around corner poles; straighten inside the bay & stop as soon as R mudguard touches the back yellow line.`;
       } else {
         const distToStop = Math.round((busState.rz - lp.spec.readyRz) * 10) / 10;
         examNextTurn.textContent = distToStop > 0.6
@@ -10736,23 +10768,17 @@
     bayTint.position.set(bayCenterX, 0.016, 0);
     roadGroup.add(bayTint);
 
-    const bayInnerBackX = side * (bayD - 0.16);
+    const bayInnerBackX = side * (bayD - (lSpec.backLineOff || 0.43));
     const bayInnerN = -halfBayW + 0.14;
     const bayInnerS = halfBayW - 0.14;
     addFlatLine(0, bayInnerN, bayInnerBackX, bayInnerN, 0.14, yellowMat, 0.026);
     addFlatLine(0, bayInnerS, bayInnerBackX, bayInnerS, 0.14, yellowMat, 0.026);
-    addFlatLine(bayInnerBackX, bayInnerN, bayInnerBackX, bayInnerS, 0.16, yellowMat, 0.026);
+    // Crisp 0.20m solid back yellow stop line (尾黃線) — unobstructed in R Mirror so mudguard touching this line marks exact stop position
+    addFlatLine(bayInnerBackX, bayInnerN, bayInnerBackX, bayInnerS, 0.20, yellowMat, 0.027);
     for (let z = -halfBayW + 0.35; z < halfBayW - 0.2; z += 0.7) {
       addFlatLine(0, z, 0, Math.min(halfBayW - 0.2, z + 0.38), 0.12, whiteMat, 0.025);
     }
-    addFlatLine(side * 0.4, 0, side * (bayD - 0.7), 0, 0.08, new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.45 }), 0.024);
-
-    // Yellow-and-black wheel-stop bar inside L-bay
-    const wsLen = bayW - 0.55;
-    const wsBar = new THREE.Mesh(new THREE.BoxGeometry(wsLen, 0.12, 0.22), createYellowBlackKerbMat(wsLen, 0.45));
-    wsBar.rotation.y = Math.PI / 2;
-    wsBar.position.set(side * (bayD - 0.65), 0.06, 0);
-    roadGroup.add(wsBar);
+    addFlatLine(side * 0.4, 0, side * (bayD - (lSpec.backLineOff || 0.43) - 0.35), 0, 0.08, new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.45 }), 0.024);
 
     const bayLabel = new THREE.Mesh(
       new THREE.PlaneGeometry(Math.min(3.6, bayD - 1.2), Math.min(2.1, bayW - 0.5)),
@@ -10976,6 +11002,7 @@
         corridorLenM,
         spawnApproachZ,
         stage2SpawnZ,
+        backYellowX: bayInnerBackX,
         bayMinX: Math.min(0, bayBackX),
         bayMaxX: Math.max(0, bayBackX),
         bayMinZ: -halfBayW,
@@ -11317,12 +11344,17 @@
         examNextTurn.textContent = partBState.s1Hits > 0
           ? `STAGE 1: ✗ KERB/POLE HIT (${partBState.s1Hits})! Min wall: ${partBState.minWallCm}cm`
           : `STAGE 1: ↶ Reversing into ${sideLabel} L-Bay · Min Wall: ${partBState.minWallCm}cm · Angle: ${partBState.angleErrDeg.toFixed(0)}°`;
-        examRoadTip.textContent = `Watch both L & R lower wing mirrors & yellow rear mudguard around the corner poles; straighten inside the yellow box.`;
+        examRoadTip.textContent = `望左右鏡入位拉直，望右鏡見螢光黃右泥檔掂到尾黃線即停拉手掣 (P)。`;
       } else if (partBState.phase === 's1_in_bay') {
-        examNextTurn.textContent = partBState.angleErrDeg <= 7.5
-          ? `STAGE 1: ✓ IN BAY (${partBState.angleErrDeg.toFixed(1)}°) — Stop & Pull Handbrake (P) [Key P] to unlock Stage 2!`
-          : `STAGE 1: ↘ INSIDE BAY — Straighten wheels (Angle ${partBState.angleErrDeg.toFixed(1)}° > 7.5°)`;
-        examRoadTip.textContent = `Bay Gaps — L: ${partBState.leftGapCm}cm · R: ${partBState.rightGapCm}cm · Rear: ${partBState.rearGapCm}cm.`;
+        const backCue = getRightMudguardBackLineCue(pb.backYellowX, pb.side);
+        if (partBState.angleErrDeg > 7.5) {
+          examNextTurn.textContent = `STAGE 1: ↘ INSIDE BAY — Straighten wheels (Angle ${partBState.angleErrDeg.toFixed(1)}° > 7.5°)`;
+        } else if (backCue.state === 'touch' || backCue.state === 'past') {
+          examNextTurn.textContent = `STAGE 1: ✓ 右鏡右泥檔掂尾黃線 (${partBState.angleErrDeg.toFixed(1)}°) — 立即停車拉手掣 (P) 解鎖掉頭!`;
+        } else {
+          examNextTurn.textContent = `STAGE 1: ✓ IN BAY (${partBState.angleErrDeg.toFixed(1)}°) — Stop & Pull Handbrake (P) [Key P] to unlock Stage 2!`;
+        }
+        examRoadTip.textContent = `望右鏡：螢光黃右泥檔掂尾黃線即停 (P) · L: ${partBState.leftGapCm}cm · R: ${partBState.rightGapCm}cm · Rear Kerb: ${partBState.rearGapCm}cm.`;
       } else if (partBState.phase === 's2_transit') {
         const exitDir = pb.side < 0 ? 'LEFT' : 'RIGHT';
         examNextTurn.textContent = busState.handbrakeOn
