@@ -60,7 +60,7 @@
         lLower: { fov: 56, pos: [-1.565, 1.38, -3.95], target: [-2.925, -0.35, 0.6] },
         rUpper: { fov: 40, pos: [1.545, 1.72, -3.80], target: [2.045, 0.65, 3.5] },
         rLower: { fov: 56, pos: [1.545, 1.38, -3.80], target: [2.925, -0.35, 0.6] },
-        frontFisheye: { fov: 98, pos: [-0.22, 2.75, -4.55], target: [0.0, 0.0, -4.05] }
+        frontFisheye: { fov: 108, pos: [-0.22, 2.74, -3.54], target: [-0.10, 0.15, -3.45] }
       },
       dynamics: {
         specLabel: '5.5t Diesel · Air-Hyd + Retarder · No Creep',
@@ -642,6 +642,7 @@
   let wheelMeshes = [];
   let mirrorCams = { lUpper: null, lLower: null, rUpper: null, rLower: null, frontFisheye: null };
   let busMudguardGeom = null;
+  let busTowelGeom = null;
   let leftTrailLine = null;
   let rightTrailLine = null;
 
@@ -2150,6 +2151,7 @@
     const rimMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
 
     driverDashGroup = new THREE.Group();
+    busTowelGeom = null;
     mirrorStalkGroup = new THREE.Group();
     cabShellGroup.add(mirrorStalkGroup);
 
@@ -2787,18 +2789,37 @@
         return tex;
       };
 
-      // Sculpted main pearl-white body core
-      const mainBody = new THREE.Mesh(new THREE.BoxGeometry(BUS.width, 2.38, BUS.length), pearlWhiteMat);
-      mainBody.position.set(0, 1.54, 0);
-      cabShellGroup.add(mainBody);
+      // Sculpted main pearl-white body: lower body full-length + rear upper body behind hollow transparent front cab
+      // (Hollow front cab lets the Front Fisheye Mirror genuinely see through the windshield onto the front-left dashboard towel!)
+      const lowerBody = new THREE.Mesh(new THREE.BoxGeometry(BUS.width, 1.19, BUS.length), pearlWhiteMat);
+      lowerBody.position.set(0, 0.945, 0);
+      cabShellGroup.add(lowerBody);
 
-      // Rounded aerodynamic roof crown & tapered front/rear roof brows
-      const roofCrown = new THREE.Mesh(new THREE.BoxGeometry(BUS.width - 0.16, 0.15, BUS.length - 0.24), roofCrownMat);
-      roofCrown.position.set(0, 2.79, 0);
+      const cabOpenDepth = 0.82; // Front cab hollow interior from z = -3.50 to -2.68
+      const rearUpperLen = BUS.length - cabOpenDepth;
+      const rearUpperBody = new THREE.Mesh(new THREE.BoxGeometry(BUS.width, 1.19, rearUpperLen), pearlWhiteMat);
+      rearUpperBody.position.set(0, 2.135, cabOpenDepth * 0.5);
+      cabShellGroup.add(rearUpperBody);
+
+      // Dark matte dashboard shelf & roof ceiling enclosing the hollow front cab
+      const cabDashShelf = new THREE.Mesh(
+        new THREE.BoxGeometry(BUS.width - 0.12, 0.06, cabOpenDepth),
+        new THREE.MeshLambertMaterial({ color: 0x1e293b })
+      );
+      cabDashShelf.position.set(0, 1.515, BUS.zFront + cabOpenDepth * 0.5 + 0.01);
+      cabShellGroup.add(cabDashShelf);
+
+      const cabCeiling = new THREE.Mesh(new THREE.BoxGeometry(BUS.width - 0.04, 0.08, cabOpenDepth + 0.02), pearlWhiteMat);
+      cabCeiling.position.set(0, 2.69, BUS.zFront + cabOpenDepth * 0.5);
+      cabShellGroup.add(cabCeiling);
+
+      // Rounded aerodynamic roof crown & tapered front brow (set cleanly behind frontFisheye lens at z = -3.54)
+      const roofCrown = new THREE.Mesh(new THREE.BoxGeometry(BUS.width - 0.16, 0.15, BUS.length - 0.28), roofCrownMat);
+      roofCrown.position.set(0, 2.79, 0.06);
       cabShellGroup.add(roofCrown);
-      const frontBrow = new THREE.Mesh(new THREE.BoxGeometry(BUS.width - 0.08, 0.22, 0.26), pearlWhiteMat);
-      frontBrow.position.set(0, 2.66, BUS.zFront + 0.14);
-      frontBrow.rotation.x = 0.22;
+      const frontBrow = new THREE.Mesh(new THREE.BoxGeometry(BUS.width - 0.10, 0.12, 0.20), pearlWhiteMat);
+      frontBrow.position.set(0, 2.74, BUS.zFront + 0.18);
+      frontBrow.rotation.x = 0.18;
       cabShellGroup.add(frontBrow);
 
       // Crisp Left & Right HKSM side livery panels
@@ -2850,23 +2871,77 @@
       lPlateFront.position.set(-0.48, 1.32, BUS.zFront - 0.022);
       cabShellGroup.add(lPlateFront);
 
-      // Tall Panoramic Front Windshield with sleek black perimeter frame & twin wiper blades
-      const windFrame = new THREE.Mesh(new THREE.BoxGeometry(BUS.width - 0.14, 1.16, 0.05), trimBlackMat);
-      windFrame.position.set(0, 2.08, BUS.zFront - 0.005);
-      cabShellGroup.add(windFrame);
+      // Tall Panoramic Open-Frame Front Windshield (thin perimeter trim bars + crystal-clear tinted glass + twin wipers)
+      const wfW = BUS.width - 0.14;
+      const wfTop = new THREE.Mesh(new THREE.BoxGeometry(wfW, 0.055, 0.05), trimBlackMat);
+      wfTop.position.set(0, 2.64, BUS.zFront - 0.005);
+      cabShellGroup.add(wfTop);
+      const wfBot = new THREE.Mesh(new THREE.BoxGeometry(wfW, 0.055, 0.05), trimBlackMat);
+      wfBot.position.set(0, 1.535, BUS.zFront - 0.005);
+      cabShellGroup.add(wfBot);
+      [-wfW / 2 + 0.03, wfW / 2 - 0.03].forEach((px) => {
+        const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.15, 0.06), trimBlackMat);
+        pillar.position.set(px, 2.09, BUS.zFront + 0.005);
+        cabShellGroup.add(pillar);
+      });
       const windshield = new THREE.Mesh(
-        new THREE.BoxGeometry(BUS.width - 0.24, 1.06, 0.06),
-        new THREE.MeshLambertMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.26, depthWrite: false })
+        new THREE.PlaneGeometry(wfW - 0.10, 1.06),
+        new THREE.MeshLambertMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide })
       );
-      windshield.position.set(0, 2.08, BUS.zFront - 0.015);
+      windshield.position.set(0, 2.09, BUS.zFront - 0.010);
       cabShellGroup.add(windshield);
       // Twin black windshield wipers parked cleanly along bottom of windshield
       [-0.42, 0.38].forEach((wx) => {
         const wiper = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.032, 0.03), trimBlackMat);
-        wiper.position.set(wx, 1.58, BUS.zFront - 0.032);
+        wiper.position.set(wx, 1.57, BUS.zFront - 0.032);
         wiper.rotation.z = 0.08;
         cabShellGroup.add(wiper);
       });
+
+      // Authentic HKSM Instructor Rectangular Folded Towel (車頭偏左長方毛巾) on front-left dashboard!
+      // Visible through the clear windshield in Front Fisheye Mirror (魚眼鏡), Driver View, and Chase View:
+      // Move 1: Corner 1 (Front-Left) touches kerb -> unwind left; Corner 2 (Back-Left) touches kerb -> STOP (~25-32cm tire clearance!)
+      const towelCanvas = document.createElement('canvas');
+      towelCanvas.width = 256;
+      towelCanvas.height = 128;
+      const tCtx = towelCanvas.getContext('2d');
+      tCtx.fillStyle = '#fffbeb'; // Bright warm cream terry towel
+      tCtx.fillRect(0, 0, 256, 128);
+      // Subtle terry cloth fold lines
+      tCtx.strokeStyle = 'rgba(180, 150, 100, 0.28)';
+      tCtx.lineWidth = 2;
+      for (let ty = 16; ty < 128; ty += 16) {
+        tCtx.beginPath(); tCtx.moveTo(0, ty); tCtx.lineTo(256, ty); tCtx.stroke();
+      }
+      // Crisp coral-orange stitched perimeter trim so the towel edges pop clearly in Front Fisheye Mirror
+      tCtx.strokeStyle = '#f97316';
+      tCtx.lineWidth = 10;
+      tCtx.strokeRect(5, 5, 246, 118);
+      // High-contrast Corner 1 (top-left = front-left) & Corner 2 (bottom-left = back-left) reference accents
+      tCtx.fillStyle = '#ef4444';
+      tCtx.fillRect(0, 0, 34, 34);
+      tCtx.fillStyle = '#2563eb';
+      tCtx.fillRect(0, 94, 34, 34);
+      tCtx.fillStyle = '#ffffff';
+      tCtx.font = 'bold 22px Arial, sans-serif';
+      tCtx.textAlign = 'center';
+      tCtx.textBaseline = 'middle';
+      tCtx.fillText('1', 17, 18);
+      tCtx.fillText('2', 17, 111);
+      const towelTex = new THREE.CanvasTexture(towelCanvas);
+      towelTex.anisotropy = 4;
+      const towelTopMat = new THREE.MeshBasicMaterial({ map: towelTex });
+      const towelSideMat = new THREE.MeshBasicMaterial({ color: 0xf97316 });
+      const towelMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(0.50, 0.032, 0.22),
+        [towelSideMat, towelSideMat, towelTopMat, towelSideMat, towelSideMat, towelSideMat]
+      );
+      towelMesh.position.set(-0.83, 1.56, -3.37); // x: -1.08..-0.58, z: -3.48..-3.26, top y: 1.576
+      busGroup.add(towelMesh);
+      busTowelGeom = {
+        c1: [-1.08, 1.56, -3.48], // 第一隻角 (Front-Left corner -> start unwinding left)
+        c2: [-1.08, 1.56, -3.26]  // 第二隻角 (Back-Left corner -> STOP!)
+      };
 
       // Rear Fascia Panel (with window, HKSM text, 學 plate & yellow YB 3570 plate)
       const rearFascia = new THREE.Mesh(
@@ -2908,12 +2983,12 @@
         busGroup.add(bl);
       });
 
-      // Clean Driver View Dashboard & Subtle Left-Corner Reference Pin
-      const dashLip = new THREE.Mesh(new THREE.BoxGeometry(BUS.width - 0.1, 0.1, 0.42), new THREE.MeshLambertMaterial({ color: 0x1e293b }));
-      dashLip.position.set(0, 1.05, BUS.zFront + 0.22);
+      // Clean Driver View Dashboard (sits flush underneath the 3D folded instructor towel) & Subtle Left-Corner Reference Pin
+      const dashLip = new THREE.Mesh(new THREE.BoxGeometry(BUS.width - 0.1, 0.10, 0.54), new THREE.MeshLambertMaterial({ color: 0x1e293b }));
+      dashLip.position.set(0, 1.48, BUS.zFront + 0.28);
       driverDashGroup.add(dashLip);
-      const leftCornerPin = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.20, 10), stripeMat);
-      leftCornerPin.position.set(-BUS.halfWidth + 0.12, 1.15, BUS.zFront + 0.08);
+      const leftCornerPin = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.18, 10), stripeMat);
+      leftCornerPin.position.set(-BUS.halfWidth + 0.12, 1.58, BUS.zFront + 0.08);
       driverDashGroup.add(leftCornerPin);
 
       // Authentic tall black HKSM commercial twin-pane wing mirrors on curved stalks
@@ -2928,7 +3003,7 @@
         ? { fx: 0.80, fy: 0.72, rx: 0.80, ry: 0.76, highRy: null, sideY: 0.90, sideZs: [-1.72], dashY: 1.03, dashZ: BUS.zFront + 0.30, dashX: 0.44 }
         : currentVehicleId === 'car'
           ? { fx: 0.80, fy: 0.66, rx: 0.80, ry: 0.72, highRy: null, sideY: 0.74, sideZs: [-1.18], dashY: 0.93, dashZ: -0.84, dashX: 0.40 }
-          : { fx: 1.00, fy: 0.72, rx: 1.00, ry: 0.85, highRy: null, sideY: 1.08, sideZs: [-2.65, 1.15], dashY: 1.12, dashZ: BUS.zFront + 0.28, dashX: 0.58 };
+          : { fx: 1.00, fy: 0.72, rx: 1.00, ry: 0.85, highRy: null, sideY: 1.08, sideZs: [-2.65, 1.15], dashY: 1.55, dashZ: BUS.zFront + 0.28, dashX: 0.58 };
 
     [-1, 1].forEach((sideSign) => {
       const mat = sideSign < 0 ? leftSignalMat : rightSignalMat;
@@ -3089,7 +3164,7 @@
     }
 
     if (ms.frontFisheye) {
-      mirrorCams.frontFisheye = new THREE.PerspectiveCamera(ms.frontFisheye.fov, 1.0, 0.25, 140);
+      mirrorCams.frontFisheye = new THREE.PerspectiveCamera(ms.frontFisheye.fov, 1.0, 0.18, 140);
       mirrorCams.frontFisheye.position.set(...ms.frontFisheye.pos);
       // World forward (-Z) points UP in mirror -> TOP = road/kerb ahead, BOTTOM = front bumper, LEFT = left, RIGHT = right
       mirrorCams.frontFisheye.up.set(0, 0, -1);
@@ -9523,6 +9598,36 @@
     return { state: 'approaching', xTop, xBot };
   }
 
+  // Live 3D perspective ray from the Front Fisheye Mirror (魚眼鏡) through the front-left dashboard rectangular towel
+  // Corner 1 (第一隻角) & Corner 2 (第二隻角) onto the Right Kerbstone top plane during 3-Point Turn Move 1
+  function getFrontTowelKerbCue(kerbInnerX, kerbH = 0.21) {
+    if (!busTowelGeom || !BUS.mirrors || !BUS.mirrors.frontFisheye) {
+      return { state: 'approaching', x1: -Infinity, x2: -Infinity };
+    }
+    // Active once the bus nose is turning right toward the right kerb (+X) during Move 1
+    if (Math.cos(busState.heading) <= 0.30) {
+      return { state: 'approaching', x1: -Infinity, x2: -Infinity };
+    }
+    const cam = BUS.mirrors.frontFisheye.pos;
+    const projWorldX = (pt) => {
+      const denom = pt[1] - cam[1];
+      if (Math.abs(denom) < 1e-4) return -Infinity;
+      const t = (kerbH - cam[1]) / denom;
+      const lx = cam[0] + t * (pt[0] - cam[0]);
+      const lz = cam[2] + t * (pt[2] - cam[2]);
+      return localToWorld(lx, lz).x;
+    };
+    const x1 = projWorldX(busTowelGeom.c1);
+    const x2 = projWorldX(busTowelGeom.c2);
+    if (x2 >= kerbInnerX) {
+      return { state: 'corner2', x1, x2 };
+    }
+    if (x1 >= kerbInnerX) {
+      return { state: 'corner1', x1, x2 };
+    }
+    return { state: 'approaching', x1, x2 };
+  }
+
   function addHksmStripedPole(x, z, height) {
     const h = height || 1.45;
     const g = new THREE.Group();
@@ -10428,11 +10533,16 @@
         examNextTurn.textContent = threePtState.lastResultText;
         examRoadTip.textContent = 'Click Standard / Tight Pro / Wide Warm-up on the right to start another 3-Point Turn run!';
       } else if (threePtState.phase === 'move1') {
-        const sigHint = threePtState.signaledRight ? '' : 'Signal Right (E) & ';
-        examNextTurn.textContent = threePtState.rightClearCm < 65
-          ? `✋ MOVE 1/3: Right Kerb ${threePtState.rightClearCm}cm — Stop cleanly & shift to R!`
-          : `↱ MOVE 1/3: ${sigHint}Steer FULL RIGHT across road (R Kerb: ${threePtState.rightClearCm}cm)`;
-        examRoadTip.textContent = `Avoid dry steering (扭死軚: ${threePtState.drySteerCount}) — watch Front Fisheye Mirror (F) & stop cleanly before right kerb.`;
+        const sigHint = threePtState.signaledRight ? '' : '打右燈 (E) · ';
+        const towelCue = getFrontTowelKerbCue(tp.halfW, 0.21);
+        if (towelCue.state === 'corner2' || threePtState.rightClearCm <= 28) {
+          examNextTurn.textContent = `✋ 第一手：毛巾第二角掂石壆 — 立即停車入 R 波！（前轆距石壆 ${threePtState.rightClearCm}cm）`;
+        } else if (towelCue.state === 'corner1') {
+          examNextTurn.textContent = `🔄 第一手：魚眼鏡毛巾第一角掂石壆 — 即刻邊慢行邊回左軚！（前轆 ${threePtState.rightClearCm}cm）`;
+        } else {
+          examNextTurn.textContent = `↱ 第一手：${sigHint}扭盡右軚，望魚眼鏡車內毛巾（前轆距石壆 ${threePtState.rightClearCm}cm）`;
+        }
+        examRoadTip.textContent = `望魚眼鏡 (F)：車頭偏左長方毛巾「第一隻角」掂右石壆就邊行邊回左軚，「第二隻角」掂石壆即停（扭死軚: ${threePtState.drySteerCount}）。`;
       } else if (threePtState.phase === 'move2') {
         const mudCue = getRightMudguardKerbCue(-tp.halfW, 0.28, 0.21);
         if (mudCue.state === 'passed' || threePtState.leftClearCm <= 32) {
@@ -11214,11 +11324,16 @@
           : `▲ STAGE 1 ✓ — Clear the bay mouth & straighten on this road to begin 3-Point Turn right here!`;
         examRoadTip.textContent = `Clear the bay corner pole cleanly, then start your 3-Point Turn immediately on the same road (or pull straight across & shift to R).`;
       } else if (partBState.phase === 's2_move1') {
-        const sigHint = partBState.s2SignaledRight ? '' : 'Signal Right (E) & ';
-        examNextTurn.textContent = partBState.tpRightClearCm < 65
-          ? `STAGE 2 · ✋ MOVE 1/3: Right Kerb ${partBState.tpRightClearCm}cm — Stop & shift to R!`
-          : `STAGE 2 · ↱ MOVE 1/3: ${sigHint}Steer FULL RIGHT across road (R Kerb: ${partBState.tpRightClearCm}cm)`;
-        examRoadTip.textContent = `Use the Front Fisheye Mirror (F) to stop ~30cm short of the right kerb; avoid dry steering (扭死軚: ${partBState.s2DrySteer}).`;
+        const sigHint = partBState.s2SignaledRight ? '' : '打右燈 (E) · ';
+        const towelCue = getFrontTowelKerbCue(pb.tpRightX, 0.21);
+        if (towelCue.state === 'corner2' || partBState.tpRightClearCm <= 28) {
+          examNextTurn.textContent = `STAGE 2 · ✋ 毛巾第二角掂石壆 — 立即停車入 R 波！（前轆距石壆 ${partBState.tpRightClearCm}cm）`;
+        } else if (towelCue.state === 'corner1') {
+          examNextTurn.textContent = `STAGE 2 · 🔄 魚眼鏡毛巾第一角掂石壆 — 即刻邊慢行邊回左軚！（前轆 ${partBState.tpRightClearCm}cm）`;
+        } else {
+          examNextTurn.textContent = `STAGE 2 · ↱ 第一手：${sigHint}扭盡右軚，望魚眼鏡車內毛巾（前轆距石壆 ${partBState.tpRightClearCm}cm）`;
+        }
+        examRoadTip.textContent = `望魚眼鏡 (F)：車頭偏左長方毛巾「第一隻角」掂右石壆就邊行邊回左軚，「第二隻角」掂石壆即停（扭死軚: ${partBState.s2DrySteer}）。`;
       } else if (partBState.phase === 's2_move2') {
         const mudCue = getRightMudguardKerbCue(pb.tpLeftX, 0.28, 0.21);
         if (mudCue.state === 'passed' || partBState.tpLeftClearCm <= 32) {
