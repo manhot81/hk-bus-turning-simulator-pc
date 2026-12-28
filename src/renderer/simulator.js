@@ -627,6 +627,7 @@
   let cabShellGroup = null;
   let driverDashGroup = null;
   let roadGroup = null;
+  let groundMesh = null;
   let trafficGroup = null;
   let trafficCars = [];
   let refsGroup = null;
@@ -688,6 +689,7 @@
     autoGear: 1,
     shiftTimer: 0,
     creepArmed: false,
+    runStarted: false,
     accelMps2: 0,
     pitchRad: 0,
     peakBrakeForHiss: 0,
@@ -709,6 +711,7 @@
     busState.autoGear = 1;
     busState.shiftTimer = 0;
     busState.creepArmed = false;
+    busState.runStarted = false;
     busState.accelMps2 = 0;
     busState.pitchRad = 0;
     busState.peakBrakeForHiss = 0;
@@ -9565,6 +9568,20 @@
     return map[vehId] || map.bus;
   }
 
+  function applyHksmYardDrainageSlope(yardGrade = 0.030) {
+    // Tilt a co-planar grass surround inside roadGroup so the downhill (+Z) half of the yard never sinks under flat world grass
+    if (groundMesh) groundMesh.visible = false;
+    const yardGrass = new THREE.Mesh(
+      new THREE.PlaneGeometry(4000, 4000),
+      new THREE.MeshLambertMaterial({ color: 0x3a6b48, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 4 })
+    );
+    yardGrass.rotation.x = -Math.PI / 2;
+    yardGrass.position.set(0, -0.12, 0);
+    roadGroup.add(yardGrass);
+    roadGroup.rotation.x = Math.atan(yardGrade);
+    return yardGrade;
+  }
+
   function buildHksmLParkScenario(sc) {
     const zCfg = LPARK_ZONES[activeLParkZone] || LPARK_ZONES.left_approach;
     const side = zCfg.side; // -1 = Left L-Bay (x in [-bayD, 0]), +1 = Right L-Bay (x in [0, +bayD])
@@ -9764,6 +9781,8 @@
       [{ x: oppX + side * 0.18, z: aisleZMax }, { x: oppX + side * 0.18, z: aisleZMin }]
     ];
 
+    const yardGrade = applyHksmYardDrainageSlope(0.030); // Authentic HKSM Sha Tin ~3.0% (1:33) forward uphill drainage slope
+
     return {
       sc,
       leftCurb,
@@ -9772,6 +9791,8 @@
       yellowLines,
       doubleWhiteLines: [],
       isHksmLPark: true,
+      yardGrade,
+      getElevationAndSlope: (x, z) => ({ y: -yardGrade * z, gradX: 0, gradZ: -yardGrade }),
       lPark: {
         side,
         bayW,
@@ -9950,7 +9971,7 @@
     }
     if (examSignalRow) examSignalRow.classList.add('hidden');
     if (examRouteTag) {
-      examRouteTag.textContent = `HKSM L位泊車 · L-PARKING (${lp.side < 0 ? 'LEFT BAY' : 'RIGHT BAY'} · ${lp.bayW.toFixed(2)}m × ${lp.bayD.toFixed(1)}m)`;
+      examRouteTag.textContent = `HKSM L位泊車 · L-PARKING (${lp.side < 0 ? 'LEFT BAY' : 'RIGHT BAY'} · +3% 排水微斜)`;
     }
     if (examProgressText) {
       examProgressText.textContent = `Pass: ${lParkState.passes} · Moves: ${lParkState.moves} · Hits: ${lParkState.hits}`;
@@ -10147,6 +10168,8 @@
       [{ x: halfW - 0.18, z: zMax }, { x: halfW - 0.18, z: zMin }]
     ];
 
+    const yardGrade = applyHksmYardDrainageSlope(0.030); // Authentic HKSM Sha Tin ~3.0% (1:33) forward uphill drainage slope
+
     return {
       sc,
       leftCurb,
@@ -10155,6 +10178,8 @@
       yellowLines,
       doubleWhiteLines: [],
       isHksm3Pt: true,
+      yardGrade,
+      getElevationAndSlope: (x, z) => ({ y: -yardGrade * z, gradX: 0, gradZ: -yardGrade }),
       threePt: {
         preset: zCfg.mode,
         roadW,
@@ -10329,7 +10354,7 @@
     }
     if (examSignalRow) examSignalRow.classList.add('hidden');
     if (examRouteTag) {
-      examRouteTag.textContent = `HKSM 窄路掉頭 · 3-POINT TURN (${tp.roadW.toFixed(1)}m · ${tp.spec.label})`;
+      examRouteTag.textContent = `HKSM 窄路掉頭 · 3-POINT TURN (${tp.roadW.toFixed(1)}m · +3% 排水微斜)`;
     }
     if (examProgressText) {
       examProgressText.textContent = `Move: ${threePtState.moves}/3 · Turn: ${threePtState.turnedDeg}° · Hits: ${threePtState.hits}`;
@@ -10649,6 +10674,8 @@
       [{ x: oppX + side * 0.18, z: tpZMin + 0.5 }, { x: oppX + side * 0.18, z: aisleZMax }]
     ];
 
+    const yardGrade = applyHksmYardDrainageSlope(0.030); // Authentic HKSM Sha Tin ~3.0% (1:33) forward uphill drainage slope
+
     return {
       sc,
       leftCurb,
@@ -10657,6 +10684,8 @@
       yellowLines,
       doubleWhiteLines: [],
       isHksmPartB: true,
+      yardGrade,
+      getElevationAndSlope: (x, z) => ({ y: -yardGrade * z, gradX: 0, gradZ: -yardGrade }),
       partB: {
         side,
         preset: zCfg.mode,
@@ -10958,7 +10987,7 @@
         : (partBState.phase === 's2_transit'
           ? 'STAGE 1 ✓ → DRIVE TO STAGE 2'
           : (partBState.phase === 'passed' ? 'PART B COMPLETE' : 'STAGE 2/2 · 窄路掉頭'));
-      examRouteTag.textContent = `HKSM 乙部綜合試 · ${stageTag}`;
+      examRouteTag.textContent = `HKSM 乙部綜合試 · ${stageTag} (+3% 排水微斜)`;
     }
     if (examProgressText) {
       if (!partBState.s1Done) {
@@ -11017,6 +11046,8 @@
   function buildScenario(sc) {
     try {
       while (roadGroup.children.length > 0) roadGroup.remove(roadGroup.children[0]);
+      roadGroup.rotation.set(0, 0, 0);
+      if (groundMesh) groundMesh.visible = true;
       clearTraffic();
 
       if (sc && sc.isGiveWay) {
@@ -11440,11 +11471,17 @@
     const absSpeed = Math.abs(busState.speed);
     const speedKmh = absSpeed * 3.6;
 
+    // Arm runStarted on first pedal/movement input so gentle ~3% drainage slopes stay cleanly parked at spawn,
+    // then apply full real drainage gravity throughout the run (steep 1:10 hills always apply gravity immediately).
+    if (rawGasPedal > 0.03 || rawBrakePedal > 0.03 || quickRev || absSpeed > 0.05) {
+      busState.runStarted = true;
+    }
+
     // Road gradient physics: positive slope = uphill (gravity pulls backward); negative = downhill
     const slope = Number.isFinite(slopeAlongHeading) ? slopeAlongHeading : 0;
     const sinSlope = slope / Math.hypot(1, slope);
     const gradeAccel = -9.81 * sinSlope;
-    const onSlope = Math.abs(gradeAccel) > 0.04;
+    const onSlope = Math.abs(gradeAccel) > 0.04 && (Math.abs(gradeAccel) >= 0.45 || busState.runStarted);
 
     // Brake-override: pressing brake cuts throttle demand just like modern drive-by-wire cars & buses
     const brakeActiveInput = rawBrakePedal > 0.02;
@@ -12812,6 +12849,7 @@
       );
       grass.rotation.x = -Math.PI / 2;
       grass.position.set(-1200, -0.12, 300);
+      groundMesh = grass;
       scene.add(grass);
 
       roadGroup = new THREE.Group();
