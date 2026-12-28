@@ -377,14 +377,14 @@
     lastResultText: ''
   };
 
-  // Quick-spawn modes for Scenario 20: HKSM Part B Combined Exam (沙田實場乙部綜合試：右邊L位泊車 → 9.1m×25m 窄路掉頭)
+  // Quick-spawn modes for Scenario 20: HKSM Part B Combined Exam (沙田實場乙部綜合試：由上往下駛入 → 退左入左L位 → 左轉出位 9.1m×25m 掉頭)
   const PARTB_ZONES = {
-    right_standard: { id: 'right_standard', label: '1. 沙田實場 · 右L泊位 + 9.1m掉頭 (Right Bay)',  side: 1,  mode: 'standard', jumpStage2: false },
-    stage2_jump:    { id: 'stage2_jump',    label: '2. 沙田實場 · 直跳第二關 9.1m掉頭 (Stage 2)',    side: 1,  mode: 'standard', jumpStage2: true },
-    right_tight:    { id: 'right_tight',    label: '3. 進階挑戰 · 右L泊位 + 8.8m收窄掉頭 (Tight)',  side: 1,  mode: 'tight',    jumpStage2: false },
-    left_standard:  { id: 'left_standard',  label: '4. 左L泊位練習 · Left L + 9.1m掉頭 (Mirror)',   side: -1, mode: 'standard', jumpStage2: false }
+    left_standard:  { id: 'left_standard',  label: '1. 沙田實場 · 左L泊位 + 9.1m掉頭 (Left Bay)',   side: -1, mode: 'standard', jumpStage2: false },
+    stage2_jump:    { id: 'stage2_jump',    label: '2. 沙田實場 · 直跳第二關 9.1m掉頭 (Stage 2)',    side: -1, mode: 'standard', jumpStage2: true },
+    left_tight:     { id: 'left_tight',     label: '3. 進階挑戰 · 左L泊位 + 8.8m收窄掉頭 (Tight)',  side: -1, mode: 'tight',    jumpStage2: false },
+    right_standard: { id: 'right_standard', label: '4. 右L泊位練習 · Right L + 9.1m掉頭 (Mirror)',  side: 1,  mode: 'standard', jumpStage2: false }
   };
-  let activePartBZone = 'right_standard';
+  let activePartBZone = 'left_standard';
   const partBState = {
     phase: 's1_approach', // 's1_approach' | 's1_reversing' | 's1_in_bay' | 's2_transit' | 's2_move1' | 's2_move2' | 's2_move3' | 'passed'
     s1Moves: 0,
@@ -10453,8 +10453,8 @@
   }
 
   function buildHksmPartBScenario(sc) {
-    const zCfg = PARTB_ZONES[activePartBZone] || PARTB_ZONES.right_standard;
-    const side = zCfg.side; // +1 = Authentic Sha Tin Right L-Bay row (corridor on -X), -1 = Left L-Bay mirror
+    const zCfg = PARTB_ZONES[activePartBZone] || PARTB_ZONES.left_standard;
+    const side = zCfg.side; // -1 = Authentic Sha Tin top-down entry (Left L-Bay row, continuous right kerb), +1 = Right L-Bay mirror
     const lSpec = getLParkSpecs(currentVehicleId);
     const tpSpec = getThreePtSpecs(currentVehicleId, zCfg.mode);
 
@@ -10583,8 +10583,8 @@
     bayAsphalt.position.set(bayCenterX, 0.002, 0);
     roadGroup.add(bayAsphalt);
 
-    // Neighboring Sha Tin Right/Left Parking Bay Row along the rest of the 21.4m bay block (visual bays + parked white HKSM vehicles)
-    const neighborBlockZMin = Math.max(tpDeadEndZ + 2.0, -halfBayW - bayW * 1.15);
+    // Neighboring Sha Tin Left-Side Parking Bay Row along the rest of the 21.4m bay block (top-down entry: empty bays near entry +Z, 2 parked vehicles ahead -Z)
+    const neighborBlockZMin = Math.max(tpDeadEndZ + 1.2, -halfBayW - bayW * 2.5);
     const neighborBlockZMax = aisleZMax - 0.4;
     const neighborApron = new THREE.Mesh(
       new THREE.PlaneGeometry(bayD, neighborBlockZMax - neighborBlockZMin),
@@ -10594,15 +10594,21 @@
     neighborApron.position.set(bayCenterX, 0.001, (neighborBlockZMin + neighborBlockZMax) / 2);
     roadGroup.add(neighborApron);
 
-    // Paint neighboring bay divider lines & place 2 realistic white parked training vehicles south of the target bay
-    const parkedBayIndices = [0, 1];
+    // Paint empty neighbor bay dividers near entry (+Z side)
     for (let bi = 0; bi < 3; bi++) {
-      const bzCenter = halfBayW + 0.35 + bayW * (bi + 0.5);
       const bzEnd = halfBayW + 0.35 + bayW * (bi + 1);
       if (bzEnd <= aisleZMax - 0.2) {
         addFlatLine(side * 0.45, bzEnd, side * (bayD - 0.15), bzEnd, 0.10, whiteMat, 0.022);
-        if (parkedBayIndices.includes(bi) && !isDD12) {
-          addParkedYardVehicle(side * (bayD * 0.56), bzCenter, -side);
+      }
+    }
+    // Paint neighbor bay dividers ahead (-Z side) & place 2 realistic white parked training vehicles setback >2.3m behind kerb (clear of Move 2 overhang!)
+    for (let bi = 0; bi < 2; bi++) {
+      const bzCenter = -(halfBayW + 0.35 + bayW * (bi + 0.5));
+      const bzEnd = -(halfBayW + 0.35 + bayW * (bi + 1));
+      if (bzEnd >= tpDeadEndZ + 1.2) {
+        addFlatLine(side * 0.45, bzEnd, side * (bayD - 0.15), bzEnd, 0.10, whiteMat, 0.022);
+        if (!isDD12) {
+          addParkedYardVehicle(side * (bayD * 0.65), bzCenter, -side);
         }
       }
     }
@@ -10750,8 +10756,8 @@
       pier.position.set(px, 3.1, 0);
       flyoverGroup.add(pier);
     });
-    flyoverGroup.position.set(tpLeftX + 1.5, 0, tpDeadEndZ + 2.5);
-    flyoverGroup.rotation.y = 0.78; // ~45° SW-to-NE diagonal overpass matching satellite photo-1.jpg
+    flyoverGroup.position.set(tpRightX - 1.5, 0, aisleZMax - 2.5);
+    flyoverGroup.rotation.y = 0.78; // ~45° diagonal overpass across entry-right corner matching top-down entry in satellite photo-1.jpg
     roadGroup.add(flyoverGroup);
 
     // Red/White Striped Corner Poles (L-Bay mouth/back) & Setback 3-Point Turn Outer Marker Poles (1.55m behind low kerb for authentic bus overhang sweep)
@@ -10875,7 +10881,7 @@
   }
 
   function spawnAtPartBZone(zoneId) {
-    const zCfg = PARTB_ZONES[zoneId] || PARTB_ZONES.right_standard;
+    const zCfg = PARTB_ZONES[zoneId] || PARTB_ZONES.left_standard;
     activePartBZone = zCfg.id;
 
     if (!roadData || !roadData.isHksmPartB || !roadData.partB || roadData.partB.side !== zCfg.side || roadData.partB.preset !== zCfg.mode) {
@@ -11587,7 +11593,7 @@
     }
     if (isPartB) {
       setFisheyeEnabled(true);
-      spawnAtPartBZone(activePartBZone || 'right_standard');
+      spawnAtPartBZone(activePartBZone || 'left_standard');
       return;
     }
 
