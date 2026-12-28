@@ -377,14 +377,14 @@
     lastResultText: ''
   };
 
-  // Quick-spawn modes for Scenario 20: HKSM Part B Combined Exam (乙部綜合試：L位泊車 → 窄路掉頭)
+  // Quick-spawn modes for Scenario 20: HKSM Part B Combined Exam (沙田實場乙部綜合試：右邊L位泊車 → 9.1m×25m 窄路掉頭)
   const PARTB_ZONES = {
-    left_standard:  { id: 'left_standard',  label: '1. Full Exam · Left L + Standard 3-Pt (左L+標準掉頭)',  side: -1, mode: 'standard', jumpStage2: false },
-    left_tight:     { id: 'left_tight',     label: '2. Pro Exam · Left L + Tight 3-Pt (左L+收窄掉頭)',      side: -1, mode: 'tight',    jumpStage2: false },
-    right_standard: { id: 'right_standard', label: '3. Full Exam · Right L + Standard 3-Pt (右L+標準掉頭)', side: 1,  mode: 'standard', jumpStage2: false },
-    stage2_jump:    { id: 'stage2_jump',    label: '4. Jump to Stage 2 · 3-Pt Turn (跳至第二關掉頭)',       side: -1, mode: 'standard', jumpStage2: true }
+    right_standard: { id: 'right_standard', label: '1. 沙田實場 · 右L泊位 + 9.1m掉頭 (Right Bay)',  side: 1,  mode: 'standard', jumpStage2: false },
+    stage2_jump:    { id: 'stage2_jump',    label: '2. 沙田實場 · 直跳第二關 9.1m掉頭 (Stage 2)',    side: 1,  mode: 'standard', jumpStage2: true },
+    right_tight:    { id: 'right_tight',    label: '3. 進階挑戰 · 右L泊位 + 8.8m收窄掉頭 (Tight)',  side: 1,  mode: 'tight',    jumpStage2: false },
+    left_standard:  { id: 'left_standard',  label: '4. 左L泊位練習 · Left L + 9.1m掉頭 (Mirror)',   side: -1, mode: 'standard', jumpStage2: false }
   };
-  let activePartBZone = 'left_standard';
+  let activePartBZone = 'right_standard';
   const partBState = {
     phase: 's1_approach', // 's1_approach' | 's1_reversing' | 's1_in_bay' | 's2_transit' | 's2_move1' | 's2_move2' | 's2_move3' | 'passed'
     s1Moves: 0,
@@ -9615,7 +9615,7 @@
     const map = {
       car:  { bayW: 2.75, bayD: 5.50, aisleW: 6.50, readyLat: 3.65, readyRz: -3.65, approachZ: 12.5, label: 'Class 1 · 4-Door Car' },
       van:  { bayW: 2.85, bayD: 5.80, aisleW: 6.80, readyLat: 3.55, readyRz: -3.45, approachZ: 13.0, label: 'Class 2 · HiAce Van' },
-      bus:  { bayW: 3.50, bayD: 8.20, aisleW: 9.80, readyLat: 4.25, readyRz: -4.10, approachZ: 15.5, label: 'Class 4/9 · 7m Bus' },
+      bus:  { bayW: 3.50, bayD: 7.80, aisleW: 9.10, readyLat: 4.15, readyRz: -4.05, approachZ: 12.5, label: 'Class 4/9 · 7m Bus' },
       dd12: { bayW: 4.20, bayD: 13.50, aisleW: 15.80, readyLat: 8.50, readyRz: -6.75, approachZ: 20.5, label: 'Class 17 · 12m Double-Deck' }
     };
     return map[vehId] || map.bus;
@@ -10058,7 +10058,7 @@
     const table = {
       car:  { standard: 7.8,  tight: 7.3,  wide: 9.0,  startOff: 0.50, label: 'Class 1 · 4-Door Car' },
       van:  { standard: 8.0,  tight: 7.4,  wide: 9.2,  startOff: 0.55, label: 'Class 2 · HiAce Van' },
-      bus:  { standard: 10.8, tight: 10.0, wide: 12.2, startOff: 0.75, label: 'Class 4/9 · 7m Bus' },
+      bus:  { standard: 9.1,  tight: 8.8,  wide: 10.8, startOff: 0.55, label: 'Class 4/9 · 7m Bus' },
       dd12: { standard: 17.5, tight: 16.4, wide: 19.2, startOff: 1.35, label: 'Class 17 · 12m Double-Deck' }
     };
     const row = table[vehId] || table.bus;
@@ -10453,27 +10453,31 @@
   }
 
   function buildHksmPartBScenario(sc) {
-    const zCfg = PARTB_ZONES[activePartBZone] || PARTB_ZONES.left_standard;
-    const side = zCfg.side; // -1 = Left L-Bay (road on +X), +1 = Right L-Bay (road on -X)
+    const zCfg = PARTB_ZONES[activePartBZone] || PARTB_ZONES.right_standard;
+    const side = zCfg.side; // +1 = Authentic Sha Tin Right L-Bay row (corridor on -X), -1 = Left L-Bay mirror
     const lSpec = getLParkSpecs(currentVehicleId);
     const tpSpec = getThreePtSpecs(currentVehicleId, zCfg.mode);
 
     const bayW = lSpec.bayW;
     const bayD = lSpec.bayD;
     const halfBayW = bayW / 2;
-    // Single unified HKSM Part B yard road width right in front of the L-bay (authentic compact exam area!)
+    // Satellite-measured HKSM Sha Tin real-scale corridor width (9.1m for 7m Bus, 8.8m Tight Pro)
     const roadW = tpSpec.width;
     const aisleW = roadW;
 
-    // Single compact yard:
-    // - L-Bay opens directly onto the road at z in [-halfBayW, +halfBayW]
-    // - 3-Point Turn is performed IMMEDIATELY on the same road right outside/north of the L-Bay
-    // - Dead-End Barrier sits just ahead (tpDeadEndZ); Green Finish Gate sits right behind on the South side (tpExitGateZ)
-    const aisleZMax = Math.max(25.0, lSpec.approachZ + 10.5);
-    const tpDeadEndZ = -(halfBayW + Math.max(17.5, BUS.length * 2.55));
-    const tpZMin = tpDeadEndZ - 4.2;
-    const tpTurnCenterZ = -(halfBayW + Math.max(7.5, BUS.length * 1.15));
-    const tpExitGateZ = halfBayW + Math.max(8.5, BUS.length * 1.25);
+    // Authentic HKSM Sha Tin 25.0m corridor length (scaled up automatically for 12m Double-Decker):
+    // - South entrance at aisleZMax (+11.5m for 7m Bus), North dead-end at tpDeadEndZ (-13.5m for 7m Bus) -> exact 25.0m!
+    // - Target L-Bay sits at z in [-halfBayW, +halfBayW] with neighboring bays to the South (just like the satellite map)
+    // - 3-Point Turn is performed immediately on the same 9.1m x 25.0m road right outside the L-Bay
+    const isDD12 = currentVehicleId === 'dd12';
+    const aisleZMax = isDD12 ? Math.max(24.0, lSpec.approachZ + 7.5) : 11.5;
+    const tpDeadEndZ = isDD12 ? -(halfBayW + 25.5) : -13.5;
+    const tpZMin = tpDeadEndZ - 3.6;
+    const tpTurnCenterZ = isDD12 ? -(halfBayW + 12.0) : -6.2;
+    const tpExitGateZ = isDD12 ? (halfBayW + 14.0) : 7.8;
+    const corridorLenM = Math.round(aisleZMax - tpDeadEndZ);
+    const spawnApproachZ = Math.min(lSpec.approachZ, aisleZMax - BUS.length * 0.56);
+    const stage2SpawnZ = Math.max(tpDeadEndZ + BUS.length * 1.45, -(halfBayW + 1.8));
 
     const tpLeftX = side < 0 ? 0 : -roadW;
     const tpRightX = side < 0 ? roadW : 0;
@@ -10529,13 +10533,44 @@
       roadGroup.add(b);
     };
 
+    // Static parked white HKSM training van/bus in neighboring bays (matches satellite photo-1.jpg)
+    const addParkedYardVehicle = (vx, vz, facingX) => {
+      const g = new THREE.Group();
+      const bodyW = 2.05, bodyL = 5.4, bodyH = 2.25;
+      const whiteBody = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
+      const darkGlass = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+      const orangeBand = new THREE.MeshLambertMaterial({ color: 0xf97316 });
+      const tireMat = new THREE.MeshLambertMaterial({ color: 0x0f172a });
+      const lower = new THREE.Mesh(new THREE.BoxGeometry(bodyL, 1.05, bodyW), whiteBody);
+      lower.position.y = 0.85;
+      g.add(lower);
+      const upper = new THREE.Mesh(new THREE.BoxGeometry(bodyL - 0.15, 0.92, bodyW - 0.06), whiteBody);
+      upper.position.y = 1.82;
+      g.add(upper);
+      const win = new THREE.Mesh(new THREE.BoxGeometry(bodyL - 0.55, 0.62, bodyW + 0.02), darkGlass);
+      win.position.y = 1.78;
+      g.add(win);
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(bodyL + 0.02, 0.16, bodyW + 0.02), orangeBand);
+      stripe.position.y = 1.18;
+      g.add(stripe);
+      [[-1.65, -bodyW * 0.48], [-1.65, bodyW * 0.48], [1.65, -bodyW * 0.48], [1.65, bodyW * 0.48]].forEach(([wx, wz]) => {
+        const t = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.24, 12), tireMat);
+        t.rotation.x = Math.PI / 2;
+        t.position.set(wx, 0.36, wz);
+        g.add(t);
+      });
+      g.position.set(vx, 0, vz);
+      g.rotation.y = facingX < 0 ? Math.PI : 0;
+      roadGroup.add(g);
+    };
+
     // Compact HKSM Part B compound surround pad
     const surround = new THREE.Mesh(new THREE.PlaneGeometry(140, 140), compoundMat);
     surround.rotation.x = -Math.PI / 2;
     surround.position.set(tpCenterX, -0.025, (aisleZMax + tpZMin) / 2);
     roadGroup.add(surround);
 
-    // 1. Single Straight Unified Part B Road Asphalt (z in [tpZMin, aisleZMax], exact width = roadW)
+    // 1. Single Straight Unified Sha Tin Part B Road Asphalt (exact 9.1m x 25.0m for 7m Bus)
     const fullLen = aisleZMax - tpZMin;
     const roadMesh = new THREE.Mesh(new THREE.PlaneGeometry(roadW, fullLen), asphaltMat);
     roadMesh.rotation.x = -Math.PI / 2;
@@ -10547,6 +10582,32 @@
     bayAsphalt.rotation.x = -Math.PI / 2;
     bayAsphalt.position.set(bayCenterX, 0.002, 0);
     roadGroup.add(bayAsphalt);
+
+    // Neighboring Sha Tin Right/Left Parking Bay Row along the rest of the 21.4m bay block (visual bays + parked white HKSM vehicles)
+    const neighborBlockZMin = Math.max(tpDeadEndZ + 2.0, -halfBayW - bayW * 1.15);
+    const neighborBlockZMax = aisleZMax - 0.4;
+    const neighborApron = new THREE.Mesh(
+      new THREE.PlaneGeometry(bayD, neighborBlockZMax - neighborBlockZMin),
+      new THREE.MeshLambertMaterial({ color: 0x3b4758 })
+    );
+    neighborApron.rotation.x = -Math.PI / 2;
+    neighborApron.position.set(bayCenterX, 0.001, (neighborBlockZMin + neighborBlockZMax) / 2);
+    roadGroup.add(neighborApron);
+
+    // Paint neighboring bay divider lines & place 2 realistic white parked training vehicles south of the target bay
+    const parkedBayIndices = [0, 1];
+    for (let bi = 0; bi < 3; bi++) {
+      const bzCenter = halfBayW + 0.35 + bayW * (bi + 0.5);
+      const bzEnd = halfBayW + 0.35 + bayW * (bi + 1);
+      if (bzEnd <= aisleZMax - 0.2) {
+        addFlatLine(side * 0.45, bzEnd, side * (bayD - 0.15), bzEnd, 0.10, whiteMat, 0.022);
+        if (parkedBayIndices.includes(bi) && !isDD12) {
+          addParkedYardVehicle(side * (bayD * 0.56), bzCenter, -side);
+        }
+      }
+    }
+    // Back boundary kerb of the full parking bay row
+    addFlatLine(bayBackX, neighborBlockZMin, bayBackX, neighborBlockZMax, 0.14, whiteMat, 0.022);
 
     const bayTint = new THREE.Mesh(new THREE.PlaneGeometry(bayD - 0.36, bayW - 0.36), bayTintMat);
     bayTint.rotation.x = -Math.PI / 2;
@@ -10587,19 +10648,19 @@
     // Subtle amber Ready-R reference cue line across the approach road
     addFlatLine(-side * 0.15, lSpec.readyRz, -side * (roadW - 0.25), lSpec.readyRz, 0.10, new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.50 }), 0.023);
 
-    // 3. Stage 2 Amber 3-Point Turn Zone RIGHT OUTSIDE the L-Bay (same area!)
-    const turnZoneZMax = halfBayW + 2.0;
-    const turnZoneZMin = tpDeadEndZ + 1.5;
-    const turnZoneLen = Math.max(14.0, turnZoneZMax - turnZoneZMin);
+    // 3. Stage 2 Amber 3-Point Turn Zone RIGHT OUTSIDE the L-Bay (same 9.1m × 25m road!)
+    const turnZoneZMax = halfBayW + 1.5;
+    const turnZoneZMin = tpDeadEndZ + 1.2;
+    const turnZoneLen = Math.max(11.0, turnZoneZMax - turnZoneZMin);
     const turnZone = new THREE.Mesh(new THREE.PlaneGeometry(roadW - 0.5, turnZoneLen), zoneTintMat);
     turnZone.rotation.x = -Math.PI / 2;
     turnZone.position.set(tpCenterX, 0.015, (turnZoneZMin + turnZoneZMax) / 2);
     roadGroup.add(turnZone);
 
     const zLabel = new THREE.Mesh(
-      new THREE.PlaneGeometry(Math.min(5.6, roadW - 1.2), 3.0),
+      new THREE.PlaneGeometry(Math.min(5.2, roadW - 1.2), 2.8),
       new THREE.MeshBasicMaterial({
-        map: createGroundLabelTexture('STAGE 2 · 同區窄路掉頭', `3-POINT TURN (${roadW.toFixed(1)}m · MAX 3 MOVES)`, '#fef08a'),
+        map: createGroundLabelTexture('STAGE 2 · 沙田實場掉頭', `3-POINT TURN (${roadW.toFixed(1)}m × ${corridorLenM}m)`, '#fef08a'),
         transparent: true,
         depthWrite: false
       })
@@ -10612,36 +10673,36 @@
     const transitArrowsGroup = new THREE.Group();
     const arrowMat = new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.85 });
     const axExit = tpLeftX + Math.min(roadW * 0.35, BUS.halfWidth + 1.2);
-    [ -halfBayW - 2.2, -halfBayW - 6.0 ].forEach((az) => {
-      const shaft = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 2.0), arrowMat);
+    [ -halfBayW - 2.0, -halfBayW - 5.2 ].forEach((az) => {
+      const shaft = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 1.8), arrowMat);
       shaft.rotation.x = -Math.PI / 2;
       shaft.position.set(axExit, 0.032, az);
       transitArrowsGroup.add(shaft);
-      const hL = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.9), arrowMat);
+      const hL = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.85), arrowMat);
       hL.rotation.x = -Math.PI / 2;
       hL.rotation.z = -0.62;
-      hL.position.set(axExit - 0.25, 0.032, az - 1.05);
+      hL.position.set(axExit - 0.24, 0.032, az - 0.95);
       transitArrowsGroup.add(hL);
-      const hR = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.9), arrowMat);
+      const hR = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.85), arrowMat);
       hR.rotation.x = -Math.PI / 2;
       hR.rotation.z = 0.62;
-      hR.position.set(axExit + 0.25, 0.032, az - 1.05);
+      hR.position.set(axExit + 0.24, 0.032, az - 0.95);
       transitArrowsGroup.add(hR);
     });
     transitArrowsGroup.visible = false;
     roadGroup.add(transitArrowsGroup);
 
-    // 4. Green Finish Gate Pad right behind the L-Bay (South exit, z = tpExitGateZ)
-    const exitPad = new THREE.Mesh(new THREE.PlaneGeometry(roadW - 0.4, 5.2), exitTintMat);
+    // 4. Green Finish Gate Pad right at the South exit of the 25m corridor (z = tpExitGateZ)
+    const exitPad = new THREE.Mesh(new THREE.PlaneGeometry(roadW - 0.4, 3.6), exitTintMat);
     exitPad.rotation.x = -Math.PI / 2;
-    exitPad.position.set(tpCenterX, 0.016, tpExitGateZ + 1.5);
+    exitPad.position.set(tpCenterX, 0.016, tpExitGateZ + 1.2);
     roadGroup.add(exitPad);
-    const exitBar = new THREE.Mesh(new THREE.PlaneGeometry(roadW - 0.2, 0.42), whiteMat);
+    const exitBar = new THREE.Mesh(new THREE.PlaneGeometry(roadW - 0.2, 0.38), whiteMat);
     exitBar.rotation.x = -Math.PI / 2;
     exitBar.position.set(tpCenterX, 0.028, tpExitGateZ);
     roadGroup.add(exitBar);
     const exitLabel = new THREE.Mesh(
-      new THREE.PlaneGeometry(Math.min(5.0, roadW - 1.2), 2.3),
+      new THREE.PlaneGeometry(Math.min(4.8, roadW - 1.2), 2.1),
       new THREE.MeshBasicMaterial({
         map: createGroundLabelTexture('PART B FINISH · 乙部完成線', 'EXIT FACING SOUTH AFTER 3-PT TURN', '#86efac'),
         transparent: true,
@@ -10650,23 +10711,48 @@
     );
     exitLabel.rotation.x = -Math.PI / 2;
     exitLabel.rotation.z = Math.PI;
-    exitLabel.position.set(tpCenterX, 0.030, tpExitGateZ + 2.3);
+    exitLabel.position.set(tpCenterX, 0.030, tpExitGateZ + 1.6);
     roadGroup.add(exitLabel);
 
-    // 5. Straight Concrete Kerbs, Sidewalks & Yellow Kerb Lines enclosing the compact yard
-    addKerbSeg(0, halfBayW, 0, aisleZMax, side, 0, 2.6);
-    addKerbSeg(0, tpZMin, 0, -halfBayW, side, 0, 2.6);
+    // 5. Continuous HKSM Yellow-and-Black Striped Kerbstones along BOTH sides of the 9.1m × 25m corridor
+    addKerbSeg(0, halfBayW, 0, aisleZMax, side, 0, 0.45);
+    addKerbSeg(0, tpZMin, 0, -halfBayW, side, 0, 0.45);
     addFlatLine(-side * 0.18, halfBayW, -side * 0.18, aisleZMax, 0.12, yellowMat, 0.025);
     addFlatLine(-side * 0.18, tpZMin + 0.5, -side * 0.18, -halfBayW, 0.12, yellowMat, 0.025);
 
-    // 3 L-Bay concrete walls
-    addKerbSeg(0, -halfBayW, bayBackX, -halfBayW, 0, -1, 2.2);
-    addKerbSeg(0, halfBayW, bayBackX, halfBayW, 0, 1, 2.2);
-    addKerbSeg(bayBackX, -halfBayW - 2.2, bayBackX, halfBayW + 2.2, side, 0, 2.4);
+    // 3 L-Bay yellow-black kerbstone edges
+    addKerbSeg(0, -halfBayW, bayBackX, -halfBayW, 0, -1, 0.45);
+    addKerbSeg(0, halfBayW, bayBackX, halfBayW, 0, 1, 0.45);
+    addKerbSeg(bayBackX, -halfBayW - 0.4, bayBackX, halfBayW + 0.4, side, 0, 1.4);
 
-    // Opposite straight kerb wall
-    addKerbSeg(oppX, tpZMin, oppX, aisleZMax, -side, 0, 2.6);
+    // Continuous opposite straight yellow-black kerbstone (the left kerb in real Sha Tin photo-1.jpg!)
+    addKerbSeg(oppX, tpZMin, oppX, aisleZMax, -side, 0, 2.2);
     addFlatLine(oppX + side * 0.18, tpZMin + 0.5, oppX + side * 0.18, aisleZMax, 0.12, yellowMat, 0.025);
+
+    // Iconic HKSM Sha Tin Overhead Diagonal Concrete Flyover Bridge (y = 6.2m, piers well outside compound — zero road obstruction!)
+    const flyoverGroup = new THREE.Group();
+    const concreteDeckMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
+    const concreteRailMat = new THREE.MeshLambertMaterial({ color: 0xcbd5e1 });
+    const pierMat = new THREE.MeshLambertMaterial({ color: 0x64748b });
+    const deckLen = 46;
+    const deckW = 7.4;
+    const deckMesh = new THREE.Mesh(new THREE.BoxGeometry(deckLen, 0.95, deckW), concreteDeckMat);
+    deckMesh.position.y = 6.2;
+    flyoverGroup.add(deckMesh);
+    [-deckW / 2 + 0.22, deckW / 2 - 0.22].forEach((rz) => {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(deckLen, 0.85, 0.35), concreteRailMat);
+      rail.position.set(0, 7.05, rz);
+      flyoverGroup.add(rail);
+    });
+    // Support piers far outside the yard (at +/-15m along diagonal span)
+    [-16, 16].forEach((px) => {
+      const pier = new THREE.Mesh(new THREE.BoxGeometry(1.5, 6.2, 2.6), pierMat);
+      pier.position.set(px, 3.1, 0);
+      flyoverGroup.add(pier);
+    });
+    flyoverGroup.position.set(tpLeftX + 1.5, 0, tpDeadEndZ + 2.5);
+    flyoverGroup.rotation.y = 0.78; // ~45° SW-to-NE diagonal overpass matching satellite photo-1.jpg
+    roadGroup.add(flyoverGroup);
 
     // Red/White Striped Corner Poles (L-Bay mouth/back) & Setback 3-Point Turn Outer Marker Poles (1.55m behind low kerb for authentic bus overhang sweep)
     addHksmStripedPole(side * 0.16, -halfBayW - 0.16, 1.48);
@@ -10684,12 +10770,12 @@
       });
     }
 
-    for (let pz = -halfBayW - 3.5; pz >= tpDeadEndZ + 1.5; pz -= 4.0) {
+    for (let pz = -halfBayW - 3.0; pz >= tpDeadEndZ + 1.5; pz -= 4.0) {
       addHksmStripedPole(tpLeftX - 1.55, pz, 1.42);
       addHksmStripedPole(tpRightX + 1.55, pz, 1.42);
     }
 
-    // Red & White Dead-End Barrier directly ahead of the L-bay area (z = tpDeadEndZ)
+    // Red & White Dead-End Barrier at the North end of the 25m corridor (z = tpDeadEndZ)
     const plankRed = new THREE.MeshLambertMaterial({ color: 0xdc2626 });
     const plankWhite = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
     const segCount = Math.max(6, Math.round(roadW / 1.1));
@@ -10712,8 +10798,8 @@
       `L-PARKING (${bayW.toFixed(2)}m × ${bayD.toFixed(1)}m · PULL (P) THEN 3-PT TURN OUTSIDE)`,
       '#1e3a8a', '#facc15');
     addSign(tpCenterX, tpDeadEndZ - 0.8, 0,
-      '乙部第二關 · 同區窄路掉頭 (STAGE 2)',
-      `DEAD END · WIDTH ${roadW.toFixed(1)}m · MAX 3 MOVES (${tpSpec.label})`,
+      '乙部第二關 · 沙田實場掉頭 (STAGE 2)',
+      `SHA TIN REAL SCALE ${roadW.toFixed(1)}m × ${corridorLenM}m · MAX 3 MOVES`,
       '#991b1b', '#fef08a');
     addSign(tpRightX + 1.2, tpExitGateZ + 0.8, Math.PI,
       '✓ 乙部綜合試終點 · FINISH',
@@ -10765,6 +10851,9 @@
         halfBayW,
         aisleW,
         roadW,
+        corridorLenM,
+        spawnApproachZ,
+        stage2SpawnZ,
         bayMinX: Math.min(0, bayBackX),
         bayMaxX: Math.max(0, bayBackX),
         bayMinZ: -halfBayW,
@@ -10786,7 +10875,7 @@
   }
 
   function spawnAtPartBZone(zoneId) {
-    const zCfg = PARTB_ZONES[zoneId] || PARTB_ZONES.left_standard;
+    const zCfg = PARTB_ZONES[zoneId] || PARTB_ZONES.right_standard;
     activePartBZone = zCfg.id;
 
     if (!roadData || !roadData.isHksmPartB || !roadData.partB || roadData.partB.side !== zCfg.side || roadData.partB.preset !== zCfg.mode) {
@@ -10796,16 +10885,16 @@
     const pb = roadData.partB;
 
     if (zCfg.jumpStage2) {
-      // Spawn right outside the L-Bay on the same road facing North (-Z) to practice immediate 3-Point Turn
+      // Spawn right outside the L-Bay on the same 9.1m road facing North (-Z) to practice immediate 3-Point Turn
       busState.heading = -Math.PI / 2;
       busState.rx = pb.tpLeftX + BUS.halfWidth + pb.tpSpec.startOff;
-      busState.rz = -(pb.halfBayW + 2.5) + BUS.zRearAxle;
+      busState.rz = pb.stage2SpawnZ + BUS.zRearAxle;
     } else {
-      // Spawn at Stage 1 L-Parking approach facing North (-Z)
+      // Spawn inside the South entrance of the 25m Sha Tin yard facing North (-Z)
       const startX = -pb.side * Math.min(pb.roadW - BUS.halfWidth - 0.55, pb.lSpec.readyLat);
       busState.heading = -Math.PI / 2;
       busState.rx = startX;
-      busState.rz = pb.lSpec.approachZ + BUS.zRearAxle;
+      busState.rz = pb.spawnApproachZ + BUS.zRearAxle;
     }
 
     busState.speed = 0;
@@ -11082,7 +11171,7 @@
         : (partBState.phase === 's2_transit'
           ? 'STAGE 1 ✓ → DRIVE TO STAGE 2'
           : (partBState.phase === 'passed' ? 'PART B COMPLETE' : 'STAGE 2/2 · 窄路掉頭'));
-      examRouteTag.textContent = `HKSM 乙部綜合試 · ${stageTag} (+3% 排水微斜)`;
+      examRouteTag.textContent = `HKSM 沙田實場乙部 · ${stageTag} (${pb.roadW.toFixed(1)}m×${pb.corridorLenM}m · +3% 排水微斜)`;
     }
     if (examProgressText) {
       if (!partBState.s1Done) {
@@ -11498,7 +11587,7 @@
     }
     if (isPartB) {
       setFisheyeEnabled(true);
-      spawnAtPartBZone(activePartBZone || 'left_standard');
+      spawnAtPartBZone(activePartBZone || 'right_standard');
       return;
     }
 
