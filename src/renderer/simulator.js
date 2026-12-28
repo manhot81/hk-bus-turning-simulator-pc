@@ -10465,19 +10465,19 @@
     const roadW = tpSpec.width;
     const aisleW = roadW;
 
-    // Authentic HKSM Sha Tin 25.0m corridor length (scaled up automatically for 12m Double-Decker):
-    // - South entrance at aisleZMax (+11.5m for 7m Bus), North dead-end at tpDeadEndZ (-13.5m for 7m Bus) -> exact 25.0m!
-    // - Target L-Bay sits at z in [-halfBayW, +halfBayW] with neighboring bays to the South (just like the satellite map)
-    // - 3-Point Turn is performed immediately on the same 9.1m x 25.0m road right outside the L-Bay
+    // Authentic HKSM Sha Tin full front-straight corridor (scaled up automatically for 12m Double-Decker):
+    // - Entry at aisleZMax (+11.5m), red-white dead-end bar pushed far forward to tpDeadEndZ (-23.5m) -> ~22m full front straight ahead of the L-Bay!
+    // - Target L-Bay sits at z in [-halfBayW, +halfBayW] with neighboring bays extending down the front straight
+    // - 3-Point Turn uses almost the entire front straight of the 9.1m road right outside the L-Bay
     const isDD12 = currentVehicleId === 'dd12';
     const aisleZMax = isDD12 ? Math.max(24.0, lSpec.approachZ + 7.5) : 11.5;
-    const tpDeadEndZ = isDD12 ? -(halfBayW + 25.5) : -13.5;
+    const tpDeadEndZ = isDD12 ? -(halfBayW + 34.0) : -23.5;
     const tpZMin = tpDeadEndZ - 3.6;
-    const tpTurnCenterZ = isDD12 ? -(halfBayW + 12.0) : -6.2;
+    const tpTurnCenterZ = isDD12 ? -(halfBayW + 16.0) : -11.5;
     const tpExitGateZ = isDD12 ? (halfBayW + 14.0) : 7.8;
     const corridorLenM = Math.round(aisleZMax - tpDeadEndZ);
     const spawnApproachZ = Math.min(lSpec.approachZ, aisleZMax - BUS.length * 0.56);
-    const stage2SpawnZ = Math.max(tpDeadEndZ + BUS.length * 1.45, -(halfBayW + 1.8));
+    const stage2SpawnZ = Math.max(tpDeadEndZ + BUS.length * 2.1, -(halfBayW + 2.5));
 
     const tpLeftX = side < 0 ? 0 : -roadW;
     const tpRightX = side < 0 ? roadW : 0;
@@ -10583,8 +10583,8 @@
     bayAsphalt.position.set(bayCenterX, 0.002, 0);
     roadGroup.add(bayAsphalt);
 
-    // Neighboring Sha Tin Left-Side Parking Bay Row along the rest of the 21.4m bay block (top-down entry: empty bays near entry +Z, 2 parked vehicles ahead -Z)
-    const neighborBlockZMin = Math.max(tpDeadEndZ + 1.2, -halfBayW - bayW * 2.5);
+    // Neighboring Sha Tin Left-Side Parking Bay Row along the full front straight ahead of the L-Bay (matching satellite photo-1.jpg)
+    const neighborBlockZMin = tpDeadEndZ + 1.2;
     const neighborBlockZMax = aisleZMax - 0.4;
     const neighborApron = new THREE.Mesh(
       new THREE.PlaneGeometry(bayD, neighborBlockZMax - neighborBlockZMin),
@@ -10601,13 +10601,13 @@
         addFlatLine(side * 0.45, bzEnd, side * (bayD - 0.15), bzEnd, 0.10, whiteMat, 0.022);
       }
     }
-    // Paint neighbor bay dividers ahead (-Z side) & place 2 realistic white parked training vehicles setback >2.3m behind kerb (clear of Move 2 overhang!)
-    for (let bi = 0; bi < 2; bi++) {
+    // Paint neighbor bay dividers along the full front straight (-Z side) & place 2 white parked training vehicles setback >2.3m behind kerb
+    for (let bi = 0; bi < 6; bi++) {
       const bzCenter = -(halfBayW + 0.35 + bayW * (bi + 0.5));
       const bzEnd = -(halfBayW + 0.35 + bayW * (bi + 1));
-      if (bzEnd >= tpDeadEndZ + 1.2) {
+      if (bzEnd >= tpDeadEndZ + 1.0) {
         addFlatLine(side * 0.45, bzEnd, side * (bayD - 0.15), bzEnd, 0.10, whiteMat, 0.022);
-        if (!isDD12) {
+        if ((bi === 1 || bi === 3) && !isDD12) {
           addParkedYardVehicle(side * (bayD * 0.65), bzCenter, -side);
         }
       }
