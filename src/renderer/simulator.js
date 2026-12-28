@@ -641,6 +641,7 @@
   let frontWheelPivots = [];
   let wheelMeshes = [];
   let mirrorCams = { lUpper: null, lLower: null, rUpper: null, rLower: null, frontFisheye: null };
+  let busMudguardGeom = null;
   let leftTrailLine = null;
   let rightTrailLine = null;
 
@@ -3016,27 +3017,34 @@
     frontWheelPivots = [flPivot, frPivot];
     wheelMeshes.push(flWheel, frWheel);
 
-    // Authentic HKSM Rear Wheel Mudguard (clean black rubber flap behind rear tire + crisp yellow outer edge strip visible in wing mirrors)
+    // Authentic HKSM Rear Wheel Mudguard (clean black rubber flap behind rear wheel arch + crisp yellow outer strip)
+    // Calibrated on 7m Bus (YB 3570) so in R Mirror Move 2: mudguard covers kerb -> unwind; mudguard passes kerb -> stop (~25-35cm tire clearance)
     const mudRubberMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
     const mudYellowMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
     const rW = BUS.wheelRadius;
     const rearmostAxleZ = rearAxles[rearAxles.length - 1];
-    const flapZ = rearmostAxleZ + rW + (currentVehicleId === 'car' ? 0.06 : 0.14);
-    const flapBotY = currentVehicleId === 'car' ? 0.14 : 0.16;
-    const flapH = currentVehicleId === 'car' ? 0.14 : (currentVehicleId === 'van' ? 0.17 : 0.21);
+    const flapZ = rearmostAxleZ + rW + (currentVehicleId === 'car' ? 0.06 : (currentVehicleId === 'van' ? 0.16 : (currentVehicleId === 'dd12' ? 0.30 : 0.28)));
+    const flapBotY = currentVehicleId === 'car' ? 0.14 : (currentVehicleId === 'van' ? 0.17 : 0.20);
+    const flapH = currentVehicleId === 'car' ? 0.14 : (currentVehicleId === 'van' ? 0.18 : 0.24);
     const flapMidY = flapBotY + flapH * 0.5;
     const tireOuterX = BUS.halfWidth + 0.01 + tw * 0.5;
     const flapW = tw + 0.04;
-    const yellowOut = currentVehicleId === 'car' ? 0.036 : (currentVehicleId === 'van' ? 0.044 : 0.052);
+    const yellowOut = currentVehicleId === 'car' ? 0.036 : (currentVehicleId === 'van' ? 0.048 : 0.072);
+    busMudguardGeom = {
+      flapZ,
+      flapBotY,
+      flapTopY: flapBotY + flapH,
+      mudX: tireOuterX + yellowOut * 0.5
+    };
 
     [-1, 1].forEach((sideSign) => {
-      // Dark rubber mudflap tucked cleanly behind the rear tire (does not cover the wheel)
-      const flap = new THREE.Mesh(new THREE.BoxGeometry(flapW, flapH, 0.024), mudRubberMat);
+      // Dark rubber mudflap tucked cleanly behind the rear wheel arch (does not cover the wheel)
+      const flap = new THREE.Mesh(new THREE.BoxGeometry(flapW, flapH, 0.026), mudRubberMat);
       flap.position.set(sideSign * (tireOuterX - flapW * 0.5), flapMidY, flapZ);
       busGroup.add(flap);
 
       // Sleek bright yellow outer edge strip just outside the tire line so L/R wing mirrors see it cleanly unobstructed
-      const yellowEdge = new THREE.Mesh(new THREE.BoxGeometry(yellowOut, flapH, 0.028), mudYellowMat);
+      const yellowEdge = new THREE.Mesh(new THREE.BoxGeometry(yellowOut, flapH, 0.030), mudYellowMat);
       yellowEdge.position.set(sideSign * (tireOuterX + yellowOut * 0.5), flapMidY, flapZ);
       busGroup.add(yellowEdge);
     });
@@ -9470,6 +9478,51 @@
     ];
   }
 
+  function getVehicleFourWheels() {
+    const rearAxles = BUS.rearAxles || [BUS.zRearAxle];
+    const pts = [
+      localToWorld(-BUS.halfWidth, BUS.zFrontAxle),
+      localToWorld(BUS.halfWidth, BUS.zFrontAxle)
+    ];
+    for (let i = 0; i < rearAxles.length; i++) {
+      pts.push(localToWorld(-BUS.halfWidth, rearAxles[i]));
+      pts.push(localToWorld(BUS.halfWidth, rearAxles[i]));
+    }
+    return pts;
+  }
+
+  // Live 3D perspective ray from the Right Wing Mirror (rUpper) through the Right Rear Mudguard (右泥檔)
+  // onto the Left Kerbstone top plane during 3-Point Turn Move 2 ("右泥檔遮晒石壆就回軚，泥檔過石壆就停")
+  function getRightMudguardKerbCue(kerbInnerX, kerbW = 0.28, kerbH = 0.21) {
+    if (!busMudguardGeom || !BUS.mirrors || !BUS.mirrors.rUpper) {
+      return { state: 'approaching', xTop: Infinity, xBot: Infinity };
+    }
+    // Only active when the bus tail is angled toward the left kerb (-X) during Move 2
+    if (Math.cos(busState.heading) <= 0.15) {
+      return { state: 'approaching', xTop: Infinity, xBot: Infinity };
+    }
+    const cam = BUS.mirrors.rUpper.pos;
+    const { flapZ, flapBotY, flapTopY, mudX } = busMudguardGeom;
+    const projWorldX = (mudY) => {
+      const denom = mudY - cam[1];
+      if (Math.abs(denom) < 1e-4) return Infinity;
+      const t = (kerbH - cam[1]) / denom;
+      const lx = cam[0] + t * (mudX - cam[0]);
+      const lz = cam[2] + t * (flapZ - cam[2]);
+      return localToWorld(lx, lz).x;
+    };
+    const xTop = projWorldX(flapTopY);
+    const xBot = projWorldX(flapBotY);
+    const kerbFarX = kerbInnerX - kerbW;
+    if (xTop < xBot && xBot <= kerbFarX) {
+      return { state: 'passed', xTop, xBot };
+    }
+    if (xTop < xBot && xTop <= kerbFarX) {
+      return { state: 'cover', xTop, xBot };
+    }
+    return { state: 'approaching', xTop, xBot };
+  }
+
   function addHksmStripedPole(x, z, height) {
     const h = height || 1.45;
     const g = new THREE.Group();
@@ -10100,9 +10153,9 @@
       yLine.position.set(kx - sgn * 0.18, 0.026, (zMin + zMax) / 2);
       roadGroup.add(yLine);
 
-      // Red/White HKSM Kerb Marker Poles every 4m along both kerbs for crisp mirror & bumper judgement!
+      // Setback Red/White HKSM Outer Boundary Poles (1.55m behind low yellow-black kerbstone so bus overhang sweeps cleanly over the kerb!)
       for (let z = -16.0; z <= 16.0; z += 4.0) {
-        addHksmStripedPole(kx + sgn * 0.22, z, 1.42);
+        addHksmStripedPole(kx + sgn * 1.55, z, 1.42);
       }
     });
 
@@ -10255,25 +10308,36 @@
     if (!roadData || !roadData.isHksm3Pt || !roadData.threePt) return;
     const tp = roadData.threePt;
     const corners = getVehicleFourCorners();
+    const wheels = getVehicleFourWheels();
     const c = getBusCenter();
     const absKmh = Math.abs(busState.speed * 3.6);
 
-    // 4-corner clearance to Left Kerb (-halfW), Right Kerb (+halfW) & Dead-End Barrier
+    // Authentic HKSM 3-Point Turn clearance:
+    // - Low 21cm yellow-black kerbstones (-halfW, +halfW): checked against 4 TIRE footprints (bus bumper overhang naturally sweeps over the low kerb!)
+    // - High Dead-End Barrier & 1.55m setback outer safety barriers: checked against 4 BUMPER corners
     let minLeftM = Infinity;
     let minRightM = Infinity;
-    let minDeadEndM = Infinity;
-    for (let i = 0; i < corners.length; i++) {
-      const p = corners[i];
+    for (let i = 0; i < wheels.length; i++) {
+      const p = wheels[i];
       const dl = p.x - (-tp.halfW);
       const dr = tp.halfW - p.x;
-      const dd = p.z - tp.deadEndZ;
       if (dl < minLeftM) minLeftM = dl;
       if (dr < minRightM) minRightM = dr;
+    }
+    let minDeadEndM = Infinity;
+    let minOuterBarrierM = Infinity;
+    for (let i = 0; i < corners.length; i++) {
+      const p = corners[i];
+      const dd = p.z - tp.deadEndZ;
+      const dOuterL = p.x - (-tp.halfW - 1.55);
+      const dOuterR = (tp.halfW + 1.55) - p.x;
       if (dd < minDeadEndM) minDeadEndM = dd;
+      if (dOuterL < minOuterBarrierM) minOuterBarrierM = dOuterL;
+      if (dOuterR < minOuterBarrierM) minOuterBarrierM = dOuterR;
     }
     threePtState.leftClearCm = Math.round(Math.max(0, minLeftM) * 100);
     threePtState.rightClearCm = Math.round(Math.max(0, minRightM) * 100);
-    const minAnyM = Math.min(minLeftM, minRightM, minDeadEndM);
+    const minAnyM = Math.min(minLeftM, minRightM, minDeadEndM, minOuterBarrierM);
 
     if (minAnyM <= 0.03) {
       telemetry.curbHit = true;
@@ -10368,12 +10432,17 @@
         examNextTurn.textContent = threePtState.rightClearCm < 65
           ? `✋ MOVE 1/3: Right Kerb ${threePtState.rightClearCm}cm — Stop cleanly & shift to R!`
           : `↱ MOVE 1/3: ${sigHint}Steer FULL RIGHT across road (R Kerb: ${threePtState.rightClearCm}cm)`;
-        examRoadTip.textContent = `Avoid dry steering (扭死軚: ${threePtState.drySteerCount}) — turn wheel while rolling slowly, stop ~30cm before right kerb.`;
+        examRoadTip.textContent = `Avoid dry steering (扭死軚: ${threePtState.drySteerCount}) — watch Front Fisheye Mirror (F) & stop cleanly before right kerb.`;
       } else if (threePtState.phase === 'move2') {
-        examNextTurn.textContent = threePtState.leftClearCm < 65
-          ? `✋ MOVE 2/3: Left Kerb ${threePtState.leftClearCm}cm — Stop cleanly & shift to D!`
-          : `↶ MOVE 2/3: Reverse FULL LEFT toward left kerb (L Kerb: ${threePtState.leftClearCm}cm · ${threePtState.turnedDeg}°)`;
-        examRoadTip.textContent = `Watch L & R lower wing mirrors against the red/white kerb poles; stop ~30cm before rear touches left kerb.`;
+        const mudCue = getRightMudguardKerbCue(-tp.halfW, 0.28, 0.21);
+        if (mudCue.state === 'passed' || threePtState.leftClearCm <= 32) {
+          examNextTurn.textContent = `✋ 第二手：右泥檔已過石壆 — 立即停車轉 D 波！（尾轆距石壆 ${threePtState.leftClearCm}cm）`;
+        } else if (mudCue.state === 'cover') {
+          examNextTurn.textContent = `🔄 第二手：右泥檔遮晒石壆 — 即刻邊慢退邊回右軚！（尾轆 ${threePtState.leftClearCm}cm）`;
+        } else {
+          examNextTurn.textContent = `↶ 第二手退後：扭盡左軚望右鏡右泥檔（尾轆距石壆 ${threePtState.leftClearCm}cm · ${threePtState.turnedDeg}°）`;
+        }
+        examRoadTip.textContent = `望右鏡 (R MIRROR)：右黃邊泥檔遮晒黃黑石壆就開始回右軚，泥檔過石壆即停（車尾會自然伸出低石壆上空，尾轆唔撞壆就安全）。`;
       } else {
         examNextTurn.textContent = threePtState.turnedDeg >= 162
           ? `✓ FACING EXIT (${threePtState.turnedDeg}°) — Drive forward through the green Exit Gate!`
@@ -10599,13 +10668,13 @@
     addKerbSeg(oppX, tpZMin, oppX, aisleZMax, -side, 0, 2.6);
     addFlatLine(oppX + side * 0.18, tpZMin + 0.5, oppX + side * 0.18, aisleZMax, 0.12, yellowMat, 0.025);
 
-    // Red/White Striped Corner Poles (L-Bay) & 3-Point Turn Kerb Poles right along the same road
+    // Red/White Striped Corner Poles (L-Bay mouth/back) & Setback 3-Point Turn Outer Marker Poles (1.55m behind low kerb for authentic bus overhang sweep)
     addHksmStripedPole(side * 0.16, -halfBayW - 0.16, 1.48);
     addHksmStripedPole(side * 0.16, halfBayW + 0.16, 1.48);
     addHksmStripedPole(bayBackX + side * 0.16, -halfBayW - 0.16, 1.48);
     addHksmStripedPole(bayBackX + side * 0.16, halfBayW + 0.16, 1.48);
-    addHksmStripedPole(oppX - side * 0.25, lSpec.readyRz, 1.48);
-    addHksmStripedPole(oppX - side * 0.25, 0, 1.48);
+    addHksmStripedPole(oppX - side * 1.55, lSpec.readyRz, 1.48);
+    addHksmStripedPole(oppX - side * 1.55, 0, 1.48);
 
     for (let d = 1.6; d < bayD - 0.6; d += 2.2) {
       [-halfBayW - 0.24, halfBayW + 0.24].forEach((cz) => {
@@ -10616,8 +10685,8 @@
     }
 
     for (let pz = -halfBayW - 3.5; pz >= tpDeadEndZ + 1.5; pz -= 4.0) {
-      addHksmStripedPole(tpLeftX - 0.22, pz, 1.42);
-      addHksmStripedPole(tpRightX + 0.22, pz, 1.42);
+      addHksmStripedPole(tpLeftX - 1.55, pz, 1.42);
+      addHksmStripedPole(tpRightX + 1.55, pz, 1.42);
     }
 
     // Red & White Dead-End Barrier directly ahead of the L-bay area (z = tpDeadEndZ)
@@ -10651,7 +10720,7 @@
       'PART B EXAM COMPLETE GATE',
       '#065f46', '#6ee7b7');
 
-    // Curbs & yellow lines for telemetry, Front Fisheye Mirror & 4-corner collision
+    // Curbs & yellow lines for telemetry, Front Fisheye Mirror & tire/overhang collision
     const oppFullCurb = [{ x: oppX, z: aisleZMax }, { x: oppX, z: tpZMin }];
     const southBayWall = [{ x: 0, z: aisleZMax }, { x: 0, z: halfBayW }];
     const northStraightWall = [{ x: 0, z: -halfBayW }, { x: 0, z: tpZMin }];
@@ -10664,6 +10733,8 @@
     const rightCurb = side < 0 ? oppFullCurb : northStraightWall;
     const extraCurbs = [southBayWall, bayNorthCurb, baySouthCurb, bayBackCurb, deadEndCurb];
     const allPartBCurbs = [oppFullCurb, southBayWall, northStraightWall, bayNorthCurb, baySouthCurb, bayBackCurb, deadEndCurb];
+    const solidPartBCurbs = [bayNorthCurb, baySouthCurb, bayBackCurb, deadEndCurb];
+    const lowPartBKerbs = [oppFullCurb, southBayWall, northStraightWall];
 
     const yellowLines = [
       [{ x: 0, z: bayInnerN }, { x: bayInnerBackX, z: bayInnerN }],
@@ -10707,7 +10778,9 @@
         lSpec,
         tpSpec,
         transitArrowsGroup,
-        curbs: allPartBCurbs
+        curbs: allPartBCurbs,
+        solidCurbs: solidPartBCurbs,
+        lowKerbs: lowPartBKerbs
       }
     };
   }
@@ -10798,14 +10871,36 @@
     if (!roadData || !roadData.isHksmPartB || !roadData.partB) return;
     const pb = roadData.partB;
     const corners = getVehicleFourCorners();
+    const wheels = getVehicleFourWheels();
     const c = getBusCenter();
     const absKmh = Math.abs(busState.speed * 3.6);
 
-    // 4-corner distance to ALL Part B compound kerbs/walls/dead-end barrier
+    // Separate solid L-Bay walls/dead-end/setback barriers (4-corner bumper check) from low 21cm yellow-black kerbstones (4-tire check)
+    // so the bus bumper overhang can authentically sweep over low kerbstones during Move 2 ("右泥檔過石壆即停") while tires never mount the kerb!
     let minWallM = Infinity;
+    const solidCurbs = pb.solidCurbs || pb.curbs;
     for (let i = 0; i < corners.length; i++) {
-      for (let j = 0; j < pb.curbs.length; j++) {
-        const d = distToPoly(corners[i], pb.curbs[j], 16);
+      for (let j = 0; j < solidCurbs.length; j++) {
+        const d = distToPoly(corners[i], solidCurbs[j], 16);
+        if (d < minWallM) minWallM = d;
+      }
+      // Setback outer safety barrier (1.55m behind the low yellow-black kerbs), excluding the open L-Bay mouth
+      if (partBState.s1Done && partBState.phase !== 's2_transit') {
+        const outsideBayMouth = corners[i].z < pb.bayMinZ || corners[i].z > pb.bayMaxZ;
+        if (pb.side > 0 || outsideBayMouth) {
+          const dOuterL = corners[i].x - (pb.tpLeftX - 1.55);
+          if (dOuterL < minWallM) minWallM = dOuterL;
+        }
+        if (pb.side < 0 || outsideBayMouth) {
+          const dOuterR = (pb.tpRightX + 1.55) - corners[i].x;
+          if (dOuterR < minWallM) minWallM = dOuterR;
+        }
+      }
+    }
+    const lowKerbs = pb.lowKerbs || [];
+    for (let i = 0; i < wheels.length; i++) {
+      for (let j = 0; j < lowKerbs.length; j++) {
+        const d = distToPoly(wheels[i], lowKerbs[j], 16);
         if (d < minWallM) minWallM = d;
       }
     }
@@ -10825,11 +10920,11 @@
       partBState.onHit = false;
     }
 
-    // Track 3-Point Turn lateral clearances & turnaround heading
+    // Track 3-Point Turn TIRE-to-kerb lateral clearances & turnaround heading
     let minTpLeftM = Infinity;
     let minTpRightM = Infinity;
-    for (let i = 0; i < corners.length; i++) {
-      const p = corners[i];
+    for (let i = 0; i < wheels.length; i++) {
+      const p = wheels[i];
       const dl = p.x - pb.tpLeftX;
       const dr = pb.tpRightX - p.x;
       if (dl < minTpLeftM) minTpLeftM = dl;
@@ -11030,10 +11125,15 @@
           : `STAGE 2 · ↱ MOVE 1/3: ${sigHint}Steer FULL RIGHT across road (R Kerb: ${partBState.tpRightClearCm}cm)`;
         examRoadTip.textContent = `Use the Front Fisheye Mirror (F) to stop ~30cm short of the right kerb; avoid dry steering (扭死軚: ${partBState.s2DrySteer}).`;
       } else if (partBState.phase === 's2_move2') {
-        examNextTurn.textContent = partBState.tpLeftClearCm < 65
-          ? `STAGE 2 · ✋ MOVE 2/3: Left Kerb ${partBState.tpLeftClearCm}cm — Stop & shift to D!`
-          : `STAGE 2 · ↶ MOVE 2/3: Reverse FULL LEFT toward left kerb (L Kerb: ${partBState.tpLeftClearCm}cm · ${partBState.turnedDeg}°)`;
-        examRoadTip.textContent = `Watch L & R lower mirrors against the kerb poles; stop ~30cm short of left kerb before shifting to D.`;
+        const mudCue = getRightMudguardKerbCue(pb.tpLeftX, 0.28, 0.21);
+        if (mudCue.state === 'passed' || partBState.tpLeftClearCm <= 32) {
+          examNextTurn.textContent = `STAGE 2 · ✋ 右泥檔已過石壆 — 立即停車轉 D 波！（尾轆距石壆 ${partBState.tpLeftClearCm}cm）`;
+        } else if (mudCue.state === 'cover') {
+          examNextTurn.textContent = `STAGE 2 · 🔄 右泥檔遮晒石壆 — 即刻邊慢退邊回右軚！（尾轆 ${partBState.tpLeftClearCm}cm）`;
+        } else {
+          examNextTurn.textContent = `STAGE 2 · ↶ 第二手退後：扭盡左軚望右鏡右泥檔（尾轆距石壆 ${partBState.tpLeftClearCm}cm · ${partBState.turnedDeg}°）`;
+        }
+        examRoadTip.textContent = `望右鏡 (R MIRROR)：右黃邊泥檔遮晒黃黑石壆就開始回右軚，泥檔過石壆即停（車尾會自然伸出低石壆上空，尾轆唔撞壆就安全）。`;
       } else {
         examNextTurn.textContent = partBState.turnedDeg >= 162
           ? `STAGE 2 · ✓ FACING EXIT (${partBState.turnedDeg}°) — Drive South through green Finish Gate!`

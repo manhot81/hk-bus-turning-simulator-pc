@@ -50,8 +50,8 @@ jobs:
           if (-not $exes) { throw "No .exe files found in dist/" }
           if ($env:BRANCH_NAME -eq "feat/v2.1-next") {
             $tag = "v2.1.0-dev"
-            $title = "HK Driving & Bus Turning Simulator 3D (v2.1 Dev Preview — Yard Drainage Slope)"
-            $notes = "Feature preview build on feat/v2.1-next (keeps v2.0.0 Stable untouched). Recreates the real HKSM Sha Tin exam yard's subtle 3.0% (~1:33) forward uphill stormwater drainage slope across Courses 18 (L-Parking), 19 (3-Point Turn), and 20 (Combined Part B Exam) with authentic 3D tilted tarmac, kerbs, vehicle pitch/roll, and gentle gravity rollback when releasing the brake."
+            $title = "HK Driving & Bus Turning Simulator 3D (v2.1 Dev Preview — Yard Slope & Right-Mudguard 3-Pt Cue)"
+            $notes = "Feature preview build on feat/v2.1-next (keeps v2.0.0 Stable untouched). (1) Recreates the real HKSM Sha Tin exam yard's 3.0% (~1:33) forward uphill stormwater drainage slope across Courses 18-20 with co-planar tilted tarmac, kerbs, vehicle pitch/roll, and gentle gravity rollback. (2) Authentically recreates HKSM Move 2 Right-Mudguard 3-Point Turn cues (右泥檔遮晒石壆回軚、泥檔過石壆即停): calibrated YB 3570 yellow rear mudguard optics in Right Wing Mirror, tire-vs-overhang low kerbstone physics (1.55m pole setback so high rear overhang cleanly sweeps over the 21cm kerb while 4 tires stay safe), and live 3D ray-traced HUD cues on Courses 19 & 20."
             $extra = "--prerelease"
           } elseif ($env:BRANCH_NAME -eq "stable/v2.0-hksm-bus") {
             $tag = "v2.0.0"
