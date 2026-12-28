@@ -2418,68 +2418,501 @@
 
     } else {
       // -----------------------------------------------------------------------
-      // 7m BUS — HK Light Bus / Coaster (Class 4/9 — Preserved Original Design)
+      // 7m BUS — Authentic HKSM Mercedes-Benz 7m Training Bus (YB 3570)
       // -----------------------------------------------------------------------
-      const bodyMat = new THREE.MeshLambertMaterial({ color: 0xfef9c3 });
-      const roofMat = new THREE.MeshLambertMaterial({ color: 0xf1f5f9 });
+      const pearlWhiteMat = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
+      const roofCrownMat = new THREE.MeshLambertMaterial({ color: 0xf1f5f9 });
+      const trimBlackMat = new THREE.MeshLambertMaterial({ color: 0x111827 });
 
-      const lower = new THREE.Mesh(new THREE.BoxGeometry(BUS.width, 1.04, BUS.length), bodyMat);
-      lower.position.set(0, 0.86, 0);
-      cabShellGroup.add(lower);
+      // Procedural high-res side livery (pearl white, continuous panoramic dark windows, HKSM orange/navy cab chevron & branding)
+      const createHksm7mSideTex = (isLeft) => {
+        const c = document.createElement('canvas');
+        c.width = 1024;
+        c.height = 384;
+        const ctx = c.getContext('2d');
+        const W = c.width, H = c.height;
 
-      const upper = new THREE.Mesh(new THREE.BoxGeometry(BUS.width - 0.04, 1.46, BUS.length - 0.08), roofMat);
-      upper.position.set(0, 2.11, 0);
-      cabShellGroup.add(upper);
+        // Pearl white base & subtle lower skirt shadow
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(0, H - 22, W, 22);
 
-      const stripe = new THREE.Mesh(new THREE.BoxGeometry(BUS.width + 0.025, 0.22, BUS.length - 0.04), stripeMat);
-      stripe.position.set(0, 1.24, 0);
-      cabShellGroup.add(stripe);
+        // Coordinate helper: fx in [0..1] where 0 = FRONT of bus, 1 = REAR of bus
+        // Left plane (rotY = -PI/2): u=0 is FRONT, u=1 is REAR. Right plane (rotY = +PI/2): u=0 is REAR, u=1 is FRONT.
+        const toX = (fx) => (isLeft ? fx * W : (1 - fx) * W);
+        const spanRect = (fx0, fx1, y, h) => {
+          const x0 = toX(fx0), x1 = toX(fx1);
+          ctx.fillRect(Math.min(x0, x1), y, Math.abs(x1 - x0), h);
+        };
 
-      for (let z = 2.65; z >= -2.35; z -= 1.24) {
-        const win = new THREE.Mesh(new THREE.BoxGeometry(BUS.width + 0.03, 0.82, 1.02), glassMat);
-        win.position.set(0, 2.02, z);
-        cabShellGroup.add(win);
-      }
+        // 1. Continuous glossy dark panoramic passenger window band (fx: 0.175 -> 0.965)
+        const winTop = 28;
+        const winH = 148;
+        const winGrad = ctx.createLinearGradient(0, winTop, 0, winTop + winH);
+        winGrad.addColorStop(0, '#0f172a');
+        winGrad.addColorStop(0.55, '#1e293b');
+        winGrad.addColorStop(1, '#0b1220');
+        ctx.fillStyle = winGrad;
+        spanRect(0.175, 0.965, winTop, winH);
+        // Subtle blue-sky reflection highlight along upper glass
+        ctx.fillStyle = 'rgba(148, 197, 255, 0.14)';
+        spanRect(0.18, 0.96, winTop + 6, 46);
+        // Window vertical pillars separating 5 panoramic panes
+        ctx.fillStyle = '#090d16';
+        [0.32, 0.48, 0.64, 0.80].forEach((pf) => spanRect(pf - 0.006, pf + 0.006, winTop, winH));
 
-      const windshield = new THREE.Mesh(new THREE.BoxGeometry(BUS.width - 0.22, 1.04, 0.06), windMat);
-      windshield.position.set(0, 2.0, BUS.zFront - 0.02);
+        // 2. Dropped front cab side window + black A/B pillar surround (fx: 0.015 -> 0.155)
+        ctx.fillStyle = '#0f172a';
+        spanRect(0.02, 0.155, winTop + 6, winH + 14);
+        ctx.fillStyle = 'rgba(148, 197, 255, 0.18)';
+        spanRect(0.03, 0.145, winTop + 14, 58);
+
+        // 3. Iconic HKSM front diagonal chevron graphic (charcoal navy + vibrant orange-amber swoosh below cab window)
+        const drawPoly = (pts, fill) => {
+          ctx.fillStyle = fill;
+          ctx.beginPath();
+          pts.forEach(([fx, y], idx) => {
+            if (idx === 0) ctx.moveTo(toX(fx), y);
+            else ctx.lineTo(toX(fx), y);
+          });
+          ctx.closePath();
+          ctx.fill();
+        };
+        // Dark charcoal-navy V-panel below cab door
+        drawPoly([[0.008, 224], [0.068, 286], [0.165, 196], [0.165, 344], [0.008, 344]], '#1e293b');
+        // Steel-grey upper accent ribbon
+        drawPoly([[0.008, 212], [0.068, 272], [0.165, 182], [0.165, 200], [0.068, 288], [0.008, 228]], '#64748b');
+        // Vibrant HKSM orange-amber bold chevron ribbon
+        drawPoly([[0.008, 232], [0.068, 294], [0.165, 204], [0.165, 238], [0.068, 326], [0.008, 266]], '#f59e0b');
+
+        // 4. White lower door/body panel seams, locker handles & wheel arch cutouts
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 2;
+        [0.175, 0.34, 0.56, 0.89].forEach((sf) => {
+          ctx.beginPath();
+          ctx.moveTo(toX(sf), 184);
+          ctx.lineTo(toX(sf), H - 14);
+          ctx.stroke();
+        });
+        // Horizontal lower luggage-door crease line
+        ctx.beginPath();
+        ctx.moveTo(toX(0.34), 278);
+        ctx.lineTo(toX(0.98), 278);
+        ctx.stroke();
+        // Small dark luggage locker latches along lower skirt (like YB 3570!)
+        ctx.fillStyle = '#334155';
+        [0.42, 0.49, 0.58, 0.65, 0.72].forEach((lf) => spanRect(lf - 0.004, lf + 0.004, 336, 18));
+
+        // Subtle "90" speed-limit circle sticker on front window rear corner
+        ctx.strokeStyle = 'rgba(226, 232, 240, 0.85)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(toX(0.22), 152, 12, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = '#e2e8f0';
+        ctx.font = 'bold 12px Arial, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('90', toX(0.22), 153);
+
+        // Amber side marker lamp + fuel flap detail on left flank
+        ctx.fillStyle = '#f59e0b';
+        ctx.beginPath();
+        ctx.arc(toX(0.265), 246, 9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#92400e';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // 5. HKSM Brand Logo & "香港駕駛學院 / HK SCHOOL OF MOTORING · 2866 6682" (always readable left-to-right!)
+        const logoCenterX = toX(0.56);
+        // Stylized HKSM orange/navy ribbon emblem
+        ctx.save();
+        ctx.translate(logoCenterX - 120, 234);
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 7;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(0, 0, 22, -Math.PI * 0.75, Math.PI * 0.55);
+        ctx.stroke();
+        ctx.strokeStyle = '#1e3a8a';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(-8, 12);
+        ctx.quadraticCurveTo(6, -6, 16, 18);
+        ctx.stroke();
+        ctx.fillStyle = '#f59e0b';
+        ctx.beginPath();
+        ctx.arc(4, -14, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'alphabetic';
+        ctx.fillStyle = '#1e293b';
+        ctx.font = 'bold 34px "Microsoft JhengHei", "PingFang HK", Arial, sans-serif';
+        ctx.fillText('香港駕駛學院', logoCenterX - 84, 232);
+        ctx.fillStyle = '#475569';
+        ctx.font = 'bold 15px Arial, sans-serif';
+        ctx.fillText('HK SCHOOL OF MOTORING', logoCenterX - 82, 254);
+        ctx.fillStyle = '#0f172a';
+        ctx.font = 'bold 20px Arial, sans-serif';
+        ctx.fillText('2866 6682', logoCenterX + 135, 246);
+
+        // Dark recessed wheel-arch shadow cutouts at front & rear axle positions
+        const drawArchCutout = (fxCenter, rPx) => {
+          ctx.fillStyle = '#0b1120';
+          ctx.beginPath();
+          ctx.arc(toX(fxCenter), H, rPx, Math.PI, 0, false);
+          ctx.fill();
+          ctx.strokeStyle = '#cbd5e1';
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.arc(toX(fxCenter), H, rPx + 2, Math.PI, 0, false);
+          ctx.stroke();
+        };
+        // Axle fractional positions along length 7.0m (zFront = -3.5 -> fx=0, zRear = +3.5 -> fx=1)
+        drawArchCutout((BUS.zFrontAxle - BUS.zFront) / BUS.length, 62);
+        drawArchCutout((BUS.zRearAxle - BUS.zFront) / BUS.length, 62);
+
+        const tex = new THREE.CanvasTexture(c);
+        tex.anisotropy = 4;
+        tex.needsUpdate = true;
+        return tex;
+      };
+
+      // Procedural high-res front fascia matching YB 3570 (Mercedes-style grilles, swept LED headlights, fog lamps, YB 3570 plate)
+      const createHksm7mFrontTex = () => {
+        const c = document.createElement('canvas');
+        c.width = 512;
+        c.height = 384;
+        const ctx = c.getContext('2d');
+        const W = c.width, H = c.height;
+
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(0, 0, W, H);
+        // Subtle lower valance edge
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(0, H - 14, W, 14);
+
+        // Small HKSM header crest above upper grille
+        ctx.fillStyle = '#1e3a8a';
+        ctx.font = 'bold 18px "Microsoft JhengHei", Arial, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('香港駕駛學院', W * 0.44, 52);
+        ctx.fillStyle = '#64748b';
+        ctx.font = 'bold 10px Arial, sans-serif';
+        ctx.fillText('HK SCHOOL OF MOTORING', W * 0.44, 66);
+
+        // Upper black Mercedes-style trapezoidal grille
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.moveTo(118, 92);
+        ctx.lineTo(394, 92);
+        ctx.lineTo(356, 178);
+        ctx.lineTo(156, 178);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 4;
+        ctx.stroke();
+
+        // Chrome 3-pointed star emblem centered in upper grille
+        const ex = W / 2, ey = 136, er = 26;
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.lineWidth = 4.5;
+        ctx.beginPath();
+        ctx.arc(ex, ey, er, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.lineWidth = 4;
+        [-Math.PI / 2, Math.PI / 6, (5 * Math.PI) / 6].forEach((a) => {
+          ctx.beginPath();
+          ctx.moveTo(ex, ey);
+          ctx.lineTo(ex + Math.cos(a) * (er - 2), ey + Math.sin(a) * (er - 2));
+          ctx.stroke();
+        });
+
+        // Lower black twin air-intake grilles
+        ctx.fillStyle = '#111827';
+        ctx.beginPath();
+        ctx.moveTo(148, 204);
+        ctx.lineTo(364, 204);
+        ctx.lineTo(346, 268);
+        ctx.lineTo(166, 268);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(156, 232, 200, 12); // Body-color horizontal divider bar
+
+        // Swept-back angular LED headlights (left & right)
+        const drawHeadlight = (mirror) => {
+          ctx.save();
+          if (mirror) { ctx.translate(W, 0); ctx.scale(-1, 1); }
+          // Swept outer lamp shell
+          ctx.fillStyle = '#1e293b';
+          ctx.beginPath();
+          ctx.moveTo(18, 176);
+          ctx.lineTo(128, 232);
+          ctx.lineTo(116, 266);
+          ctx.lineTo(24, 232);
+          ctx.closePath();
+          ctx.fill();
+          // Bright crystal LED cluster inside
+          const hlGrad = ctx.createLinearGradient(22, 185, 122, 255);
+          hlGrad.addColorStop(0, '#f8fafc');
+          hlGrad.addColorStop(0.5, '#e0f2fe');
+          hlGrad.addColorStop(1, '#94a3b8');
+          ctx.fillStyle = hlGrad;
+          ctx.beginPath();
+          ctx.moveTo(26, 186);
+          ctx.lineTo(120, 236);
+          ctx.lineTo(112, 258);
+          ctx.lineTo(30, 226);
+          ctx.closePath();
+          ctx.fill();
+          // Glowing diagonal white LED DRL strip
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.moveTo(48, 272);
+          ctx.lineTo(120, 294);
+          ctx.stroke();
+          // Black triangular lower fog-lamp pod + chrome fog ring
+          ctx.fillStyle = '#0f172a';
+          ctx.beginPath();
+          ctx.moveTo(22, 278);
+          ctx.lineTo(96, 314);
+          ctx.lineTo(74, 346);
+          ctx.lineTo(24, 336);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = '#f8fafc';
+          ctx.beginPath();
+          ctx.arc(54, 318, 13, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#94a3b8';
+          ctx.lineWidth = 3;
+          ctx.stroke();
+          ctx.restore();
+        };
+        drawHeadlight(false);
+        drawHeadlight(true);
+
+        // Authentic White HK Front License Plate ("YB 3570")
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(178, 326, 156, 40);
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(178, 326, 156, 40);
+        ctx.fillStyle = '#0f172a';
+        ctx.font = 'bold 28px Arial, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('YB 3570', W / 2, 347);
+
+        const tex = new THREE.CanvasTexture(c);
+        tex.anisotropy = 4;
+        tex.needsUpdate = true;
+        return tex;
+      };
+
+      // Procedural high-res rear fascia (tinted rear glass, HKSM title, 學 plate & yellow HK YB 3570 rear plate)
+      const createHksm7mRearTex = () => {
+        const c = document.createElement('canvas');
+        c.width = 512;
+        c.height = 512;
+        const ctx = c.getContext('2d');
+        const W = c.width, H = c.height;
+
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(0, H - 20, W, 20);
+
+        // Rear panoramic window
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(42, 46, W - 84, 172);
+        ctx.fillStyle = 'rgba(148, 197, 255, 0.14)';
+        ctx.fillRect(50, 54, W - 100, 52);
+        // High-mount center LED brake lamp
+        ctx.fillStyle = '#dc2626';
+        ctx.fillRect(W / 2 - 48, 22, 96, 14);
+
+        // HKSM rear header text
+        ctx.fillStyle = '#1e293b';
+        ctx.font = 'bold 28px "Microsoft JhengHei", Arial, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('香港駕駛學院 · 訓練巴士', W / 2, 266);
+        ctx.fillStyle = '#f59e0b';
+        ctx.fillRect(96, 280, W - 192, 6);
+
+        // Rear HK "學" Learner Plate on left
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(52, 308, 92, 92);
+        ctx.strokeStyle = '#dc2626';
+        ctx.lineWidth = 6;
+        ctx.strokeRect(58, 314, 80, 80);
+        ctx.fillStyle = '#dc2626';
+        ctx.font = 'bold 58px "Microsoft JhengHei", serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('學', 98, 358);
+
+        // Authentic Yellow HK Rear License Plate ("YB 3570")
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(178, 356, 156, 44);
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(178, 356, 156, 44);
+        ctx.fillStyle = '#0f172a';
+        ctx.font = 'bold 28px Arial, sans-serif';
+        ctx.fillText('YB 3570', W / 2, 379);
+
+        // Rear bumper seam
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(20, 424);
+        ctx.lineTo(W - 20, 424);
+        ctx.stroke();
+
+        const tex = new THREE.CanvasTexture(c);
+        tex.anisotropy = 4;
+        tex.needsUpdate = true;
+        return tex;
+      };
+
+      // Sculpted main pearl-white body core
+      const mainBody = new THREE.Mesh(new THREE.BoxGeometry(BUS.width, 2.38, BUS.length), pearlWhiteMat);
+      mainBody.position.set(0, 1.54, 0);
+      cabShellGroup.add(mainBody);
+
+      // Rounded aerodynamic roof crown & tapered front/rear roof brows
+      const roofCrown = new THREE.Mesh(new THREE.BoxGeometry(BUS.width - 0.16, 0.15, BUS.length - 0.24), roofCrownMat);
+      roofCrown.position.set(0, 2.79, 0);
+      cabShellGroup.add(roofCrown);
+      const frontBrow = new THREE.Mesh(new THREE.BoxGeometry(BUS.width - 0.08, 0.22, 0.26), pearlWhiteMat);
+      frontBrow.position.set(0, 2.66, BUS.zFront + 0.14);
+      frontBrow.rotation.x = 0.22;
+      cabShellGroup.add(frontBrow);
+
+      // Crisp Left & Right HKSM side livery panels
+      const sidePanelL = new THREE.Mesh(
+        new THREE.PlaneGeometry(BUS.length - 0.04, 2.36),
+        new THREE.MeshLambertMaterial({ map: createHksm7mSideTex(true) })
+      );
+      sidePanelL.rotation.y = -Math.PI / 2;
+      sidePanelL.position.set(-BUS.halfWidth - 0.006, 1.54, 0);
+      cabShellGroup.add(sidePanelL);
+
+      const sidePanelR = new THREE.Mesh(
+        new THREE.PlaneGeometry(BUS.length - 0.04, 2.36),
+        new THREE.MeshLambertMaterial({ map: createHksm7mSideTex(false) })
+      );
+      sidePanelR.rotation.y = Math.PI / 2;
+      sidePanelR.position.set(BUS.halfWidth + 0.006, 1.54, 0);
+      cabShellGroup.add(sidePanelR);
+
+      // Front Fascia Panel (below panoramic windshield)
+      const frontFascia = new THREE.Mesh(
+        new THREE.PlaneGeometry(BUS.width - 0.04, 1.18),
+        new THREE.MeshLambertMaterial({ map: createHksm7mFrontTex() })
+      );
+      frontFascia.rotation.y = Math.PI;
+      frontFascia.position.set(0, 0.94, BUS.zFront - 0.008);
+      cabShellGroup.add(frontFascia);
+
+      // Front 3D Red-Bordered HK "學" Learner Driver Plate mounted below left windshield (exact YB 3570 placement!)
+      const lPlateCanvas = document.createElement('canvas');
+      lPlateCanvas.width = 128;
+      lPlateCanvas.height = 128;
+      const lpCtx = lPlateCanvas.getContext('2d');
+      lpCtx.fillStyle = '#ffffff';
+      lpCtx.fillRect(0, 0, 128, 128);
+      lpCtx.strokeStyle = '#dc2626';
+      lpCtx.lineWidth = 10;
+      lpCtx.strokeRect(10, 10, 108, 108);
+      lpCtx.fillStyle = '#dc2626';
+      lpCtx.font = 'bold 82px "Microsoft JhengHei", serif';
+      lpCtx.textAlign = 'center';
+      lpCtx.textBaseline = 'middle';
+      lpCtx.fillText('學', 64, 68);
+      const lPlateTex = new THREE.CanvasTexture(lPlateCanvas);
+      const lPlateFront = new THREE.Mesh(
+        new THREE.BoxGeometry(0.42, 0.36, 0.03),
+        new THREE.MeshBasicMaterial({ map: lPlateTex })
+      );
+      lPlateFront.position.set(-0.48, 1.32, BUS.zFront - 0.022);
+      cabShellGroup.add(lPlateFront);
+
+      // Tall Panoramic Front Windshield with sleek black perimeter frame & twin wiper blades
+      const windFrame = new THREE.Mesh(new THREE.BoxGeometry(BUS.width - 0.14, 1.16, 0.05), trimBlackMat);
+      windFrame.position.set(0, 2.08, BUS.zFront - 0.005);
+      cabShellGroup.add(windFrame);
+      const windshield = new THREE.Mesh(
+        new THREE.BoxGeometry(BUS.width - 0.24, 1.06, 0.06),
+        new THREE.MeshLambertMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.26, depthWrite: false })
+      );
+      windshield.position.set(0, 2.08, BUS.zFront - 0.015);
       cabShellGroup.add(windshield);
+      // Twin black windshield wipers parked cleanly along bottom of windshield
+      [-0.42, 0.38].forEach((wx) => {
+        const wiper = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.032, 0.03), trimBlackMat);
+        wiper.position.set(wx, 1.58, BUS.zFront - 0.032);
+        wiper.rotation.z = 0.08;
+        cabShellGroup.add(wiper);
+      });
 
-      const ac = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.24, 2.0), roofMat);
-      ac.position.set(0, BUS.height + 0.12, -0.2);
-      cabShellGroup.add(ac);
+      // Rear Fascia Panel (with window, HKSM text, 學 plate & yellow YB 3570 plate)
+      const rearFascia = new THREE.Mesh(
+        new THREE.PlaneGeometry(BUS.width - 0.04, 2.34),
+        new THREE.MeshLambertMaterial({ map: createHksm7mRearTex() })
+      );
+      rearFascia.position.set(0, 1.54, BUS.zRear + 0.008);
+      cabShellGroup.add(rearFascia);
 
-      const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(0.05, 2.1, 0.92), darkMat);
-      doorFrame.position.set(-BUS.halfWidth - 0.015, 1.4, BUS.doorZ);
-      cabShellGroup.add(doorFrame);
-      const doorSeam = new THREE.Mesh(new THREE.BoxGeometry(0.07, 2.06, 0.05), stripeMat);
-      doorSeam.position.set(-BUS.halfWidth - 0.02, 1.4, BUS.doorZ);
-      cabShellGroup.add(doorSeam);
+      // Sculpted Low-Profile White Roof A/C Unit (exact YB 3570 stepped aerodynamic profile)
+      const acBase = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.18, 2.35), pearlWhiteMat);
+      acBase.position.set(0, BUS.height + 0.08, 0.35);
+      cabShellGroup.add(acBase);
+      const acCap = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.12, 1.85), roofCrownMat);
+      acCap.position.set(0, BUS.height + 0.21, 0.42);
+      cabShellGroup.add(acCap);
+      [-0.75, 0.75].forEach((ax) => {
+        const louver = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.09, 1.4), trimBlackMat);
+        louver.position.set(ax, BUS.height + 0.09, 0.45);
+        cabShellGroup.add(louver);
+      });
 
-      const seat = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.7, 0.5), new THREE.MeshLambertMaterial({ color: 0x10b981 }));
-      seat.position.set(0.58, 1.38, -2.0);
+      // Interior RHD Driver Seat & Steering Column (visible through windshield!)
+      const seat = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.78, 0.50), new THREE.MeshLambertMaterial({ color: 0x334155 }));
+      seat.position.set(0.58, 1.48, -2.10);
       cabShellGroup.add(seat);
       const col = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.75, 8), darkMat);
       col.rotation.x = 0.45;
-      col.position.set(0.58, 1.55, -2.55);
+      col.position.set(0.58, 1.62, -2.65);
       cabShellGroup.add(col);
 
+      // Live glowing 3D headlights & rear brake lights (aligned cleanly with front/rear fascia clusters)
       [-0.78, 0.78].forEach((lx) => {
-        const hl = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.18, 0.08), headMat);
-        hl.position.set(lx, 0.72, BUS.zFront - 0.02);
+        const hl = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.12, 0.05), headMat);
+        hl.position.set(lx, 0.78, BUS.zFront - 0.014);
         busGroup.add(hl);
-        const bl = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.22, 0.08), brakeLightMat);
-        bl.position.set(lx, 0.85, BUS.zRear + 0.02);
+        const bl = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.24, 0.05), brakeLightMat);
+        bl.position.set(lx * 1.12, 0.94, BUS.zRear + 0.016);
         busGroup.add(bl);
       });
 
+      // Clean Driver View Dashboard & Subtle Left-Corner Reference Pin
       const dashLip = new THREE.Mesh(new THREE.BoxGeometry(BUS.width - 0.1, 0.1, 0.42), new THREE.MeshLambertMaterial({ color: 0x1e293b }));
       dashLip.position.set(0, 1.05, BUS.zFront + 0.22);
       driverDashGroup.add(dashLip);
-      const leftCornerPin = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.22, 10), stripeMat);
-      leftCornerPin.position.set(-BUS.halfWidth + 0.12, 1.16, BUS.zFront + 0.08);
+      const leftCornerPin = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.20, 10), stripeMat);
+      leftCornerPin.position.set(-BUS.halfWidth + 0.12, 1.15, BUS.zFront + 0.08);
       driverDashGroup.add(leftCornerPin);
 
+      // Authentic tall black HKSM commercial twin-pane wing mirrors on curved stalks
       addMirrorStalk(-1, -3.95, 1.72, -3.45, 0.44, 0.54, 0.14);
       addMirrorStalk(1, -3.80, 1.72, -3.45, 0.42, 0.54, 0.14);
     }
