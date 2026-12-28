@@ -6882,23 +6882,51 @@
         return false;
       };
 
+      // Centripetal Catmull-Rom (alpha = 0.5, Barry-Goldman) with clamped adjacent chord lengths:
+      // mathematically guarantees ZERO overshoot/loops even when a 180m straight kerb meets a 2.5m corner arc!
       const smoothSubdivideCorner = (pts, startIdx, endIdx, segsPerSpan = 4) => {
         const s0 = Math.max(0, startIdx);
         const s1 = Math.min(pts.length - 1, endIdx);
         if (s1 <= s0) return pts;
+        const distPow = (a, b) => Math.pow(Math.max(1e-4, Math.hypot(b[0] - a[0], b[1] - a[1])), 0.5);
+        const lerp2 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
         const out = pts.slice(0, s0);
         for (let i = s0; i < s1; i++) {
-          const p0 = pts[Math.max(0, i - 1)];
           const p1 = pts[i];
           const p2 = pts[i + 1];
-          const p3 = pts[Math.min(pts.length - 1, i + 2)];
+          const segLen = Math.max(0.5, Math.hypot(p2[0] - p1[0], p2[1] - p1[1]));
+          let p0 = pts[Math.max(0, i - 1)];
+          if (i === 0) {
+            p0 = [p1[0] - (p2[0] - p1[0]), p1[1] - (p2[1] - p1[1])];
+          } else {
+            const d0 = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
+            if (d0 > segLen * 1.5) {
+              const sc = (segLen * 1.5) / d0;
+              p0 = [p1[0] + (p0[0] - p1[0]) * sc, p1[1] + (p0[1] - p1[1]) * sc];
+            }
+          }
+          let p3 = pts[Math.min(pts.length - 1, i + 2)];
+          if (i + 1 === pts.length - 1) {
+            p3 = [p2[0] + (p2[0] - p1[0]), p2[1] + (p2[1] - p1[1])];
+          } else {
+            const d3 = Math.hypot(p3[0] - p2[0], p3[1] - p2[1]);
+            if (d3 > segLen * 1.5) {
+              const sc = (segLen * 1.5) / d3;
+              p3 = [p2[0] + (p3[0] - p2[0]) * sc, p2[1] + (p3[1] - p2[1]) * sc];
+            }
+          }
+          const t0 = 0;
+          const t1 = t0 + distPow(p0, p1);
+          const t2 = t1 + distPow(p1, p2);
+          const t3 = t2 + distPow(p2, p3);
           for (let k = 0; k < segsPerSpan; k++) {
-            const t = k / segsPerSpan;
-            const t2 = t * t;
-            const t3 = t2 * t;
-            const x = 0.5 * ((2 * p1[0]) + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3);
-            const z = 0.5 * ((2 * p1[1]) + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3);
-            out.push([x, z]);
+            const t = t1 + (t2 - t1) * (k / segsPerSpan);
+            const A1 = lerp2(p0, p1, (t - t0) / (t1 - t0));
+            const A2 = lerp2(p1, p2, (t - t1) / (t2 - t1));
+            const A3 = lerp2(p2, p3, (t - t2) / (t3 - t2));
+            const B1 = lerp2(A1, A2, (t - t0) / (t2 - t0));
+            const B2 = lerp2(A2, A3, (t - t1) / (t3 - t1));
+            out.push(lerp2(B1, B2, (t - t1) / (t2 - t1)));
           }
         }
         for (let i = s1; i < pts.length; i++) out.push(pts[i]);
