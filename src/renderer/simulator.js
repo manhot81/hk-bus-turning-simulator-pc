@@ -60,7 +60,7 @@
         lLower: { fov: 56, pos: [-1.565, 1.38, -3.95], target: [-2.925, -0.35, 0.6] },
         rUpper: { fov: 40, pos: [1.545, 1.72, -3.80], target: [2.045, 0.65, 3.5] },
         rLower: { fov: 56, pos: [1.545, 1.38, -3.80], target: [2.925, -0.35, 0.6] },
-        frontFisheye: { fov: 108, pos: [-0.22, 2.74, -3.54], target: [-0.10, 0.15, -3.45] }
+        frontFisheye: { fov: 104, pos: [-0.56, 2.74, -3.26], target: [-0.30, 0.20, -3.95] }
       },
       dynamics: {
         specLabel: '5.5t Diesel · Air-Hyd + Retarder · No Creep',
@@ -2801,7 +2801,7 @@
       rearUpperBody.position.set(0, 2.135, cabOpenDepth * 0.5);
       cabShellGroup.add(rearUpperBody);
 
-      // Dark matte dashboard shelf & roof ceiling enclosing the hollow front cab
+      // Dark matte dashboard shelf & roof ceiling behind the sloped panoramic windshield (z = -3.20..-2.68)
       const cabDashShelf = new THREE.Mesh(
         new THREE.BoxGeometry(BUS.width - 0.12, 0.06, cabOpenDepth),
         new THREE.MeshLambertMaterial({ color: 0x1e293b })
@@ -2809,16 +2809,18 @@
       cabDashShelf.position.set(0, 1.515, BUS.zFront + cabOpenDepth * 0.5 + 0.01);
       cabShellGroup.add(cabDashShelf);
 
-      const cabCeiling = new THREE.Mesh(new THREE.BoxGeometry(BUS.width - 0.04, 0.08, cabOpenDepth + 0.02), pearlWhiteMat);
-      cabCeiling.position.set(0, 2.69, BUS.zFront + cabOpenDepth * 0.5);
+      // Sloped windshield runs from (y=1.54, z=-3.50) up-and-back to (y=2.68, z=-3.20) so brow-mounted fisheye sees cleanly over the towel's long front edge!
+      const cabCeilingLen = 0.54; // z = -3.20 to -2.66
+      const cabCeiling = new THREE.Mesh(new THREE.BoxGeometry(BUS.width - 0.04, 0.08, cabCeilingLen), pearlWhiteMat);
+      cabCeiling.position.set(0, 2.69, -3.20 + cabCeilingLen * 0.5);
       cabShellGroup.add(cabCeiling);
 
-      // Rounded aerodynamic roof crown & tapered front brow (set cleanly behind frontFisheye lens at z = -3.54)
-      const roofCrown = new THREE.Mesh(new THREE.BoxGeometry(BUS.width - 0.16, 0.15, BUS.length - 0.28), roofCrownMat);
-      roofCrown.position.set(0, 2.79, 0.06);
+      // Rounded aerodynamic roof crown & tapered front brow (starts cleanly at z = -3.20 behind frontFisheye lens at z = -3.26)
+      const roofCrown = new THREE.Mesh(new THREE.BoxGeometry(BUS.width - 0.16, 0.15, BUS.length - 0.44), roofCrownMat);
+      roofCrown.position.set(0, 2.79, 0.14);
       cabShellGroup.add(roofCrown);
-      const frontBrow = new THREE.Mesh(new THREE.BoxGeometry(BUS.width - 0.10, 0.12, 0.20), pearlWhiteMat);
-      frontBrow.position.set(0, 2.74, BUS.zFront + 0.18);
+      const frontBrow = new THREE.Mesh(new THREE.BoxGeometry(BUS.width - 0.10, 0.12, 0.18), pearlWhiteMat);
+      frontBrow.position.set(0, 2.74, -3.11);
       frontBrow.rotation.x = 0.18;
       cabShellGroup.add(frontBrow);
 
@@ -2871,36 +2873,40 @@
       lPlateFront.position.set(-0.48, 1.32, BUS.zFront - 0.022);
       cabShellGroup.add(lPlateFront);
 
-      // Tall Panoramic Open-Frame Front Windshield (thin perimeter trim bars + crystal-clear tinted glass + twin wipers)
+      // Tall Panoramic Sloped Open-Frame Front Windshield (14.7° YB 3570 rake: bottom z=-3.50 y=1.54 -> top z=-3.20 y=2.68)
       const wfW = BUS.width - 0.14;
+      const windTiltX = Math.atan2(0.30, 1.14); // +X rotation tilts top (+y) backward to z=-3.20 and bottom (-y) forward to z=-3.50
+      const windLen = Math.hypot(0.30, 1.14);
       const wfTop = new THREE.Mesh(new THREE.BoxGeometry(wfW, 0.055, 0.05), trimBlackMat);
-      wfTop.position.set(0, 2.64, BUS.zFront - 0.005);
+      wfTop.position.set(0, 2.68, -3.20);
       cabShellGroup.add(wfTop);
       const wfBot = new THREE.Mesh(new THREE.BoxGeometry(wfW, 0.055, 0.05), trimBlackMat);
       wfBot.position.set(0, 1.535, BUS.zFront - 0.005);
       cabShellGroup.add(wfBot);
       [-wfW / 2 + 0.03, wfW / 2 - 0.03].forEach((px) => {
-        const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.15, 0.06), trimBlackMat);
-        pillar.position.set(px, 2.09, BUS.zFront + 0.005);
+        const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.06, windLen, 0.06), trimBlackMat);
+        pillar.position.set(px, 2.11, -3.35);
+        pillar.rotation.x = windTiltX;
         cabShellGroup.add(pillar);
       });
       const windshield = new THREE.Mesh(
-        new THREE.PlaneGeometry(wfW - 0.10, 1.06),
-        new THREE.MeshLambertMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide })
+        new THREE.PlaneGeometry(wfW - 0.10, windLen - 0.04),
+        new THREE.MeshLambertMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.15, depthWrite: false, side: THREE.DoubleSide })
       );
-      windshield.position.set(0, 2.09, BUS.zFront - 0.010);
+      windshield.position.set(0, 2.11, -3.355);
+      windshield.rotation.x = windTiltX;
       cabShellGroup.add(windshield);
-      // Twin black windshield wipers parked cleanly along bottom of windshield
+      // Twin black windshield wipers parked low along bottom sill so they never obscure the dashboard towel
       [-0.42, 0.38].forEach((wx) => {
-        const wiper = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.032, 0.03), trimBlackMat);
-        wiper.position.set(wx, 1.57, BUS.zFront - 0.032);
-        wiper.rotation.z = 0.08;
+        const wiper = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.028, 0.028), trimBlackMat);
+        wiper.position.set(wx, 1.545, BUS.zFront - 0.030);
+        wiper.rotation.z = 0.05;
         cabShellGroup.add(wiper);
       });
 
-      // Authentic HKSM Instructor Rectangular Folded Towel (車頭偏左長方毛巾) on front-left dashboard!
-      // Visible through the clear windshield in Front Fisheye Mirror (魚眼鏡), Driver View, and Chase View:
-      // Move 1: Corner 1 (Front-Left) touches kerb -> unwind left; Corner 2 (Back-Left) touches kerb -> STOP (~25-32cm tire clearance!)
+      // Authentic HKSM Instructor Rectangular Folded Towel (車頭偏左、左邊與車中線中間，長邊兩隻角對石壆!)
+      // Centered at x = -0.56 (halfway between left edge -1.125 and centerline 0), long front edge 48cm wide at z = -3.49:
+      // Move 1: Long-edge Corner 1 (Right-Front, x=-0.32) touches right kerb -> unwind left; Corner 2 (Left-Front, x=-0.80) touches kerb -> STOP!
       const towelCanvas = document.createElement('canvas');
       towelCanvas.width = 256;
       towelCanvas.height = 128;
@@ -2913,34 +2919,34 @@
       for (let ty = 16; ty < 128; ty += 16) {
         tCtx.beginPath(); tCtx.moveTo(0, ty); tCtx.lineTo(256, ty); tCtx.stroke();
       }
-      // Crisp coral-orange stitched perimeter trim so the towel edges pop clearly in Front Fisheye Mirror
+      // Crisp coral-orange stitched perimeter trim so the long front edge pops clearly in Front Fisheye Mirror
       tCtx.strokeStyle = '#f97316';
       tCtx.lineWidth = 10;
       tCtx.strokeRect(5, 5, 246, 118);
-      // High-contrast Corner 1 (top-left = front-left) & Corner 2 (bottom-left = back-left) reference accents
+      // Long front edge Corner 1 (Top-Right = Front-Right, touches kerb FIRST -> unwind) & Corner 2 (Top-Left = Front-Left, touches kerb SECOND -> STOP)
       tCtx.fillStyle = '#ef4444';
-      tCtx.fillRect(0, 0, 34, 34);
+      tCtx.fillRect(222, 0, 34, 34);
       tCtx.fillStyle = '#2563eb';
-      tCtx.fillRect(0, 94, 34, 34);
+      tCtx.fillRect(0, 0, 34, 34);
       tCtx.fillStyle = '#ffffff';
       tCtx.font = 'bold 22px Arial, sans-serif';
       tCtx.textAlign = 'center';
       tCtx.textBaseline = 'middle';
-      tCtx.fillText('1', 17, 18);
-      tCtx.fillText('2', 17, 111);
+      tCtx.fillText('1', 239, 18);
+      tCtx.fillText('2', 17, 18);
       const towelTex = new THREE.CanvasTexture(towelCanvas);
       towelTex.anisotropy = 4;
       const towelTopMat = new THREE.MeshBasicMaterial({ map: towelTex });
       const towelSideMat = new THREE.MeshBasicMaterial({ color: 0xf97316 });
       const towelMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(0.50, 0.032, 0.22),
+        new THREE.BoxGeometry(0.48, 0.032, 0.18),
         [towelSideMat, towelSideMat, towelTopMat, towelSideMat, towelSideMat, towelSideMat]
       );
-      towelMesh.position.set(-0.83, 1.56, -3.37); // x: -1.08..-0.58, z: -3.48..-3.26, top y: 1.576
+      towelMesh.position.set(-0.56, 1.56, -3.40); // x: -0.80..-0.32 (mid-left!), z: -3.49..-3.31 (long front edge at z=-3.49)
       busGroup.add(towelMesh);
       busTowelGeom = {
-        c1: [-1.08, 1.56, -3.48], // 第一隻角 (Front-Left corner -> start unwinding left)
-        c2: [-1.08, 1.56, -3.26]  // 第二隻角 (Back-Left corner -> STOP!)
+        c1: [-0.32, 1.56, -3.49], // 長邊第一隻角 (Right-Front corner -> touches right kerb first, start unwinding left)
+        c2: [-0.80, 1.56, -3.49]  // 長邊第二隻角 (Left-Front corner -> touches right kerb second, STOP!)
       };
 
       // Rear Fascia Panel (with window, HKSM text, 學 plate & yellow YB 3570 plate)
