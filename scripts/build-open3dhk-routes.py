@@ -19,6 +19,8 @@ import math
 import os
 import re
 import time
+import urllib.parse
+import urllib.request
 
 REPO_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TD_DIR = "/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/0257b2a6-8a7b-405f-9204-4a02e4d9f551/scratch/open3dhk_td"
@@ -438,6 +440,135 @@ print(
     f"{len(railing_lines)} HK pedestrian railings."
 )
 
+
+def fetch_csdi_layer(layer_id, out_fields):
+    """Paginate official HKSAR Transport Department dTAD CSDI FeatureServer in native HK1980 EPSG:2326."""
+    base = f"https://portal.csdi.gov.hk/server/rest/services/common/td_rcd_1638928986276_39755/FeatureServer/{layer_id}/query"
+    bbox = f"{min_e:.1f},{min_n:.1f},{max_e:.1f},{max_n:.1f}"
+    feats = []
+    offset = 0
+    while True:
+        qs = urllib.parse.urlencode({
+            "geometry": bbox,
+            "geometryType": "esriGeometryEnvelope",
+            "inSR": "2326",
+            "spatialRel": "esriSpatialRelIntersects",
+            "outFields": out_fields,
+            "outSR": "2326",
+            "returnGeometry": "true",
+            "resultOffset": str(offset),
+            "resultRecordCount": "1000",
+            "f": "json",
+        })
+        j = json.loads(urllib.request.urlopen(base + "?" + qs, timeout=30).read())
+        batch = j.get("features", [])
+        feats.extend(batch)
+        if not j.get("exceededTransferLimit") and len(batch) < 1000:
+            break
+        offset += len(batch)
+        if not batch or offset > 20000:
+            break
+    return feats
+
+
+def extract_corridor_paths(feats, max_dist=20.0, simp_eps=0.22):
+    """Filter FeatureServer polylines strictly to driving corridor and convert to unified HK1980 world coords."""
+    results = []
+    for f in feats:
+        geom = f.get("geometry") or {}
+        attrs = f.get("attributes") or {}
+        for path in geom.get("paths", []):
+            if len(path) < 2:
+                continue
+            pts = [(float(p[0]), float(p[1])) for p in path]
+            # Keep if at least one point is within max_dist of route (check every vertex for long polylines)
+            if not any(dist_to_routes_hk(e, n, max_dist) < max_dist for e, n in pts):
+                continue
+            # Also skip far-away segments by clipping to vertices within max_dist + 8m
+            simp = dp_simplify(pts, simp_eps)
+            if len(simp) < 2:
+                continue
+            results.append((attrs, [hk_to_world(p[0], p[1]) for p in simp]))
+    return results
+
+
+print("Fetching official HKSAR TD dTAD road markings (lane lines, double whites, stop lines, arrows, yellow boxes)...", flush=True)
+t_mk = time.time()
+rm_dashed = []
+rm_solid = []
+rm_double_white = []
+rm_stop = []
+rm_yellow_mark = []
+rm_yellow_box = []
+rm_crossing = []
+rm_symbol = []
+rm_yellow_single = []
+rm_yellow_double = []
+
+DASHED_CODES = {"RM1007", "RM1101", "RM1102", "RM1103", "RM1104", "RM1105", "RM1106", "RM1107"}
+DOUBLE_WHITE_CODES = {"RM1013", "RM1161"}
+STOP_CODES = {"RM1001", "RM1036", "RM1037"}
+YELLOW_MARK_CODES = {"RM1051", "RM1057"}
+
+# Layer 24 (DTAD_RD_MARK_LINE) & Layer 25 (DTAD_RD_MARK_LINE_C)
+for lid in (24, 25):
+    feats = fetch_csdi_layer(lid, "LINETYPE,COLOR")
+    for attrs, wpts in extract_corridor_paths(feats, max_dist=19.0, simp_eps=0.22):
+        lt = (attrs.get("LINETYPE") or "").strip().upper()
+        col = attrs.get("COLOR")
+        if lt.startswith("URSTUD") or lt.startswith("ULSTUD"):
+            continue
+        if lt in DOUBLE_WHITE_CODES:
+            rm_double_white.append(wpts)
+        elif lt in STOP_CODES:
+            rm_stop.append(wpts)
+        elif lt in DASHED_CODES:
+            rm_dashed.append(wpts)
+        elif lt in YELLOW_MARK_CODES or col in (3, 6):
+            rm_yellow_mark.append(wpts)
+        else:
+            rm_solid.append(wpts)
+
+# Layer 19 (DTAD_YL_BOX_LINE)
+for _attrs, wpts in extract_corridor_paths(fetch_csdi_layer(19, "OBJECTID"), max_dist=20.0, simp_eps=0.20):
+    rm_yellow_box.append(wpts)
+
+# Layer 21 (DTAD_CROSSING_LINE)
+for _attrs, wpts in extract_corridor_paths(fetch_csdi_layer(21, "LINETYPE"), max_dist=20.0, simp_eps=0.20):
+    rm_crossing.append(wpts)
+
+# Layer 26 (DTAD_RD_MARK_SYM_LINE — lane arrows & symbols)
+for _attrs, wpts in extract_corridor_paths(fetch_csdi_layer(26, "REFNAME"), max_dist=18.0, simp_eps=0.14):
+    rm_symbol.append(wpts)
+
+# Layer 36 (DTAD_RST_ZONE_LINE — single RM1040 & double RM1041 yellow no-stopping lines)
+for attrs, wpts in extract_corridor_paths(fetch_csdi_layer(36, "LINETYPE"), max_dist=20.0, simp_eps=0.28):
+    lt = (attrs.get("LINETYPE") or "").strip().upper()
+    if lt == "RM1041":
+        rm_yellow_double.append(wpts)
+    else:
+        rm_yellow_single.append(wpts)
+
+road_markings = {
+    "dashed": rm_dashed,
+    "solid": rm_solid,
+    "doubleWhite": rm_double_white,
+    "stop": rm_stop,
+    "yellowMark": rm_yellow_mark,
+    "yellowBox": rm_yellow_box,
+    "crossing": rm_crossing,
+    "symbol": rm_symbol,
+    "yellowSingle": rm_yellow_single,
+    "yellowDouble": rm_yellow_double,
+}
+print(
+    f"Fetched CSDI dTAD markings in {time.time()-t_mk:.1f}s: "
+    f"dashed={len(rm_dashed)}, solid={len(rm_solid)}, doubleWhite={len(rm_double_white)}, "
+    f"stop={len(rm_stop)}, yellowBox={len(rm_yellow_box)}, crossing={len(rm_crossing)}, "
+    f"symbol={len(rm_symbol)}, yellowSingle={len(rm_yellow_single)}, yellowDouble={len(rm_yellow_double)}",
+    flush=True,
+)
+
 # Write compact JS dataset for offline Electron runtime
 data = {
     "originHK1980": {"e0": E0, "n0": N0},
@@ -460,6 +591,7 @@ data = {
     "kerbLines": kerb_lines,
     "yellowLines": yellow_lines,
     "railingLines": railing_lines,
+    "roadMarkings": road_markings,
 }
 
 js_out = (

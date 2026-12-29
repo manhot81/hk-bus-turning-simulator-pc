@@ -46,7 +46,7 @@ if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 try:
-    from PIL import Image
+    from PIL import Image, ImageEnhance, ImageFilter
     Image.MAX_IMAGE_PIXELS = 120_000_000  # 7500x6000 = 45MP official LandsD true-ortho
 except ImportError:
     print("Warning: Pillow (PIL) not installed; skipping Open3Dhk world fetch.", flush=True)
@@ -65,8 +65,8 @@ N0 = 827000.0
 # Official LandsD geodetic.gov.hk verified vertical offset in Sha Tin: H_mPD = h_wgs84 + 2.719m
 WGS84_TO_HKPD_M = 2.719
 
-# Heightfield grid bounds covering full 麗豪線 + 新田圍線 + 200m margin
-HF_STEP = 4.0
+# Heightfield grid bounds covering full 麗豪線 + 新田圍線 + 200m margin (2.5m fine grid!)
+HF_STEP = 2.5
 HF_MIN_X = -2160.0
 HF_MAX_X = 960.0
 HF_MIN_Z = -1050.0
@@ -74,14 +74,14 @@ HF_MAX_Z = 1770.0
 HF_W = int(round((HF_MAX_X - HF_MIN_X) / HF_STEP)) + 1
 HF_H = int(round((HF_MAX_Z - HF_MIN_Z) / HF_STEP)) + 1
 
-# LOD & texture budgets (tuned for razor-sharp driving view + ~95-110MB total offline bundle)
+# LOD & texture budgets (tuned for razor-sharp 9.8cm/px driving roads + compact offline bundle)
 TERRAIN_PATCH_NX = 5   # 750m / 5 = 150m per patch
 TERRAIN_PATCH_NZ = 4   # 600m / 4 = 150m per patch
-TERRAIN_CLOSE_M = 105.0  # Patch center <= 105m from route -> 1024px (14.6cm/px!)
+TERRAIN_CLOSE_M = 100.0  # Patch center <= 100m from route -> 1536px (9.8cm/px native LandsD ortho!)
 TERRAIN_MAX_M = 205.0    # Patch center <= 205m from route -> 512px (29cm/px)
-TERRAIN_TEX_CLOSE = 1024
+TERRAIN_TEX_CLOSE = 1536
 TERRAIN_TEX_FAR = 512
-TERRAIN_Q_CLOSE = 78
+TERRAIN_Q_CLOSE = 80
 TERRAIN_Q_FAR = 68
 
 INFRA_MAX_DIST_M = 95.0
@@ -670,17 +670,24 @@ def process_f1_sheet(sheet_info, dist_to_route):
 
             prim = g["meshes"][0]["primitives"][0]
             pos_raw = read_accessor_vec(g, b_raw, prim["attributes"]["POSITION"])
-            uv_raw = read_accessor_vec(g, b_raw, prim["attributes"]["TEXCOORD_0"])
             idx_raw = read_accessor_vec(g, b_raw, prim["indices"])
             del b_raw
 
             w_verts = []
+            # Exact LandsD 1:1000 true-orthophoto projection (750m x 600m sheet).
+            # Eliminates LandsD glTF UV quantization (~0.75m) and East/North border wrap-around (0.0 <-> 1.0)
+            # that previously corrupted 12 border patches along HKSM, City One, Regal Riverside & Sun Tin Wai!
+            ortho_uv = []
             inv_hf = 1.0 / HF_STEP
             for vx, vy, vz in pos_raw:
                 wx = (vx + cx_e) - E0
                 wy = vz + cy_mpd
                 wz = (-vy + cz_neg_n) + N0
                 w_verts.append((wx, wy, wz))
+                ortho_uv.append((
+                    max(0.0, min(1.0, (vx + 375.0) / 750.0)),
+                    max(0.0, min(1.0, (300.0 - vy) / 600.0)),
+                ))
                 gx = int(round((wx - HF_MIN_X) * inv_hf))
                 gz = int(round((wz - HF_MIN_Z) * inv_hf))
                 if 0 <= gx < HF_W and 0 <= gz < HF_H:
@@ -731,9 +738,7 @@ def process_f1_sheet(sheet_info, dist_to_route):
                                 ni = len(p_verts)
                                 remap[oi] = ni
                                 p_verts.append(w_verts[oi])
-                                uu, vv = uv_raw[oi]
-                                uu = max(0.0, min(1.0, uu))
-                                vv = max(0.0, min(1.0, vv))
+                                uu, vv = ortho_uv[oi]
                                 p_uvs_orig.append((uu, vv))
                                 if uu < u_min: u_min = uu
                                 if uu > u_max: u_max = uu
@@ -762,7 +767,12 @@ def process_f1_sheet(sheet_info, dist_to_route):
                     cw, ch = crop.size
                     if max(cw, ch) > target_px:
                         sc = target_px / float(max(cw, ch))
-                        crop = crop.resize((max(4, int(round(cw * sc))), max(4, int(round(ch * sc)))), Image.BILINEAR)
+                        crop = crop.resize((max(4, int(round(cw * sc))), max(4, int(round(ch * sc)))), Image.LANCZOS if is_close else Image.BILINEAR)
+                    if is_close:
+                        # Lift dark building/tree shadows slightly and sharpen white road markings for clear driving visibility
+                        crop = ImageEnhance.Brightness(crop).enhance(1.10)
+                        crop = ImageEnhance.Contrast(crop).enhance(1.08)
+                        crop = crop.filter(ImageFilter.UnsharpMask(radius=1.0, percent=75, threshold=3))
                     buf_jpg = io.BytesIO()
                     crop.save(buf_jpg, format="JPEG", quality=q)
                     crop.close()
@@ -774,7 +784,7 @@ def process_f1_sheet(sheet_info, dist_to_route):
                     })
                 im_full.close()
                 del im_full
-            del w_verts, uv_raw, patch_tris
+            del w_verts, ortho_uv, patch_tris
 
         # ---- 2. Individualised INFRASTRUCTURE/* (MTR viaduct, bridges, footbridges) ----
         infra_gltfs = [k for k in entries if k.startswith("INFRASTRUCTURE/I") and k.endswith(".gltf")]
@@ -966,7 +976,7 @@ def build_heightfield(hf_accs, bridge_dicts, rpts):
     cm_arr = array.array("h", [max(-32000, min(32000, int(round(v * 100.0)))) for v in grid])
     with open(OUT_HEIGHT_BIN, "wb") as f:
         f.write(cm_arr.tobytes())
-    print(f"Wrote 3.0m Open3Dhk 3D heightfield ({HF_W}x{HF_H} = {len(cm_arr)*2/1024:.1f} KB): {OUT_HEIGHT_BIN}", flush=True)
+    print(f"Wrote {HF_STEP:.1f}m Open3Dhk 3D heightfield ({HF_W}x{HF_H} = {len(cm_arr)*2/1024:.1f} KB): {OUT_HEIGHT_BIN}", flush=True)
     return grid
 
 
@@ -1211,7 +1221,7 @@ def fetch_and_mask_f2_sheet(sno, zurl, items, hf_grid, f2_mask):
                                 dx01 = vx_l[i1] - vx_l[i0]; dz01 = vz_l[i1] - vz_l[i0]
                                 dx12 = vx_l[i2] - vx_l[i1]; dz12 = vz_l[i2] - vz_l[i1]
                                 dx20 = vx_l[i0] - vx_l[i2]; dz20 = vz_l[i0] - vz_l[i2]
-                                if (dx01*dx01 + dz01*dz01 > 30.25) or (dx12*dx12 + dz12*dz12 > 30.25) or (dx20*dx20 + dz20*dz20 > 30.25):
+                                if (dx01*dx01 + dz01*dz01 > 12.25) or (dx12*dx12 + dz12*dz12 > 12.25) or (dx20*dx20 + dz20*dz20 > 12.25):
                                     tile_drop += 1
                                     continue
                             for oi in (i0, i1, i2):

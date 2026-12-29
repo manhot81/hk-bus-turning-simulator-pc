@@ -89,6 +89,8 @@
         const map = m.map || null;
         if (map) {
           map.encoding = THREE.LinearEncoding;
+          map.magFilter = THREE.LinearFilter;
+          map.minFilter = THREE.LinearMipmapLinearFilter;
           map.anisotropy = layerKind === 'terrain' ? Math.min(16, maxAniso) : Math.min(8, maxAniso);
           map.needsUpdate = true;
         }
@@ -98,8 +100,8 @@
           color: layerKind === 'terrain' ? 0xffffff : (layerKind === 'infra' ? 0xf8fafc : 0xffffff),
           side: layerKind === 'terrain' ? THREE.FrontSide : THREE.DoubleSide,
           polygonOffset: layerKind === 'terrain',
-          polygonOffsetFactor: layerKind === 'terrain' ? 1 : 0,
-          polygonOffsetUnits: layerKind === 'terrain' ? 1 : 0
+          polygonOffsetFactor: layerKind === 'terrain' ? 2 : 0,
+          polygonOffsetUnits: layerKind === 'terrain' ? 2 : 0
         });
         if (m.dispose) m.dispose();
         return mat;
@@ -295,7 +297,7 @@
     return { samples, totalLen: cumDist, legMeta, legSpawnSamples, legTurnDists, quickJumps };
   }
 
-  // Filter polylines (kerbs, yellow lines, railings) within maxDist of active route
+  // Filter polylines (lane markings, kerbs, yellow lines, railings) within maxDist of active route
   function filterLinesNearRoute(lines, samples, maxDist) {
     if (!lines || !lines.length) return [];
     const cell = 30.0;
@@ -328,11 +330,181 @@
     for (let i = 0; i < lines.length; i++) {
       const ln = lines[i];
       if (!ln || ln.length < 2) continue;
-      if (near(ln[0][0], ln[0][1]) || near(ln[ln.length - 1][0], ln[ln.length - 1][1])) {
+      let hit = false;
+      for (let j = 0; j < ln.length; j++) {
+        if (near(ln[j][0], ln[j][1])) {
+          hit = true;
+          break;
+        }
+        if (j > 0) {
+          const dx = ln[j][0] - ln[j - 1][0];
+          const dz = ln[j][1] - ln[j - 1][1];
+          const segL = Math.hypot(dx, dz);
+          if (segL > 16.0) {
+            const steps = Math.min(20, Math.ceil(segL / 12.0));
+            for (let s = 1; s < steps; s++) {
+              const t = s / steps;
+              if (near(ln[j - 1][0] + dx * t, ln[j - 1][1] + dz * t)) {
+                hit = true;
+                break;
+              }
+            }
+            if (hit) break;
+          }
+        }
+      }
+      if (hit) {
         out.push(ln.map((p) => ({ x: p[0], z: p[1] })));
       }
     }
     return out;
+  }
+
+  // Build crisp 3D heightfield-draped Hong Kong Transport Department (dTAD) vector road markings
+  // Millimeter-aligned on top of Open3Dhk TERRAIN(TB) so lane dividers, double white lines, stop lines,
+  // arrows, yellow boxes, and no-stopping lines are razor-sharp from Driver View, Chase View & Mirrors!
+  function buildTdRoadMarkingsMesh(roadMarkings, kerbPolys, samples, parentGroup) {
+    if (!roadMarkings) return;
+
+    const pushQuad = (posArr, ax, az, bx, bz, nx, nz, halfW, yOff) => {
+      const ya = sampleHeightAndSlope(ax, az).y + yOff;
+      const yb = sampleHeightAndSlope(bx, bz).y + yOff;
+      const aLx = ax - nx * halfW, aLz = az - nz * halfW;
+      const aRx = ax + nx * halfW, aRz = az + nz * halfW;
+      const bLx = bx - nx * halfW, bLz = bz - nz * halfW;
+      const bRx = bx + nx * halfW, bRz = bz + nz * halfW;
+      posArr.push(
+        aLx, ya, aLz,  bLx, yb, bLz,  bRx, yb, bRz,
+        aLx, ya, aLz,  bRx, yb, bRz,  aRx, ya, aRz
+      );
+    };
+
+    const addRibbonBatch = (polylines, opts) => {
+      if (!polylines || !polylines.length) return;
+      const {
+        color = 0xffffff,
+        width = 0.16,
+        yOffset = 0.09,
+        dashLen = 0,
+        gapLen = 0,
+        twinOffset = 0,
+        maxSubdiv = 2.4,
+        opacity = 0.96
+      } = opts;
+      const halfW = width * 0.5;
+      const posArr = [];
+      const offsets = twinOffset > 0 ? [-twinOffset, twinOffset] : [0];
+      const period = dashLen > 0 ? (dashLen + gapLen) : 0;
+
+      for (let i = 0; i < polylines.length; i++) {
+        const poly = polylines[i];
+        if (!poly || poly.length < 2) continue;
+        let runDist = 0;
+
+        for (let j = 0; j < poly.length - 1; j++) {
+          const a = poly[j];
+          const b = poly[j + 1];
+          const dx = b.x - a.x;
+          const dz = b.z - a.z;
+          const segL = Math.hypot(dx, dz);
+          if (segL < 0.05 || segL > 400) continue;
+          const tx = dx / segL;
+          const tz = dz / segL;
+          const nx = -tz;
+          const nz = tx;
+
+          if (period > 0) {
+            // Crisp Hong Kong TPDM dashed lane divider (e.g. 2.2m dash / 2.4m gap)
+            let localS = 0;
+            while (localS < segL - 1e-4) {
+              const phase = (runDist + localS) % period;
+              if (phase < dashLen - 1e-3) {
+                const remDash = Math.min(dashLen - phase, segL - localS);
+                if (remDash > 0.03) {
+                  const subN = Math.max(1, Math.ceil(remDash / maxSubdiv));
+                  for (let k = 0; k < subN; k++) {
+                    const s0 = localS + (remDash * k) / subN;
+                    const s1 = localS + (remDash * (k + 1)) / subN;
+                    const x0 = a.x + tx * s0, z0 = a.z + tz * s0;
+                    const x1 = a.x + tx * s1, z1 = a.z + tz * s1;
+                    for (let oi = 0; oi < offsets.length; oi++) {
+                      const lat = offsets[oi];
+                      pushQuad(posArr, x0 + nx * lat, z0 + nz * lat, x1 + nx * lat, z1 + nz * lat, nx, nz, halfW, yOffset);
+                    }
+                  }
+                }
+                localS += Math.max(0.05, remDash);
+              } else {
+                const skip = Math.min(period - phase, segL - localS);
+                localS += Math.max(0.05, skip);
+              }
+            }
+          } else {
+            const subN = Math.max(1, Math.ceil(segL / maxSubdiv));
+            for (let k = 0; k < subN; k++) {
+              const t0 = k / subN;
+              const t1 = (k + 1) / subN;
+              const x0 = a.x + dx * t0, z0 = a.z + dz * t0;
+              const x1 = a.x + dx * t1, z1 = a.z + dz * t1;
+              for (let oi = 0; oi < offsets.length; oi++) {
+                const lat = offsets[oi];
+                pushQuad(posArr, x0 + nx * lat, z0 + nz * lat, x1 + nx * lat, z1 + nz * lat, nx, nz, halfW, yOffset);
+              }
+            }
+          }
+          runDist += segL;
+        }
+      }
+
+      if (!posArr.length) return;
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(posArr, 3));
+      const mat = new THREE.MeshBasicMaterial({
+        color,
+        side: THREE.DoubleSide,
+        transparent: opacity < 0.99,
+        opacity,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.frustumCulled = false;
+      mesh.renderOrder = 2;
+      parentGroup.add(mesh);
+    };
+
+    const nearDashed = filterLinesNearRoute(roadMarkings.dashed, samples, 22.0);
+    const nearSolid = filterLinesNearRoute(roadMarkings.solid, samples, 22.0);
+    const nearDoubleWhite = filterLinesNearRoute(roadMarkings.doubleWhite, samples, 22.0);
+    const nearStop = filterLinesNearRoute(roadMarkings.stop, samples, 22.0);
+    const nearYellowBox = filterLinesNearRoute(roadMarkings.yellowBox, samples, 22.0);
+    const nearYellowMark = filterLinesNearRoute(roadMarkings.yellowMark, samples, 22.0);
+    const nearCrossing = filterLinesNearRoute(roadMarkings.crossing, samples, 22.0);
+    const nearSymbol = filterLinesNearRoute(roadMarkings.symbol, samples, 20.0);
+    const nearYellowSingle = filterLinesNearRoute(roadMarkings.yellowSingle, samples, 22.0);
+    const nearYellowDouble = filterLinesNearRoute(roadMarkings.yellowDouble, samples, 22.0);
+
+    // 1. White dashed lane dividers (HK TPDM standard broken lane lines)
+    addRibbonBatch(nearDashed, { color: 0xf8fafc, width: 0.16, yOffset: 0.10, dashLen: 2.2, gapLen: 2.4, opacity: 0.95 });
+    // 2. White solid lane / hazard / edge lines
+    addRibbonBatch(nearSolid, { color: 0xf8fafc, width: 0.16, yOffset: 0.10, opacity: 0.92 });
+    // 3. Double white no-crossing lines (twin 13cm parallel stripes)
+    addRibbonBatch(nearDoubleWhite, { color: 0xffffff, width: 0.13, yOffset: 0.11, twinOffset: 0.13, opacity: 0.98 });
+    // 4. Bold white stop / give-way lines
+    addRibbonBatch(nearStop, { color: 0xffffff, width: 0.28, yOffset: 0.11, opacity: 0.98 });
+    // 5. Pedestrian crossings & road lane arrows / symbols
+    addRibbonBatch(nearCrossing, { color: 0xf1f5f9, width: 0.18, yOffset: 0.10, opacity: 0.90 });
+    addRibbonBatch(nearSymbol, { color: 0xffffff, width: 0.16, yOffset: 0.11, maxSubdiv: 1.5, opacity: 0.94 });
+    // 6. Bright HK highway yellow lines (single/double no-stopping, yellow boxes & bus/zigzag markings)
+    addRibbonBatch(nearYellowSingle, { color: 0xfbbf24, width: 0.16, yOffset: 0.10, opacity: 0.96 });
+    addRibbonBatch(nearYellowDouble, { color: 0xfbbf24, width: 0.12, yOffset: 0.10, twinOffset: 0.12, opacity: 0.98 });
+    addRibbonBatch(nearYellowBox.concat(nearYellowMark), { color: 0xfacc15, width: 0.17, yOffset: 0.10, opacity: 0.92 });
+
+    // 7. Subtle crisp light-granite raised kerb strip along official TD DTAD_RD_AL_LINE road edges
+    if (kerbPolys && kerbPolys.length) {
+      addRibbonBatch(kerbPolys, { color: 0xcbd5e1, width: 0.24, yOffset: 0.13, opacity: 0.82 });
+    }
   }
 
   // Build crisp 3D Hong Kong pedestrian sidewalk railings (rails + vertical stanchions) along TD DTAD_RAILING_LINE
@@ -633,6 +805,11 @@
 
     const extraCurbs = filterLinesNearRoute(dataset.kerbLines, built.samples, 22.0);
     const yellowLines = filterLinesNearRoute(dataset.yellowLines, built.samples, 20.0);
+    const doubleWhiteLines = filterLinesNearRoute(
+      dataset.roadMarkings && dataset.roadMarkings.doubleWhite,
+      built.samples,
+      18.0
+    );
     const railingPolys = filterLinesNearRoute(dataset.railingLines, built.samples, 20.0);
 
     const trafficSignals = [];
@@ -641,6 +818,7 @@
         dynamicOverlayGroup.remove(dynamicOverlayGroup.children[0]);
       }
       trafficSignals.length = 0;
+      buildTdRoadMarkingsMesh(dataset.roadMarkings, extraCurbs, built.samples, dynamicOverlayGroup);
       buildRouteGuideChevrons(built.samples, dynamicOverlayGroup);
       buildHkRailingsMesh(railingPolys, dynamicOverlayGroup);
       const sigs = buildTdTrafficLights(dataset.trafficLights, built.samples, dynamicOverlayGroup);
@@ -686,7 +864,7 @@
       rightCurb: [],
       extraCurbs,
       yellowLines,
-      doubleWhiteLines: [],
+      doubleWhiteLines,
       trafficSignals,
       getElevationAndSlope: sampleHeightAndSlope,
       examRoute: {
