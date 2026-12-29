@@ -4310,13 +4310,16 @@
       pushPt(p3.x, p3.z - d, h0, 'exit');
     }
 
-    // Helper: Continuous flat horizontal ribbon mesh from lateral offset sA to sB at elevation y
-    const buildFlatRibbon = (pts, sA, sB, y, mat) => {
+    // Helper: Continuous flat horizontal ribbon mesh from lateral offset sA to sB at elevation y (with curve-following UVs)
+    const buildFlatRibbon = (pts, sA, sB, y, mat, uvScale = 6.0) => {
       const n = pts.length;
       const pos = new Float32Array(n * 2 * 3);
+      const uvs = new Float32Array(n * 2 * 2);
       const idx = [];
+      let accumD = 0;
       for (let i = 0; i < n; i++) {
         const s = pts[i];
+        if (i > 0) accumD += Math.hypot(s.x - pts[i - 1].x, s.z - pts[i - 1].z);
         const ax = s.x + s.rx * sA;
         const az = s.z + s.rz * sA;
         const bx = s.x + s.rx * sB;
@@ -4324,6 +4327,10 @@
         const base = i * 6;
         pos[base] = ax; pos[base + 1] = y; pos[base + 2] = az;
         pos[base + 3] = bx; pos[base + 4] = y; pos[base + 5] = bz;
+        const vCoord = accumD / uvScale;
+        const ub = i * 4;
+        uvs[ub] = sA / uvScale; uvs[ub + 1] = vCoord;
+        uvs[ub + 2] = sB / uvScale; uvs[ub + 3] = vCoord;
         if (i < n - 1) {
           const v0 = i * 2;
           const v1 = v0 + 1;
@@ -4334,6 +4341,7 @@
       }
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
       geo.setIndex(idx);
       geo.computeVertexNormals();
       return new THREE.Mesh(geo, mat);
@@ -4367,13 +4375,14 @@
       return new THREE.Mesh(geo, mat);
     };
 
-    const asphaltMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
+    const hkTex = (typeof window !== 'undefined' && window.HKTextures) ? window.HKTextures.get(renderer) : null;
+    const asphaltMat = hkTex ? hkTex.mats.asphaltRoad : new THREE.MeshLambertMaterial({ color: 0x334155 });
     const whiteMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
     const yellowLineMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
     const markerMat = new THREE.MeshBasicMaterial({ color: 0xcbd5e1, transparent: true, opacity: 0.65 });
 
     // 2. Continuous Road Asphalt + Zero-Z-Fighting Kerbstones & Sidewalks
-    roadGroup.add(buildFlatRibbon(samples, -LANE_W, LANE_W, 0.004, asphaltMat));
+    roadGroup.add(buildFlatRibbon(samples, -LANE_W, LANE_W, 0.004, asphaltMat, 6.0));
 
     const leftCurb = [];
     const rightCurb = [];
@@ -5841,7 +5850,10 @@
     const osmWays = (window.SHATIN_OSM_ROUTES && window.SHATIN_OSM_ROUTES[cfg.osmRouteId || cfg.id]) || [];
     const curbH = useCsdi ? 0.15 : 0.20;
 
-    const asphaltMat = new THREE.MeshLambertMaterial({ color: 0x334155, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+    const hkTex = (typeof window !== 'undefined' && window.HKTextures) ? window.HKTextures.get(renderer) : null;
+    const asphaltMat = hkTex
+      ? hkTex.mats.asphaltRoad
+      : new THREE.MeshLambertMaterial({ color: 0x334155, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
     const whiteMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     const yellowMat = new THREE.MeshBasicMaterial({ color: 0xfacc15, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     const poleMat = new THREE.MeshLambertMaterial({ color: 0x475569 });
@@ -6626,14 +6638,17 @@
       return false;
     };
 
-    // 7. Variable-width asphalt ribbon & batched quad builder
-    const buildVariableRibbon = (pts, offFnA, offFnB, baseY, mat) => {
+    // 7. Variable-width asphalt ribbon & batched quad builder (with distortion-free world-scale UVs!)
+    const buildVariableRibbon = (pts, offFnA, offFnB, baseY, mat, uvScale = 6.0) => {
       const n = pts.length;
       if (n < 2) return null;
       const pos = new Float32Array(n * 2 * 3);
+      const uvs = new Float32Array(n * 2 * 2);
       const idx = [];
+      let accumD = 0;
       for (let i = 0; i < n; i++) {
         const s = pts[i];
+        if (i > 0) accumD += Math.hypot(s.x - pts[i - 1].x, s.z - pts[i - 1].z);
         const sA = offFnA(s);
         const sB = offFnB(s);
         const base = i * 6;
@@ -6643,6 +6658,12 @@
         pos[base + 3] = s.x + s.rx * sB;
         pos[base + 4] = baseY;
         pos[base + 5] = s.z + s.rz * sB;
+        const vCoord = ((s.dist !== undefined ? s.dist : accumD)) / uvScale;
+        const uBase = i * 4;
+        uvs[uBase] = sA / uvScale;
+        uvs[uBase + 1] = vCoord;
+        uvs[uBase + 2] = sB / uvScale;
+        uvs[uBase + 3] = vCoord;
         if (i < n - 1) {
           const v0 = i * 2;
           const v1 = v0 + 1;
@@ -6653,14 +6674,16 @@
       }
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
       geo.setIndex(idx);
       geo.computeVertexNormals();
       return new THREE.Mesh(geo, mat);
     };
 
-    const addMergedQuadsMesh = (quads, mat) => {
+    const addMergedQuadsMesh = (quads, mat, uvMode = 'world', tileW = 6.0, tileH = 6.0) => {
       if (!quads || quads.length === 0) return;
       const pos = new Float32Array(quads.length * 4 * 3);
+      const uvs = new Float32Array(quads.length * 4 * 2);
       const idx = [];
       for (let q = 0; q < quads.length; q++) {
         const item = quads[q];
@@ -6670,11 +6693,28 @@
           pos[base + v * 3 + 1] = item[v].y;
           pos[base + v * 3 + 2] = item[v].z;
         }
+        const ub = q * 8;
+        if (uvMode === 'wall') {
+          const wallW = Math.hypot(item[1].x - item[0].x, item[1].z - item[0].z);
+          const wallH = Math.abs(item[2].y - item[0].y);
+          const uMax = wallW / tileW;
+          const vMax = wallH / tileH;
+          uvs[ub] = 0; uvs[ub + 1] = 0;
+          uvs[ub + 2] = uMax; uvs[ub + 3] = 0;
+          uvs[ub + 4] = 0; uvs[ub + 5] = vMax;
+          uvs[ub + 6] = uMax; uvs[ub + 7] = vMax;
+        } else {
+          for (let v = 0; v < 4; v++) {
+            uvs[ub + v * 2] = item[v].x / tileW;
+            uvs[ub + v * 2 + 1] = item[v].z / tileH;
+          }
+        }
         const v0 = q * 4;
         idx.push(v0, v0 + 1, v0 + 2, v0 + 1, v0 + 3, v0 + 2);
       }
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
       geo.setIndex(idx);
       geo.computeVertexNormals();
       roadGroup.add(new THREE.Mesh(geo, mat));
@@ -6749,10 +6789,18 @@
       return tris;
     };
 
-    const addMergedTrisMesh = (triCoords, mat) => {
+    const addMergedTrisMesh = (triCoords, mat, tileScale = 12.0) => {
       if (!triCoords || triCoords.length < 9) return null;
       const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(triCoords), 3));
+      const posArr = new Float32Array(triCoords);
+      const nVerts = posArr.length / 3;
+      const uvArr = new Float32Array(nVerts * 2);
+      for (let i = 0; i < nVerts; i++) {
+        uvArr[i * 2] = posArr[i * 3] / tileScale;
+        uvArr[i * 2 + 1] = posArr[i * 3 + 2] / tileScale;
+      }
+      geo.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+      geo.setAttribute('uv', new THREE.BufferAttribute(uvArr, 2));
       geo.computeVertexNormals();
       const mesh = new THREE.Mesh(geo, mat);
       roadGroup.add(mesh);
@@ -7537,16 +7585,19 @@
       const bnd = cfg.bounds || { minX: -2800, maxX: 300, minZ: -900, maxZ: 1500 };
       const cityW = (bnd.maxX - bnd.minX) + 500;
       const cityD = (bnd.maxZ - bnd.minZ) + 500;
+      const cityGroundMat = hkTex
+        ? window.HKTextures.makeTiledMat(hkTex.tex.sidewalk, cityW / 4.0, cityD / 4.0, { color: 0xb8c2ce, polygonOffset: true, polygonOffsetFactor: 3, polygonOffsetUnits: 3 })
+        : new THREE.MeshLambertMaterial({ color: 0x9ca3af, polygonOffset: true, polygonOffsetFactor: 3, polygonOffsetUnits: 3 });
       const cityGround = new THREE.Mesh(
         new THREE.PlaneGeometry(cityW, cityD),
-        new THREE.MeshLambertMaterial({ color: 0x9ca3af, polygonOffset: true, polygonOffsetFactor: 3, polygonOffsetUnits: 3 })
+        cityGroundMat
       );
       cityGround.rotation.x = -Math.PI / 2;
       cityGround.position.set((bnd.minX + bnd.maxX) / 2, -0.06, (bnd.minZ + bnd.maxZ) / 2);
       roadGroup.add(cityGround);
 
       // Exact surveyed-width dark asphalt carriageway
-      const mainAsphalt = buildVariableRibbon(samples, (s) => s.csdiLeft, (s) => s.csdiRight, 0.004, asphaltMat);
+      const mainAsphalt = buildVariableRibbon(samples, (s) => s.csdiLeft, (s) => s.csdiRight, 0.004, asphaltMat, 6.0);
       if (mainAsphalt) roadGroup.add(mainAsphalt);
 
       // Clean paved merge aprons & Street-View-accurate 3D junction details across 5 key Sha Tin junctions:
@@ -7556,25 +7607,33 @@
       // 4) 河畔花園左轉支路 → 沙田圍路 (bridged smooth left kerb, W-beam guardrail, white stop line & merge chevron island)
       // 5) 沙田圍路 → 銀城街 (smooth K60 corner, double yellow lines, railing, yellow crossing & stop line)
       if (cfg.id === 'laiho' || cfg.id === 'suntinwai') {
-        const apronMat = new THREE.MeshLambertMaterial({ color: 0x1e293b, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 });
-        const islandTopMat = new THREE.MeshLambertMaterial({ color: 0xcbd5e1 });
-        const islandSideMat = new THREE.MeshLambertMaterial({ color: 0x64748b });
+        const apronMat = hkTex
+          ? hkTex.mats.asphaltApron
+          : new THREE.MeshLambertMaterial({ color: 0x1e293b, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 });
+        const islandTopMat = hkTex ? hkTex.mats.sidewalk : new THREE.MeshLambertMaterial({ color: 0xcbd5e1 });
+        const islandSideMat = hkTex ? hkTex.mats.kerbSide : new THREE.MeshLambertMaterial({ color: 0x64748b });
         const tactileYellowMat = new THREE.MeshLambertMaterial({ color: 0xfacc15 });
         const railSteelMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
-        const brickWalkMat = new THREE.MeshLambertMaterial({ color: 0x9f4a3c, side: THREE.DoubleSide });
+        const brickWalkMat = hkTex ? hkTex.mats.redBrick : new THREE.MeshLambertMaterial({ color: 0x9f4a3c, side: THREE.DoubleSide });
         const bollardAmberMat = new THREE.MeshLambertMaterial({ color: 0xd97706 });
         const bollardDarkMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
         const bollardYellowMat = new THREE.MeshLambertMaterial({ color: 0xfacc15 });
         const bollardWhiteMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
         const bollardBlueMat = new THREE.MeshBasicMaterial({ color: 0x1d4ed8 });
 
-        const addApronQuad = (pts, mat = apronMat, y = 0.001) => {
+        const addApronQuad = (pts, mat = apronMat, y = 0.001, uvScale = 6.0) => {
           const pos = new Float32Array([
             pts[0][0], y, pts[0][1], pts[1][0], y, pts[1][1], pts[2][0], y, pts[2][1],
             pts[0][0], y, pts[0][1], pts[2][0], y, pts[2][1], pts[3][0], y, pts[3][1]
           ]);
+          const s = (mat === brickWalkMat) ? 3.0 : uvScale;
+          const uvs = new Float32Array([
+            pts[0][0] / s, pts[0][1] / s, pts[1][0] / s, pts[1][1] / s, pts[2][0] / s, pts[2][1] / s,
+            pts[0][0] / s, pts[0][1] / s, pts[2][0] / s, pts[2][1] / s, pts[3][0] / s, pts[3][1] / s
+          ]);
           const geo = new THREE.BufferGeometry();
           geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+          geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
           geo.computeVertexNormals();
           roadGroup.add(new THREE.Mesh(geo, mat));
         };
@@ -7996,10 +8055,10 @@
           pushBandQuad(oppMedQuads, a, b, a.oppMedL, a.oppMedR, b.oppMedL, b.oppMedR, curbH);
         }
         if (oppAsphQuads.length > 0) {
-          addMergedQuadsMesh(oppAsphQuads, new THREE.MeshLambertMaterial({ color: 0x1e293b, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 }));
+          addMergedQuadsMesh(oppAsphQuads, hkTex ? hkTex.mats.asphaltApron : new THREE.MeshLambertMaterial({ color: 0x1e293b, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 }), 'world', 6.0, 6.0);
         }
         if (oppMedQuads.length > 0) {
-          addMergedQuadsMesh(oppMedQuads, new THREE.MeshLambertMaterial({ color: 0x94a3b8, side: THREE.DoubleSide }));
+          addMergedQuadsMesh(oppMedQuads, hkTex ? hkTex.mats.sidewalk : new THREE.MeshLambertMaterial({ color: 0x94a3b8, side: THREE.DoubleSide }), 'world', 4.0, 4.0);
         }
         if (oppDashQuads.length > 0) {
           addMergedQuadsMesh(oppDashQuads, whiteMat);
@@ -8124,9 +8183,9 @@
         synthMissingKerbSide(false);
       }
 
-      addMergedQuadsMesh(kerbTopQuads, new THREE.MeshLambertMaterial({ color: 0xcbd5e1, side: THREE.DoubleSide }));
-      addMergedQuadsMesh(kerbSideQuads, new THREE.MeshLambertMaterial({ color: 0x64748b, side: THREE.DoubleSide }));
-      addMergedTrisMesh(islandConcreteTris, new THREE.MeshLambertMaterial({ color: 0x94a3b8, side: THREE.DoubleSide }));
+      addMergedQuadsMesh(kerbTopQuads, hkTex ? hkTex.mats.kerbTop : new THREE.MeshLambertMaterial({ color: 0xcbd5e1, side: THREE.DoubleSide }), 'world', 2.5, 2.5);
+      addMergedQuadsMesh(kerbSideQuads, hkTex ? hkTex.mats.kerbSide : new THREE.MeshLambertMaterial({ color: 0x64748b, side: THREE.DoubleSide }), 'wall', 2.5, 0.5);
+      addMergedTrisMesh(islandConcreteTris, hkTex ? hkTex.mats.sidewalk : new THREE.MeshLambertMaterial({ color: 0x94a3b8, side: THREE.DoubleSide }), 4.0);
       addMergedTrisMesh(islandGreenTris, new THREE.MeshLambertMaterial({ color: 0x4d7c0f, side: THREE.DoubleSide }));
 
       // Paint yellow kerbside lines alongside actual & synthesized kerbs (y=0.026 + polygonOffset -> zero mirror flicker!)
@@ -9036,7 +9095,7 @@
           waterTris.push(tris[t][0], -0.025, tris[t][1]);
         }
       }
-      addMergedTrisMesh(waterTris, new THREE.MeshLambertMaterial({ color: 0x0284c7, side: THREE.DoubleSide }));
+      addMergedTrisMesh(waterTris, hkTex ? hkTex.mats.riverWater : new THREE.MeshLambertMaterial({ color: 0x0284c7, side: THREE.DoubleSide }), 18.0);
       if (cfg.riverPts && cfg.riverPts.length >= 2) {
         const midR = cfg.riverPts[Math.floor(cfg.riverPts.length / 2)];
         const rAng = Math.atan2(cfg.riverPts[cfg.riverPts.length - 1][1] - cfg.riverPts[0][1], cfg.riverPts[cfg.riverPts.length - 1][0] - cfg.riverPts[0][0]);
@@ -9051,7 +9110,7 @@
       }
     } else if (cfg.riverPts && cfg.riverPts.length >= 2) {
       const rHalf = (cfg.riverWidth || 92) / 2;
-      const rMat = new THREE.MeshLambertMaterial({ color: 0x0284c7, side: THREE.DoubleSide });
+      const rMat = hkTex ? hkTex.mats.riverWater : new THREE.MeshLambertMaterial({ color: 0x0284c7, side: THREE.DoubleSide });
       const rPts = cfg.riverPts;
       const rSamples = [];
       for (let i = 0; i < rPts.length; i++) {
@@ -9062,7 +9121,7 @@
         const l = Math.hypot(dx, dz) || 1;
         rSamples.push({ x: rPts[i][0], z: rPts[i][1], rx: -dz / l, rz: dx / l });
       }
-      const riverMesh = buildVariableRibbon(rSamples, () => -rHalf, () => rHalf, -0.008, rMat);
+      const riverMesh = buildVariableRibbon(rSamples, () => -rHalf, () => rHalf, -0.008, rMat, 18.0);
       if (riverMesh) roadGroup.add(riverMesh);
       const midR = rSamples[Math.floor(rSamples.length / 2)];
       const rAng = Math.atan2(rPts[rPts.length - 1][1] - rPts[0][1], rPts[rPts.length - 1][0] - rPts[0][0]);
@@ -9076,11 +9135,16 @@
       roadGroup.add(riverLabel);
     }
 
-    // 15. Real-Scale Sha Tin 3D Buildings (CSDI 1:1000 Surveyed Real-Height Towers & Podiums on detail routes) + Landmark Signs
+    // 15. Real-Scale Sha Tin 3D Buildings (CSDI 1:1000 Surveyed Real-Height Towers & Podiums with 5 HK Facade Archetypes) + Landmark Signs
     if (useCsdi && csdiData.buildings && csdiData.buildings.length > 0) {
-      const towerWallQuads = [];
+      const wallBuckets = {
+        estateWarm: [],
+        publicHos: [],
+        glass: [],
+        industrial: [],
+        podium: []
+      };
       const towerRoofTris = [];
-      const podiumWallQuads = [];
       const podiumRoofTris = [];
 
       for (let bi = 0; bi < csdiData.buildings.length; bi++) {
@@ -9101,7 +9165,10 @@
 
         const h = b.h || 16;
         const isTower = b.t === 'T';
-        const wallTarget = isTower ? towerWallQuads : podiumWallQuads;
+        const style = (window.HKTextures && window.HKTextures.classifyShatinBuilding)
+          ? window.HKTextures.classifyShatinBuilding(cx, cz, h, b.t, bi)
+          : (isTower ? 'publicHos' : 'podium');
+        const wallTarget = wallBuckets[style] || wallBuckets.publicHos;
         const roofTarget = isTower ? towerRoofTris : podiumRoofTris;
         for (let k = 0; k < ring.length; k++) {
           const a = ring[k];
@@ -9119,10 +9186,14 @@
         }
       }
 
-      addMergedQuadsMesh(towerWallQuads, new THREE.MeshLambertMaterial({ color: 0xe2e8f0, side: THREE.DoubleSide }));
-      addMergedTrisMesh(towerRoofTris, new THREE.MeshLambertMaterial({ color: 0x64748b, side: THREE.DoubleSide }));
-      addMergedQuadsMesh(podiumWallQuads, new THREE.MeshLambertMaterial({ color: 0xcbd5e1, side: THREE.DoubleSide }));
-      addMergedTrisMesh(podiumRoofTris, new THREE.MeshLambertMaterial({ color: 0x475569, side: THREE.DoubleSide }));
+      // Render all 581 buildings in just 7 batched draw calls with true real-world architectural UVs!
+      addMergedQuadsMesh(wallBuckets.estateWarm, hkTex ? hkTex.mats.estateWarm : new THREE.MeshLambertMaterial({ color: 0xe5dac7, side: THREE.DoubleSide }), 'wall', 12.0, 12.0);
+      addMergedQuadsMesh(wallBuckets.publicHos, hkTex ? hkTex.mats.publicHos : new THREE.MeshLambertMaterial({ color: 0xe2e8f0, side: THREE.DoubleSide }), 'wall', 12.0, 12.0);
+      addMergedQuadsMesh(wallBuckets.glass, hkTex ? hkTex.mats.glassComm : new THREE.MeshLambertMaterial({ color: 0xcbd5e1, side: THREE.DoubleSide }), 'wall', 12.0, 12.0);
+      addMergedQuadsMesh(wallBuckets.industrial, hkTex ? hkTex.mats.industrial : new THREE.MeshLambertMaterial({ color: 0xd1d5db, side: THREE.DoubleSide }), 'wall', 12.0, 12.0);
+      addMergedQuadsMesh(wallBuckets.podium, hkTex ? hkTex.mats.podium : new THREE.MeshLambertMaterial({ color: 0xcbd5e1, side: THREE.DoubleSide }), 'wall', 12.0, 9.0);
+      addMergedTrisMesh(towerRoofTris, hkTex ? hkTex.mats.roofTower : new THREE.MeshLambertMaterial({ color: 0x64748b, side: THREE.DoubleSide }), 16.0);
+      addMergedTrisMesh(podiumRoofTris, hkTex ? hkTex.mats.roofPodium : new THREE.MeshLambertMaterial({ color: 0x475569, side: THREE.DoubleSide }), 16.0);
 
       // Keep crisp floating HK Landmark signs hovering above the real surveyed estates/hospital/depot
       cfg.landmarks.forEach((lm) => {
@@ -9143,10 +9214,23 @@
         roadGroup.add(sign2);
       });
     } else {
-      cfg.landmarks.forEach((lm) => {
+      cfg.landmarks.forEach((lm, lmIdx) => {
+        let boxMat = new THREE.MeshLambertMaterial({ color: lm.color });
+        if (hkTex && window.HKTextures) {
+          const title = (lm.title || '');
+          const baseTex = (title.includes('車廠') || title.includes('駕院'))
+            ? hkTex.tex.depotIndustrial
+            : ((title.includes('醫院') || title.includes('酒店') || title.includes('港鐵'))
+              ? hkTex.tex.towerGlassCommercial
+              : ((lmIdx % 2 === 0) ? hkTex.tex.towerEstateWarm : hkTex.tex.towerPublicHos));
+          const sideX = window.HKTextures.makeTiledMat(baseTex, Math.max(1, lm.d / 12), Math.max(1, lm.h / 12));
+          const sideZ = window.HKTextures.makeTiledMat(baseTex, Math.max(1, lm.w / 12), Math.max(1, lm.h / 12));
+          const roofM = window.HKTextures.makeTiledMat(hkTex.tex.rooftopConcrete, Math.max(1, lm.w / 16), Math.max(1, lm.d / 16));
+          boxMat = [sideX, sideX, roofM, roofM, sideZ, sideZ];
+        }
         const b = new THREE.Mesh(
           new THREE.BoxGeometry(lm.w, lm.h, lm.d),
-          new THREE.MeshLambertMaterial({ color: lm.color })
+          boxMat
         );
         b.position.set(lm.x, lm.h / 2, lm.z);
         roadGroup.add(b);
@@ -10267,7 +10351,10 @@
     const aisleZMax = 30.0;
 
     // Materials
-    const compoundMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+    const hkTex = (typeof window !== 'undefined' && window.HKTextures) ? window.HKTextures.get(renderer) : null;
+    const compoundMat = hkTex
+      ? window.HKTextures.makeTiledMat(hkTex.tex.asphaltDark, 18, 18)
+      : new THREE.MeshLambertMaterial({ color: 0x1e293b });
     const asphaltMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
     const sidewalkMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
     const curbWallA = new THREE.MeshLambertMaterial({ color: 0x64748b });
@@ -10287,14 +10374,16 @@
     // Main access aisle asphalt: x between 0 and (-side * aisleW)
     const aisleCenterX = (-side * aisleW) / 2;
     const aisleLen = aisleZMax - aisleZMin;
-    const aisleMesh = new THREE.Mesh(new THREE.PlaneGeometry(aisleW, aisleLen), asphaltMat);
+    const aisleMat = hkTex ? window.HKTextures.makeTiledMat(hkTex.tex.asphaltYard, aisleW / 6.0, aisleLen / 6.0) : asphaltMat;
+    const aisleMesh = new THREE.Mesh(new THREE.PlaneGeometry(aisleW, aisleLen), aisleMat);
     aisleMesh.rotation.x = -Math.PI / 2;
     aisleMesh.position.set(aisleCenterX, 0.0, (aisleZMin + aisleZMax) / 2);
     roadGroup.add(aisleMesh);
 
     // Perpendicular L-Bay asphalt: x between 0 and (side * bayD), z in [-halfBayW, +halfBayW]
     const bayCenterX = (side * bayD) / 2;
-    const bayAsphalt = new THREE.Mesh(new THREE.PlaneGeometry(bayD + 0.4, bayW + 0.4), asphaltMat);
+    const bayMat = hkTex ? window.HKTextures.makeTiledMat(hkTex.tex.asphaltYard, (bayD + 0.4) / 6.0, (bayW + 0.4) / 6.0) : asphaltMat;
+    const bayAsphalt = new THREE.Mesh(new THREE.PlaneGeometry(bayD + 0.4, bayW + 0.4), bayMat);
     bayAsphalt.rotation.x = -Math.PI / 2;
     bayAsphalt.position.set(bayCenterX, 0.002, 0);
     roadGroup.add(bayAsphalt);
@@ -10693,8 +10782,13 @@
     const deadEndZ = -17.8;
     const exitGateZ = 14.5;
 
-    const compoundMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
-    const asphaltMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
+    const hkTex = (typeof window !== 'undefined' && window.HKTextures) ? window.HKTextures.get(renderer) : null;
+    const compoundMat = hkTex
+      ? window.HKTextures.makeTiledMat(hkTex.tex.asphaltDark, 18, 18)
+      : new THREE.MeshLambertMaterial({ color: 0x1e293b });
+    const asphaltMat = hkTex
+      ? window.HKTextures.makeTiledMat(hkTex.tex.asphaltYard, roadW / 6.0, roadLen / 6.0)
+      : new THREE.MeshLambertMaterial({ color: 0x334155 });
     const sidewalkMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
     const curbWallMat = new THREE.MeshLambertMaterial({ color: 0x64748b });
     const yellowMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
@@ -11186,20 +11280,24 @@
     };
 
     // Compact HKSM Part B compound surround pad
-    const surround = new THREE.Mesh(new THREE.PlaneGeometry(140, 140), compoundMat);
+    const hkTex = (typeof window !== 'undefined' && window.HKTextures) ? window.HKTextures.get(renderer) : null;
+    const surroundMat = hkTex ? window.HKTextures.makeTiledMat(hkTex.tex.asphaltDark, 23, 23) : compoundMat;
+    const surround = new THREE.Mesh(new THREE.PlaneGeometry(140, 140), surroundMat);
     surround.rotation.x = -Math.PI / 2;
     surround.position.set(tpCenterX, -0.025, (aisleZMax + tpZMin) / 2);
     roadGroup.add(surround);
 
     // 1. Single Straight Unified Sha Tin Part B Road Asphalt (exact 9.1m x 25.0m for 7m Bus)
     const fullLen = aisleZMax - tpZMin;
-    const roadMesh = new THREE.Mesh(new THREE.PlaneGeometry(roadW, fullLen), asphaltMat);
+    const roadMat = hkTex ? window.HKTextures.makeTiledMat(hkTex.tex.asphaltYard, roadW / 6.0, fullLen / 6.0, { side: THREE.DoubleSide }) : asphaltMat;
+    const roadMesh = new THREE.Mesh(new THREE.PlaneGeometry(roadW, fullLen), roadMat);
     roadMesh.rotation.x = -Math.PI / 2;
     roadMesh.position.set(tpCenterX, 0.0, (tpZMin + aisleZMax) / 2);
     roadGroup.add(roadMesh);
 
     // 2. Perpendicular L-Bay Asphalt & Markings (directly off the side of this same road at z = 0)
-    const bayAsphalt = new THREE.Mesh(new THREE.PlaneGeometry(bayD + 0.4, bayW + 0.4), asphaltMat);
+    const bayMat = hkTex ? window.HKTextures.makeTiledMat(hkTex.tex.asphaltYard, (bayD + 0.4) / 6.0, (bayW + 0.4) / 6.0, { side: THREE.DoubleSide }) : asphaltMat;
+    const bayAsphalt = new THREE.Mesh(new THREE.PlaneGeometry(bayD + 0.4, bayW + 0.4), bayMat);
     bayAsphalt.rotation.x = -Math.PI / 2;
     bayAsphalt.position.set(bayCenterX, 0.002, 0);
     roadGroup.add(bayAsphalt);
@@ -11207,9 +11305,13 @@
     // Neighboring Sha Tin Left-Side Parking Bay Row along the full front straight ahead of the L-Bay (matching satellite photo-1.jpg)
     const neighborBlockZMin = tpDeadEndZ + 1.2;
     const neighborBlockZMax = aisleZMax - 0.4;
+    const neighborLen = neighborBlockZMax - neighborBlockZMin;
+    const neighborMat = hkTex
+      ? window.HKTextures.makeTiledMat(hkTex.tex.asphaltYard, bayD / 6.0, neighborLen / 6.0, { color: 0xb0bac8 })
+      : new THREE.MeshLambertMaterial({ color: 0x3b4758 });
     const neighborApron = new THREE.Mesh(
-      new THREE.PlaneGeometry(bayD, neighborBlockZMax - neighborBlockZMin),
-      new THREE.MeshLambertMaterial({ color: 0x3b4758 })
+      new THREE.PlaneGeometry(bayD, neighborLen),
+      neighborMat
     );
     neighborApron.rotation.x = -Math.PI / 2;
     neighborApron.position.set(bayCenterX, 0.001, (neighborBlockZMin + neighborBlockZMax) / 2);
