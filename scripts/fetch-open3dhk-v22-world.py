@@ -432,11 +432,11 @@ def build_v22_mask(rpts, polys_v22):
                 if 0 <= gx < mw and (dx * step) ** 2 + (dz * step) ** 2 <= r2:
                     mask[row + gx] |= 2
 
-    # Bit 8 = Exact LandsD 1:1000 surveyed building footprint (>=55m² real buildings; skips tiny roadside bus shelters buried under trees!)
-    # Bit 32 = 5.5m building exclusion zone so clean 3D street trees NEVER mix with buildings!
-    bgrid = set()
-    bldg_cells = []
-    all_struct_cells = []
+    # Classify polygons: real buildings (>=55m²) + attached annexes (<55m² within 5m of a real building).
+    # Only truly ISOLATED tiny roadside shelters/kiosks (<55m², >5m from any building) are skipped from Bit 8/16
+    # because in F2 aerial photogrammetry they are usually buried under giant overhanging banyan tree blobs.
+    poly_meta = []
+    real_boxes = []
     for poly in polys_v22:
         n = len(poly)
         if n < 3:
@@ -447,14 +447,34 @@ def build_v22_mask(rpts, polys_v22):
             xj, zj = poly[(i + 1) % n]
             area2 += xi * zj - xj * zi
         poly_area = abs(area2) * 0.5
-        is_real_bldg = poly_area >= 55.0
-
         xs = [p[0] for p in poly]
         zs = [p[1] for p in poly]
-        gx0 = max(2, int(math.floor((min(xs) - min_x) / step)))
-        gx1 = min(mw - 3, int(math.ceil((max(xs) - min_x) / step)))
-        gz0 = max(2, int(math.floor((min(zs) - min_z) / step)))
-        gz1 = min(mh - 3, int(math.ceil((max(zs) - min_z) / step)))
+        x0, x1, z0, z1 = min(xs), max(xs), min(zs), max(zs)
+        is_big = poly_area >= 55.0
+        if is_big:
+            real_boxes.append((x0 - 5.0, x1 + 5.0, z0 - 5.0, z1 + 5.0))
+        poly_meta.append((poly, x0, x1, z0, z1, is_big))
+
+    # Bit 16 = Watertight building core (±1.0m around real buildings + attached annexes -> NEVER color-trimmed!)
+    # Bit 8  = Solid building facade/eaves envelope (±2.0m, matching v24c solid coverage!)
+    # Bit 32 = 5.5m building exclusion zone so our 520 clean 3D street trees NEVER mix with buildings!
+    bgrid = set()
+    raw_bldg_cells = []
+    all_struct_cells = []
+    for poly, x0, x1, z0, z1, is_big in poly_meta:
+        is_real_bldg = is_big
+        if not is_real_bldg:
+            # Keep small annexes / lobbies / porches attached to a real building (prevents missing facade chunks!)
+            for bx0, bx1, bz0, bz1 in real_boxes:
+                if x1 >= bx0 and x0 <= bx1 and z1 >= bz0 and z0 <= bz1:
+                    is_real_bldg = True
+                    break
+
+        n = len(poly)
+        gx0 = max(3, int(math.floor((x0 - min_x) / step)))
+        gx1 = min(mw - 4, int(math.ceil((x1 - min_x) / step)))
+        gz0 = max(3, int(math.floor((z0 - min_z) / step)))
+        gz1 = min(mh - 4, int(math.ceil((z1 - min_z) / step)))
         for gz in range(gz0, gz1 + 1):
             pz = min_z + (gz + 0.5) * step
             xs_hit = []
@@ -468,29 +488,41 @@ def build_v22_mask(rpts, polys_v22):
             xs_hit.sort()
             row = gz * mw
             for k in range(0, len(xs_hit) - 1, 2):
-                ia = max(2, int(math.floor((xs_hit[k] - min_x) / step)))
-                ib = min(mw - 3, int(math.ceil((xs_hit[k + 1] - min_x) / step)))
+                ia = max(3, int(math.floor((xs_hit[k] - min_x) / step)))
+                ib = min(mw - 4, int(math.ceil((xs_hit[k + 1] - min_x) / step)))
                 for gx in range(ia, ib + 1):
                     idx = row + gx
                     if is_real_bldg:
-                        if not (mask[idx] & 8):
-                            mask[idx] |= 8
-                            bldg_cells.append((gx, gz))
+                        if not (mask[idx] & 16):
+                            mask[idx] |= 16 | 8
+                            raw_bldg_cells.append((gx, gz))
                         bgrid.add((int((min_x + gx * step) // 40), int(pz // 40)))
                     if not (mask[idx] & 32):
                         mask[idx] |= 32
                         all_struct_cells.append((gx, gz))
 
-    # Bit 16 = Strictly interior building core (>=2m inside surveyed walls)
-    for gx, gz in bldg_cells:
-        idx = gz * mw + gx
-        if (
-            (mask[idx - 1] & 8) and (mask[idx + 1] & 8)
-            and (mask[idx - mw] & 8) and (mask[idx + mw] & 8)
-            and (mask[idx - 2] & 8) and (mask[idx + 2] & 8)
-            and (mask[idx - 2 * mw] & 8) and (mask[idx + 2 * mw] & 8)
-        ):
-            mask[idx] |= 16
+    # Dilate Bit 16 by ±1.0m (solid watertight facade/balcony core) & Bit 8 by ±2.0m (full eaves/podium coverage)
+    bldg_perim = [
+        (gx, gz) for (gx, gz) in raw_bldg_cells
+        if not (
+            (mask[gz * mw + gx - 1] & 16) and (mask[gz * mw + gx + 1] & 16)
+            and (mask[(gz - 1) * mw + gx] & 16) and (mask[(gz + 1) * mw + gx] & 16)
+        )
+    ]
+    for gx, gz in bldg_perim:
+        for dz in range(-2, 3):
+            ngz = gz + dz
+            if not (0 <= ngz < mh):
+                continue
+            nrow = ngz * mw
+            for dx in range(-2, 3):
+                ngx = gx + dx
+                if 0 <= ngx < mw:
+                    d2 = dx * dx + dz * dz
+                    if d2 <= 2:
+                        mask[nrow + ngx] |= 16 | 8
+                    elif d2 <= 5:
+                        mask[nrow + ngx] |= 8
 
     # Expand Bit 32 = 5.5m building exclusion halo around every perimeter cell so 3D street trees stay clear of ALL facades
     perim_cells = [
@@ -739,12 +771,8 @@ def recompress_image_with_probe(raw_bytes, max_px, quality, probe_px=128):
 
 
 def is_foliage_rgb(r, g, b):
-    """Detect HK Open3Dhk photogrammetry tree canopy (muted olive/moss/dark chlorophyll green, low blue)."""
-    if g < 170 and b < 125 and (g - b) >= 10 and g >= r - 4 and (2 * g - r - b) >= 12:
-        return True
-    if g < 95 and b < 78 and (g - b) >= 6 and g >= r - 2:
-        return True
-    return False
+    """Detect unmistakable HK Open3Dhk tree canopy foliage (strong chlorophyll/olive green, never dark glass/shadows)."""
+    return g >= 48 and g < 162 and b < 112 and (g - b) >= 14 and g >= r + 3 and (2 * g - r - b) >= 18
 
 
 def query_sheets(query_url, field_url, rpts, margin_m=25.0):
@@ -1418,6 +1446,7 @@ def fetch_and_mask_f2_sheet(sno, zurl, items, sample_ground, sample_road_ref, sa
                 tile_kept = 0
                 tile_drop = 0
                 tile_tree_drop = 0
+                tile_foliage_kept = 0
                 tile_max_y = -1e9
                 for mesh in gltf.get("meshes", []):
                     for prim in mesh.get("primitives", []):
@@ -1477,47 +1506,52 @@ def fetch_and_mask_f2_sheet(sno, zurl, items, sample_ground, sample_road_ref, sa
                                 tile_drop += 1
                                 continue
 
-                            # Triangle normal (Y component) to separate vertical walls from overhanging tree canopies
-                            e1x = vx_l[i1] - vx_l[i0]; e1y = vy_l[i1] - vy_l[i0]; e1z = vz_l[i1] - vz_l[i0]
-                            e2x = vx_l[i2] - vx_l[i0]; e2y = vy_l[i2] - vy_l[i0]; e2z = vz_l[i2] - vz_l[i0]
-                            nx = e1y * e2z - e1z * e2y
-                            ny = e1z * e2x - e1x * e2z
-                            nz = e1x * e2y - e1y * e2x
-                            nlen2 = nx * nx + ny * ny + nz * nz
-                            abs_ny = abs(ny) / math.sqrt(nlen2) if nlen2 > 1e-10 else 0.0
+                            # Bit 16 = ±1.0m watertight building core: NEVER color-trim inside/touching core!
+                            ic = ((m0 >> 4) & 1) + ((m1 >> 4) & 1) + ((m2 >> 4) & 1)
 
                             if bc == 2:
-                                # Tighten outer boundary reach to <=1.8m (3.24 sq) and reject horizontal tree skirts
+                                e1x = vx_l[i1] - vx_l[i0]; e1z = vz_l[i1] - vz_l[i0]
+                                e2x = vx_l[i2] - vx_l[i0]; e2z = vz_l[i2] - vz_l[i0]
                                 dx12 = vx_l[i2] - vx_l[i1]; dz12 = vz_l[i2] - vz_l[i1]
                                 if (
-                                    (e1x * e1x + e1z * e1z > 3.24)
-                                    or (e2x * e2x + e2z * e2z > 3.24)
-                                    or (dx12 * dx12 + dz12 * dz12 > 3.24)
-                                    or (max_y_loc < 16.0 and abs_ny > 0.50)
+                                    (e1x * e1x + e1z * e1z > 7.84)
+                                    or (e2x * e2x + e2z * e2z > 7.84)
+                                    or (dx12 * dx12 + dz12 * dz12 > 7.84)
                                 ):
                                     tile_drop += 1
                                     continue
 
-                            # Surgical photogrammetry tree-blob stripping (<20m height)
-                            if max_y_loc < 20.0:
-                                ic = ((m0 >> 4) & 1) + ((m1 >> 4) & 1) + ((m2 >> 4) & 1)
-                                need_rgb = (ic < 3) or (max_y_loc < 17.0 and abs_ny > 0.28)
-                                if need_rgb:
-                                    uc = (uv_r[i0][0] + uv_r[i1][0] + uv_r[i2][0]) / 3.0
-                                    vc = (uv_r[i0][1] + uv_r[i1][1] + uv_r[i2][1]) / 3.0
-                                    if uc < 0.0 or uc > 1.0:
-                                        uc = uc % 1.0
-                                    if vc < 0.0 or vc > 1.0:
-                                        vc = vc % 1.0
-                                    px = min(pw - 1, max(0, int(uc * pw)))
-                                    py = min(ph - 1, max(0, int(vc * ph)))
-                                    pidx = (py * pw + px) * 3
-                                    r_c, g_c, b_c = rgb_buf[pidx], rgb_buf[pidx + 1], rgb_buf[pidx + 2]
-                                    if is_foliage_rgb(r_c, g_c, b_c):
+                            # Sample centroid RGB only when needed (low outer fringe OR low-tile foliage audit)
+                            is_fol = False
+                            if max_y_loc < 16.0:
+                                uc = (uv_r[i0][0] + uv_r[i1][0] + uv_r[i2][0]) / 3.0
+                                vc = (uv_r[i0][1] + uv_r[i1][1] + uv_r[i2][1]) / 3.0
+                                if uc < 0.0 or uc > 1.0:
+                                    uc = uc % 1.0
+                                if vc < 0.0 or vc > 1.0:
+                                    vc = vc % 1.0
+                                px = min(pw - 1, max(0, int(uc * pw)))
+                                py = min(ph - 1, max(0, int(vc * ph)))
+                                pidx = (py * pw + px) * 3
+                                is_fol = is_foliage_rgb(rgb_buf[pidx], rgb_buf[pidx + 1], rgb_buf[pidx + 2])
+
+                                # ONLY trim strong foliage strictly OUTSIDE ±1.0m solid building core (ic == 0)
+                                # so real building walls, windows & balconies NEVER develop transparent holes!
+                                if is_fol and ic == 0:
+                                    e1x = vx_l[i1] - vx_l[i0]; e1y = vy_l[i1] - vy_l[i0]; e1z = vz_l[i1] - vz_l[i0]
+                                    e2x = vx_l[i2] - vx_l[i0]; e2y = vy_l[i2] - vy_l[i0]; e2z = vz_l[i2] - vz_l[i0]
+                                    nx = e1y * e2z - e1z * e2y
+                                    ny = e1z * e2x - e1x * e2z
+                                    nz = e1x * e2y - e1y * e2x
+                                    nlen2 = nx * nx + ny * ny + nz * nz
+                                    abs_ny = abs(ny) / math.sqrt(nlen2) if nlen2 > 1e-10 else 0.0
+                                    if bc == 2 or abs_ny > 0.30:
                                         tile_drop += 1
                                         tile_tree_drop += 1
                                         continue
 
+                            if is_fol:
+                                tile_foliage_kept += 1
                             if max_y_loc > tile_max_y:
                                 tile_max_y = max_y_loc
                             for oi in (i0, i1, i2):
@@ -1533,8 +1567,8 @@ def fetch_and_mask_f2_sheet(sno, zurl, items, sample_ground, sample_road_ref, sa
                         if n_idxs:
                             out_prims.append({"verts": n_verts, "uvs": n_uvs, "indices": n_idxs, "img_bytes": img_b})
 
-                # Drop leftover woody fragments if a low-rise tile (<18m) was predominantly a photogrammetry tree cluster
-                if tile_max_y < 18.0 and tile_tree_drop > tile_kept * 0.85:
+                # Drop standalone low-rise (<15m) photogrammetry tree-blob tiles whole (never punches holes in real buildings!)
+                if tile_max_y < 15.0 and tile_kept > 0 and (tile_foliage_kept + tile_tree_drop) >= (tile_kept + tile_tree_drop) * 0.45:
                     drop_tot += tile_drop + tile_kept
                     tree_drop_tot += tile_tree_drop + tile_kept
                     continue
