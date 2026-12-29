@@ -29,6 +29,11 @@ import zipfile
 import zlib
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+
 try:
     from PIL import Image
 except ImportError:
@@ -710,7 +715,7 @@ def main():
     tot_found = sum(len(v) for v in by_sheet.values())
     print(
         f"Found {tot_found} unique roadside 3D buildings across {len(by_sheet)} active sheets "
-        f"(within {MAX_ROUTE_DIST_M:.0f}m of 麗豪線 & 新田圍線) in {time.time() - t0:.1f}s.",
+        f"(within {MAX_ROUTE_DIST_M:.0f}m of Lai Ho & Sun Tin Wai routes) in {time.time() - t0:.1f}s.",
         flush=True,
     )
     if tot_found == 0:
