@@ -5838,6 +5838,7 @@
     const isSimplified = !!cfg.simplifiedPractice;
     const csdiData = (!isSimplified && typeof window !== 'undefined' && window.SHATIN_CSDI_DATA) ? window.SHATIN_CSDI_DATA : null;
     const useCsdi = !!csdiData;
+    const useOpen3DhkWorld = !isSimplified && typeof window !== 'undefined' && window.Open3DhkV22Loader && window.Open3DhkV22Loader.hasBundledWorld();
     const osmWays = (window.SHATIN_OSM_ROUTES && window.SHATIN_OSM_ROUTES[cfg.osmRouteId || cfg.id]) || [];
     const curbH = useCsdi ? 0.15 : 0.20;
 
@@ -7533,17 +7534,19 @@
         }
       }
 
-      // Single flat non-overlapping concrete urban basin plane at y=-0.06 (60mm above grass -0.12, 35mm below water -0.025, 64mm below asphalt +0.004 -> ZERO Z-fighting!)
-      const bnd = cfg.bounds || { minX: -2800, maxX: 300, minZ: -900, maxZ: 1500 };
-      const cityW = (bnd.maxX - bnd.minX) + 500;
-      const cityD = (bnd.maxZ - bnd.minZ) + 500;
-      const cityGround = new THREE.Mesh(
-        new THREE.PlaneGeometry(cityW, cityD),
-        new THREE.MeshLambertMaterial({ color: 0x9ca3af, polygonOffset: true, polygonOffsetFactor: 3, polygonOffsetUnits: 3 })
-      );
-      cityGround.rotation.x = -Math.PI / 2;
-      cityGround.position.set((bnd.minX + bnd.maxX) / 2, -0.06, (bnd.minZ + bnd.maxZ) / 2);
-      roadGroup.add(cityGround);
+      // Single flat non-overlapping concrete urban basin plane (only when Open3Dhk TERRAIN is not bundled)
+      if (!useOpen3DhkWorld) {
+        const bnd = cfg.bounds || { minX: -2800, maxX: 300, minZ: -900, maxZ: 1500 };
+        const cityW = (bnd.maxX - bnd.minX) + 500;
+        const cityD = (bnd.maxZ - bnd.minZ) + 500;
+        const cityGround = new THREE.Mesh(
+          new THREE.PlaneGeometry(cityW, cityD),
+          new THREE.MeshLambertMaterial({ color: 0x9ca3af, polygonOffset: true, polygonOffsetFactor: 3, polygonOffsetUnits: 3 })
+        );
+        cityGround.rotation.x = -Math.PI / 2;
+        cityGround.position.set((bnd.minX + bnd.maxX) / 2, -0.06, (bnd.minZ + bnd.maxZ) / 2);
+        roadGroup.add(cityGround);
+      }
 
       // Exact surveyed-width dark asphalt carriageway
       const mainAsphalt = buildVariableRibbon(samples, (s) => s.csdiLeft, (s) => s.csdiRight, 0.004, asphaltMat);
@@ -9026,8 +9029,8 @@
       }
     }
 
-    // 14. Shing Mun River & Nullahs (CSDI 1:1000 Surveyed HydroPolygons on detail routes; simplified ribbon otherwise)
-    if (useCsdi && csdiData.waters && csdiData.waters.length > 0) {
+    // 14. Shing Mun River & Nullahs (Open3Dhk TERRAIN(TB) provides real aerial Shing Mun River when bundled)
+    if (!useOpen3DhkWorld && useCsdi && csdiData.waters && csdiData.waters.length > 0) {
       const waterTris = [];
       for (let wi = 0; wi < csdiData.waters.length; wi++) {
         const ring = csdiData.waters[wi];
@@ -9049,7 +9052,7 @@
         riverLabel.position.set(midR[0], 0.01, midR[1]);
         roadGroup.add(riverLabel);
       }
-    } else if (cfg.riverPts && cfg.riverPts.length >= 2) {
+    } else if (!useOpen3DhkWorld && cfg.riverPts && cfg.riverPts.length >= 2) {
       const rHalf = (cfg.riverWidth || 92) / 2;
       const rMat = new THREE.MeshLambertMaterial({ color: 0x0284c7, side: THREE.DoubleSide });
       const rPts = cfg.riverPts;
@@ -9076,8 +9079,43 @@
       roadGroup.add(riverLabel);
     }
 
-    // 15. Real-Scale Sha Tin 3D Buildings (CSDI 1:1000 Surveyed Real-Height Towers & Podiums on detail routes) + Landmark Signs
-    if (useCsdi && csdiData.buildings && csdiData.buildings.length > 0) {
+    // 15. Real-Scale Sha Tin 3D Scenery — Pure Open3Dhk 3D World (TERRAIN + INFRA + F2 L18/L17 Real Buildings)
+    // calibrated directly to v2.2's exact roads/start points/lane widths (fallback to CSDI boxes only if unbundled)
+    if (useOpen3DhkWorld) {
+      if (groundMesh) groundMesh.visible = false;
+      const deepFloor = new THREE.Mesh(
+        new THREE.PlaneGeometry(9000, 9000),
+        new THREE.MeshBasicMaterial({ color: 0x3b4d3b })
+      );
+      deepFloor.rotation.x = -Math.PI / 2;
+      deepFloor.position.set(-1200, -2.8, 250);
+      roadGroup.add(deepFloor);
+
+      window.Open3DhkV22Loader.attach(roadGroup, renderer, (statusTxt) => {
+        if (examRouteTag && cfg && cfg.tag) {
+          examRouteTag.textContent = cfg.tag + (statusTxt || '');
+        }
+      });
+
+      // Keep crisp floating HK Landmark signs hovering above the real Open3Dhk estates/hospital/depot
+      cfg.landmarks.forEach((lm) => {
+        const signTex = createCanvasSignTexture([
+          { text: lm.title, font: 'bold 36px "Microsoft JhengHei", Arial, sans-serif', color: '#ffffff' },
+          { text: lm.sub, font: 'bold 22px Arial, sans-serif', color: '#fde047' }
+        ], { w: 768, h: 144, bg: '#0f172a', border: '#f8fafc', accentBar: '#f59e0b' });
+        const signW = Math.min(34, Math.max(18, Math.max(lm.w, lm.d) * 0.65));
+        const signY = Math.max(lm.h + 10, 44);
+        const sign = new THREE.Mesh(
+          new THREE.PlaneGeometry(signW, 4.4),
+          new THREE.MeshBasicMaterial({ map: signTex, side: THREE.DoubleSide })
+        );
+        sign.position.set(lm.x, signY, lm.z);
+        roadGroup.add(sign);
+        const sign2 = sign.clone();
+        sign2.rotation.y = Math.PI / 2;
+        roadGroup.add(sign2);
+      });
+    } else if (useCsdi && csdiData.buildings && csdiData.buildings.length > 0) {
       const towerWallQuads = [];
       const towerRoofTris = [];
       const podiumWallQuads = [];
