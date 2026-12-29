@@ -629,6 +629,7 @@
   let roadGroup = null;
   let cachedShatin3DBuildingsGroup = null;
   let shatin3DBuildingsLoadPromise = null;
+  let shatin3DStatusLabel = '';
   let courseBuildToken = 0;
   let groundMesh = null;
   let trafficGroup = null;
@@ -9455,14 +9456,20 @@
         const activateReal3DBuildings = (grp) => {
           if (!grp || courseBuildToken !== myBuildToken) return;
           if (grp.parent !== roadGroup) roadGroup.add(grp);
+          grp.updateMatrixWorld(true);
           for (let fi = 0; fi < fallbackBldgMeshes.length; fi++) {
             fallbackBldgMeshes[fi].visible = false;
+          }
+          shatin3DStatusLabel = ` · Open3Dhk實景3D: ${real3dMeta.count || '?'}棟 ✓`;
+          if (examRouteTag && examRouteState && examRouteState.cfg) {
+            examRouteTag.textContent = examRouteState.cfg.tag + shatin3DStatusLabel;
           }
         };
 
         if (cachedShatin3DBuildingsGroup) {
           activateReal3DBuildings(cachedShatin3DBuildingsGroup);
         } else {
+          shatin3DStatusLabel = ' · 載入Open3Dhk實景3D...';
           if (!shatin3DBuildingsLoadPromise) {
             shatin3DBuildingsLoadPromise = (async () => {
               const loader = new THREE.GLTFLoader();
@@ -9472,13 +9479,14 @@
                 ? Math.min(8, renderer.capabilities.getMaxAnisotropy())
                 : 4;
               const desktopApi = window.busSimDesktop;
+              let firstErr = '';
 
               const loadOneChunk = async (chunkInfo) => {
                 const fname = chunkInfo.file;
                 let gltf = null;
                 if (desktopApi && typeof desktopApi.readAsset === 'function') {
                   const raw = await desktopApi.readAsset(fname);
-                  if (!raw || raw.byteLength === 0) return null;
+                  if (!raw || raw.byteLength === 0) throw new Error(`Missing asset ${fname}`);
                   const ab = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength);
                   gltf = await new Promise((resolve, reject) => {
                     loader.parse(ab, '', resolve, reject);
@@ -9522,6 +9530,8 @@
 
               const scenes = await Promise.all(
                 real3dMeta.chunks.map((c) => loadOneChunk(c).catch((err) => {
+                  const msg = (err && err.message) ? err.message : String(err);
+                  if (!firstErr) firstErr = msg;
                   console.warn('LandsD 3D chunk load skipped:', c.file, err);
                   return null;
                 }))
@@ -9533,11 +9543,16 @@
                   loadedChunks++;
                 }
               }
-              if (loadedChunks === 0) return null;
+              if (loadedChunks === 0) {
+                shatin3DStatusLabel = firstErr ? ` · 3D載入失敗(${firstErr.slice(0, 32)})` : ' · 3D載入失敗';
+                return null;
+              }
               root.updateMatrixWorld(true);
               cachedShatin3DBuildingsGroup = root;
               return root;
             })().catch((err) => {
+              const msg = (err && err.message) ? err.message : String(err);
+              shatin3DStatusLabel = ` · 3D載入異常(${msg.slice(0, 32)})`;
               console.warn('LandsD Open3Dhk 3D building loader failed; keeping procedural fallback:', err);
               shatin3DBuildingsLoadPromise = null;
               return null;
@@ -9777,7 +9792,7 @@
       examRouteCompleted = true;
     }
 
-    if (examRouteTag) examRouteTag.textContent = er.cfg.tag;
+    if (examRouteTag) examRouteTag.textContent = er.cfg.tag + (shatin3DStatusLabel || '');
     if (examNavBanner) examNavBanner.classList.toggle('exam-complete', examRouteCompleted);
 
     if (examRouteCompleted) {
@@ -12324,6 +12339,7 @@
   function buildScenario(sc) {
     try {
       courseBuildToken++;
+      shatin3DStatusLabel = '';
       while (roadGroup.children.length > 0) roadGroup.remove(roadGroup.children[0]);
       roadGroup.rotation.set(0, 0, 0);
       if (groundMesh) groundMesh.visible = true;

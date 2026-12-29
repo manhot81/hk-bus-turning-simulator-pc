@@ -52,12 +52,15 @@ N0 = 827101.372
 AX = (0.9995159, 0.0000970, -1.0694592)
 AZ = (0.0001246, -1.0052700, 2.3155539)
 
-# Roadside corridor filter & texture compression budgets
-MAX_ROUTE_DIST_M = 110.0       # Include roadside buildings within 110m of 麗豪線 & 新田圍線
-LARGE_TEX_MAX_PX = 512         # Landmark / tall towers & prominent roadside facades
-SMALL_TEX_MAX_PX = 256         # Secondary / lower buildings & transparent overlays
-JPEG_QUALITY = 72              # Crisp photographic facades at ~12x smaller file size
-TARGET_CHUNK_MB = 5.5          # Split output into ~5.5MB GLB chunks for fast parallel decode
+# Roadside corridor filter & tiered texture resolution budgets
+MAX_ROUTE_DIST_M = 155.0       # Include City One, Regal Riverside Hotel, PWH & full Sha Tin skyline
+CLOSE_TEX_MAX_PX = 1024        # Roadside buildings (<= 58m): 4x sharper facades & street-level detail
+MID_TEX_MAX_PX = 512           # Mid-corridor & tall towers (58..115m or height >= 28m)
+FAR_TEX_MAX_PX = 384           # Background skyline buildings (115..155m)
+JPEG_QUALITY_CLOSE = 76
+JPEG_QUALITY_MID = 72
+JPEG_QUALITY_FAR = 68
+TARGET_CHUNK_MB = 8.0          # Split output into ~8MB GLB chunks for fast parallel decode
 MAX_WORKERS_SHEET = 6
 MAX_WORKERS_SPAN = 8           # Parallel range-span downloaders + Pillow optimizers
 
@@ -291,8 +294,8 @@ def scan_sheet_buildings(sheet_no, url, route_grid, route_cell):
         rf.close()
 
 
-def optimize_texture(raw_bytes, is_large_bldg):
-    """Downscale and compress photographic building texture for compact GLB + fast GPU upload."""
+def optimize_texture(raw_bytes, tier):
+    """Downscale and compress photographic building texture by distance tier ('close'|'mid'|'far')."""
     im = Image.open(io.BytesIO(raw_bytes))
     w, h = im.size
     has_real_alpha = False
@@ -307,7 +310,15 @@ def optimize_texture(raw_bytes, is_large_bldg):
     elif im.mode != "RGB":
         im = im.convert("RGB")
 
-    max_dim = LARGE_TEX_MAX_PX if (is_large_bldg and not has_real_alpha) else SMALL_TEX_MAX_PX
+    if has_real_alpha:
+        max_dim = 512 if tier == "close" else 256
+    elif tier == "close":
+        max_dim = CLOSE_TEX_MAX_PX
+    elif tier == "mid":
+        max_dim = MID_TEX_MAX_PX
+    else:
+        max_dim = FAR_TEX_MAX_PX
+
     if max(w, h) > max_dim:
         scale = max_dim / float(max(w, h))
         nw = max(16, int(round(w * scale)))
@@ -319,7 +330,8 @@ def optimize_texture(raw_bytes, is_large_bldg):
         im.save(out, format="PNG", optimize=True)
         return out.getvalue(), "image/png", True
     else:
-        im.save(out, format="JPEG", quality=JPEG_QUALITY, optimize=True)
+        q = JPEG_QUALITY_CLOSE if tier == "close" else (JPEG_QUALITY_MID if tier == "mid" else JPEG_QUALITY_FAR)
+        im.save(out, format="JPEG", quality=q, optimize=True)
         return out.getvalue(), "image/jpeg", False
 
 
@@ -368,7 +380,12 @@ def build_processed_record(rec, files, route_grid, route_cell):
         return None
 
     height = max_vz - min_vz
-    is_large = (height >= 24.0) or (max_span >= 38.0) or (rec["dist"] <= 48.0 and height >= 10.0)
+    if rec["dist"] <= 58.0 or (rec["dist"] <= 85.0 and (height >= 28.0 or max_span >= 42.0)):
+        tier = "close"
+    elif rec["dist"] <= 115.0 or height >= 28.0:
+        tier = "mid"
+    else:
+        tier = "far"
 
     base_dir = os.path.dirname(gltf_key)
     opt_images = []
@@ -382,7 +399,7 @@ def build_processed_record(rec, files, route_grid, route_cell):
         if not img_raw:
             opt_images.append(None)
             continue
-        opt_images.append(optimize_texture(img_raw, is_large))
+        opt_images.append(optimize_texture(img_raw, tier))
 
     return {
         "bid": rec["bid"],
