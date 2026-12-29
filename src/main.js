@@ -195,6 +195,20 @@ ipcMain.handle('clipboard:write', async (_event, text) => {
 
 ipcMain.handle('hid:lastSelection', async () => lastHidSelection);
 
+ipcMain.handle('asset:read', async (_event, filename) => {
+  try {
+    const safe = path.basename(String(filename || ''));
+    if (!safe || !/^[a-zA-Z0-9._-]+$/.test(safe)) return null;
+    const fullPath = path.join(__dirname, 'renderer', 'assets', safe);
+    if (!fs.existsSync(fullPath)) return null;
+    const buf = await fs.promises.readFile(fullPath);
+    return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
+  } catch (err) {
+    console.error('Failed to read renderer asset:', filename, err);
+    return null;
+  }
+});
+
 app.whenReady().then(() => {
   setupWebHidPermissions(session.defaultSession);
   createWindow();

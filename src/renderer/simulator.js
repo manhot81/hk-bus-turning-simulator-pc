@@ -627,6 +627,9 @@
   let cabShellGroup = null;
   let driverDashGroup = null;
   let roadGroup = null;
+  let cachedShatin3DBuildingsGroup = null;
+  let shatin3DBuildingsLoadPromise = null;
+  let courseBuildToken = 0;
   let groundMesh = null;
   let trafficGroup = null;
   let trafficCars = [];
@@ -9434,14 +9437,118 @@
         }
       }
 
-      // Render all 581 buildings in just 7 batched draw calls with true real-world architectural UVs!
-      addMergedQuadsMesh(wallBuckets.estateWarm, hkTex ? hkTex.mats.estateWarm : new THREE.MeshLambertMaterial({ color: 0xe5dac7, side: THREE.DoubleSide }), 'wall', 12.0, 12.0);
-      addMergedQuadsMesh(wallBuckets.publicHos, hkTex ? hkTex.mats.publicHos : new THREE.MeshLambertMaterial({ color: 0xe2e8f0, side: THREE.DoubleSide }), 'wall', 12.0, 12.0);
-      addMergedQuadsMesh(wallBuckets.glass, hkTex ? hkTex.mats.glassComm : new THREE.MeshLambertMaterial({ color: 0xcbd5e1, side: THREE.DoubleSide }), 'wall', 12.0, 12.0);
-      addMergedQuadsMesh(wallBuckets.industrial, hkTex ? hkTex.mats.industrial : new THREE.MeshLambertMaterial({ color: 0xd1d5db, side: THREE.DoubleSide }), 'wall', 12.0, 12.0);
-      addMergedQuadsMesh(wallBuckets.podium, hkTex ? hkTex.mats.podium : new THREE.MeshLambertMaterial({ color: 0xcbd5e1, side: THREE.DoubleSide }), 'wall', 12.0, 9.0);
-      addMergedTrisMesh(towerRoofTris, hkTex ? hkTex.mats.roofTower : new THREE.MeshLambertMaterial({ color: 0x64748b, side: THREE.DoubleSide }), 16.0);
-      addMergedTrisMesh(podiumRoofTris, hkTex ? hkTex.mats.roofPodium : new THREE.MeshLambertMaterial({ color: 0x475569, side: THREE.DoubleSide }), 16.0);
+      // Render procedural CSDI buildings immediately as instant visual placeholder / offline fallback
+      const fallbackBldgMeshes = [
+        addMergedQuadsMesh(wallBuckets.estateWarm, hkTex ? hkTex.mats.estateWarm : new THREE.MeshLambertMaterial({ color: 0xe5dac7, side: THREE.DoubleSide }), 'wall', 12.0, 12.0),
+        addMergedQuadsMesh(wallBuckets.publicHos, hkTex ? hkTex.mats.publicHos : new THREE.MeshLambertMaterial({ color: 0xe2e8f0, side: THREE.DoubleSide }), 'wall', 12.0, 12.0),
+        addMergedQuadsMesh(wallBuckets.glass, hkTex ? hkTex.mats.glassComm : new THREE.MeshLambertMaterial({ color: 0xcbd5e1, side: THREE.DoubleSide }), 'wall', 12.0, 12.0),
+        addMergedQuadsMesh(wallBuckets.industrial, hkTex ? hkTex.mats.industrial : new THREE.MeshLambertMaterial({ color: 0xd1d5db, side: THREE.DoubleSide }), 'wall', 12.0, 12.0),
+        addMergedQuadsMesh(wallBuckets.podium, hkTex ? hkTex.mats.podium : new THREE.MeshLambertMaterial({ color: 0xcbd5e1, side: THREE.DoubleSide }), 'wall', 12.0, 9.0),
+        addMergedTrisMesh(towerRoofTris, hkTex ? hkTex.mats.roofTower : new THREE.MeshLambertMaterial({ color: 0x64748b, side: THREE.DoubleSide }), 16.0),
+        addMergedTrisMesh(podiumRoofTris, hkTex ? hkTex.mats.roofPodium : new THREE.MeshLambertMaterial({ color: 0x475569, side: THREE.DoubleSide }), 16.0)
+      ].filter(Boolean);
+
+      // Upgrade to real Hong Kong Lands Department Open3Dhk photorealistic 3D glTF/GLB buildings when bundled
+      const real3dMeta = window.SHATIN_3D_BUILDINGS;
+      if (real3dMeta && Array.isArray(real3dMeta.chunks) && real3dMeta.chunks.length > 0 && typeof THREE.GLTFLoader === 'function') {
+        const myBuildToken = courseBuildToken;
+        const activateReal3DBuildings = (grp) => {
+          if (!grp || courseBuildToken !== myBuildToken) return;
+          if (grp.parent !== roadGroup) roadGroup.add(grp);
+          for (let fi = 0; fi < fallbackBldgMeshes.length; fi++) {
+            fallbackBldgMeshes[fi].visible = false;
+          }
+        };
+
+        if (cachedShatin3DBuildingsGroup) {
+          activateReal3DBuildings(cachedShatin3DBuildingsGroup);
+        } else {
+          if (!shatin3DBuildingsLoadPromise) {
+            shatin3DBuildingsLoadPromise = (async () => {
+              const loader = new THREE.GLTFLoader();
+              const root = new THREE.Group();
+              root.name = 'LandsD_Open3Dhk_ShaTin_Buildings';
+              const maxAniso = (renderer && renderer.capabilities)
+                ? Math.min(8, renderer.capabilities.getMaxAnisotropy())
+                : 4;
+              const desktopApi = window.busSimDesktop;
+
+              const loadOneChunk = async (chunkInfo) => {
+                const fname = chunkInfo.file;
+                let gltf = null;
+                if (desktopApi && typeof desktopApi.readAsset === 'function') {
+                  const raw = await desktopApi.readAsset(fname);
+                  if (!raw || raw.byteLength === 0) return null;
+                  const ab = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength);
+                  gltf = await new Promise((resolve, reject) => {
+                    loader.parse(ab, '', resolve, reject);
+                  });
+                } else {
+                  gltf = await new Promise((resolve, reject) => {
+                    loader.load(`./assets/${fname}`, resolve, undefined, reject);
+                  });
+                }
+                if (!gltf || !gltf.scene) return null;
+
+                // Convert PBR metallic materials -> bright, crisp Lambert with LinearEncoding matching simulator lighting
+                gltf.scene.traverse((obj) => {
+                  if (!obj.isMesh) return;
+                  const oldMat = obj.material;
+                  if (oldMat) {
+                    const tex = oldMat.map || null;
+                    if (tex) {
+                      tex.encoding = THREE.LinearEncoding;
+                      tex.anisotropy = maxAniso;
+                      tex.needsUpdate = true;
+                    }
+                    const isAlpha = Boolean(oldMat.transparent || (oldMat.alphaTest && oldMat.alphaTest > 0));
+                    obj.material = new THREE.MeshLambertMaterial({
+                      color: 0xffffff,
+                      map: tex,
+                      side: THREE.DoubleSide,
+                      alphaTest: isAlpha ? 0.35 : 0
+                    });
+                    if (oldMat.dispose) oldMat.dispose();
+                  }
+                  obj.castShadow = false;
+                  obj.receiveShadow = false;
+                  obj.matrixAutoUpdate = false;
+                  obj.updateMatrix();
+                });
+                gltf.scene.matrixAutoUpdate = false;
+                gltf.scene.updateMatrix();
+                return gltf.scene;
+              };
+
+              const scenes = await Promise.all(
+                real3dMeta.chunks.map((c) => loadOneChunk(c).catch((err) => {
+                  console.warn('LandsD 3D chunk load skipped:', c.file, err);
+                  return null;
+                }))
+              );
+              let loadedChunks = 0;
+              for (let si = 0; si < scenes.length; si++) {
+                if (scenes[si]) {
+                  root.add(scenes[si]);
+                  loadedChunks++;
+                }
+              }
+              if (loadedChunks === 0) return null;
+              root.updateMatrixWorld(true);
+              cachedShatin3DBuildingsGroup = root;
+              return root;
+            })().catch((err) => {
+              console.warn('LandsD Open3Dhk 3D building loader failed; keeping procedural fallback:', err);
+              shatin3DBuildingsLoadPromise = null;
+              return null;
+            });
+          }
+
+          shatin3DBuildingsLoadPromise.then((grp) => {
+            if (grp) activateReal3DBuildings(grp);
+          });
+        }
+      }
 
       // Keep crisp floating HK Landmark signs hovering above the real surveyed estates/hospital/depot
       cfg.landmarks.forEach((lm) => {
@@ -12216,6 +12323,7 @@
 
   function buildScenario(sc) {
     try {
+      courseBuildToken++;
       while (roadGroup.children.length > 0) roadGroup.remove(roadGroup.children[0]);
       roadGroup.rotation.set(0, 0, 0);
       if (groundMesh) groundMesh.visible = true;
