@@ -9461,8 +9461,8 @@
             fallbackBldgMeshes[fi].visible = false;
           }
           shatin3DStatusLabel = ` · Open3Dhk實景3D: ${real3dMeta.count || '?'}棟 ✓`;
-          if (examRouteTag && examRouteState && examRouteState.cfg) {
-            examRouteTag.textContent = examRouteState.cfg.tag + shatin3DStatusLabel;
+          if (examRouteTag && cfg && cfg.tag) {
+            examRouteTag.textContent = cfg.tag + shatin3DStatusLabel;
           }
         };
 
