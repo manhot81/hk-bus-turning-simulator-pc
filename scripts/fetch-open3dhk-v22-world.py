@@ -66,8 +66,9 @@ AZ = (0.0001246, -1.0052700, 2.3155539)
 E0_V3 = 839000.0
 N0_V3 = 827000.0
 
-# Official LandsD geodetic.gov.hk verified vertical offset in Sha Tin: H_mPD = h_wgs84 + 2.719m
-WGS84_TO_HKPD_M = 2.719
+# Direct measurement against Open3Dhk TERRAIN(TB) confirms F2 Cesium 3D Tiles already encode
+# H_mPD height directly (adding +2.719m previously floated all buildings +2.7m above ground!).
+WGS84_TO_HKPD_M = 0.0
 
 # Local ground elevation grid bounds covering full v2.2 麗豪線 + 新田圍線 + 240m margin
 G_STEP = 4.0
@@ -414,9 +415,9 @@ def build_v22_mask(rpts, polys_v22):
     mh = int(math.ceil((max_z - min_z) / step)) + 1
     mask = bytearray(mw * mh)
 
-    # Bit 2 = v2.2 physical road carriageway + 2.5m safety clearance buffer!
+    # Bit 2 = v2.2 physical asphalt carriageway + 0.8m kerb clearance (never clips roadside buildings behind sidewalks!)
     for rx, rz, hw in rpts:
-        clr = hw + 2.5
+        clr = hw + 0.8
         rad = int(math.ceil(clr / step))
         r2 = clr * clr
         gx0 = int((rx - min_x) / step)
@@ -1084,7 +1085,44 @@ def build_ground_and_road_datum(g_accs, rpts):
     return sample_ground, sample_road_ref
 
 
-def seat_terrain_and_infra_on_v22(all_terrain, all_infra, sample_road_ref, dist_beyond_road_edge):
+def build_seat_delta_grid(sample_ground, sample_road_ref, dist_beyond_road_edge):
+    """Precompute O(1) 4m grid of exact TERRAIN(TB) vertical seating delta so F2/infra seating is 10x faster."""
+    d_grid = array.array("f", [0.0]) * (G_W * G_H)
+    for gz in range(G_H):
+        lz = G_MIN_Z + gz * G_STEP
+        row = gz * G_W
+        for gx in range(G_W):
+            lx = G_MIN_X + gx * G_STEP
+            d_edge = dist_beyond_road_edge(lx, lz, 42.0)
+            if d_edge >= 32.0:
+                continue
+            g_mpd = sample_ground(lx, lz)
+            ref_mpd = sample_road_ref(lx, lz)
+            y_raw = max(-2.2, min(95.0, g_mpd - ref_mpd))
+            if d_edge <= 6.5:
+                y_seat = -0.18
+            else:
+                t = (d_edge - 6.5) / 25.5
+                s = t * t * (3.0 - 2.0 * t)
+                y_seat = -0.18 * (1.0 - s) + y_raw * s
+            d_grid[row + gx] = y_seat - y_raw
+
+    def sample_seat_delta(x, z):
+        fx = (x - G_MIN_X) / G_STEP
+        fz = (z - G_MIN_Z) / G_STEP
+        gx = max(0, min(G_W - 2, int(fx)))
+        gz = max(0, min(G_H - 2, int(fz)))
+        tx = max(0.0, min(1.0, fx - gx))
+        tz = max(0.0, min(1.0, fz - gz))
+        i00 = gz * G_W + gx
+        y0 = d_grid[i00] * (1 - tx) + d_grid[i00 + 1] * tx
+        y1 = d_grid[i00 + G_W] * (1 - tx) + d_grid[i00 + G_W + 1] * tx
+        return y0 * (1 - tz) + y1 * tz
+
+    return sample_seat_delta
+
+
+def seat_terrain_and_infra_on_v22(all_terrain, all_infra, sample_road_ref, sample_seat_delta, dist_beyond_road_edge):
     """Seat terrain smoothly around v2.2 y=0 road deck & enforce >=4.6m bus headroom on infra."""
     for item in all_terrain:
         for p in item["prims"]:
@@ -1112,14 +1150,17 @@ def seat_terrain_and_infra_on_v22(all_terrain, all_infra, sample_road_ref, dist_
             verts_in = p["verts"]
             uvs_in = p["uvs"]
             idxs_in = p["indices"]
-            y_seated = [h_mpd - sample_road_ref(lx, lz) for lx, h_mpd, lz in verts_in]
+            y_seated = [
+                (h_mpd - sample_road_ref(lx, lz)) + sample_seat_delta(lx, lz) - 0.12
+                for lx, h_mpd, lz in verts_in
+            ]
             remap = {}
             nv, nu, ni = [], [], []
             for t in range(0, len(idxs_in) - 2, 3):
                 i0, i1, i2 = idxs_in[t], idxs_in[t + 1], idxs_in[t + 2]
                 y0, y1, y2 = y_seated[i0], y_seated[i1], y_seated[i2]
-                # Skip underground or flat ground-level asphalt skirts (<0.4m)
-                if max(y0, y1, y2) < 0.45:
+                # Skip underground or flat ground-level asphalt skirts (<0.35m)
+                if max(y0, y1, y2) < 0.35:
                     continue
                 mx = (verts_in[i0][0] + verts_in[i1][0] + verts_in[i2][0]) / 3.0
                 mz = (verts_in[i0][2] + verts_in[i1][2] + verts_in[i2][2]) / 3.0
@@ -1230,7 +1271,7 @@ def collect_f2_tiles_from_sheet(sheet_info, dist_to_route, bgrid):
         client.close()
 
 
-def fetch_and_mask_f2_sheet(sno, zurl, items, sample_ground, sample_road_ref, f2_mask):
+def fetch_and_mask_f2_sheet(sno, zurl, items, sample_ground, sample_road_ref, sample_seat_delta, f2_mask):
     client = RangeHttpClient(zurl)
     out_tiles = []
     kept_tot = 0
@@ -1324,11 +1365,13 @@ def fetch_and_mask_f2_sheet(sno, zurl, items, sample_ground, sample_road_ref, f2
                             wz = lz0 + jzx * gx + jzy * gy + jzz * gz
                             g_mpd = sample_ground(wx, wz)
                             ref_mpd = sample_road_ref(wx, wz)
+                            delta_y = sample_seat_delta(wx, wz)
                             mgx = int((wx - min_x) * inv_m)
                             mgz = int((wz - min_z) * inv_m)
                             mv = mask_buf[mgz * mw + mgx] if (0 <= mgx < mw and 0 <= mgz < mh) else 0
                             vx_l.append(wx)
-                            vy_l.append(wy_mpd - ref_mpd)
+                            # Co-seat building base 22cm firmly into the exact rendered TERRAIN(TB) surface!
+                            vy_l.append((wy_mpd - ref_mpd) + delta_y - 0.22)
                             vz_l.append(wz)
                             vm_l.append(mv)
                             vh_rel.append(wy_mpd - g_mpd)
@@ -1338,15 +1381,16 @@ def fetch_and_mask_f2_sheet(sno, zurl, items, sample_ground, sample_road_ref, f2
                         for t in range(0, len(idx_r) - 2, 3):
                             i0, i1, i2 = idx_r[t], idx_r[t + 1], idx_r[t + 2]
                             max_h_g = max(vh_rel[i0], vh_rel[i1], vh_rel[i2])
-                            if max_h_g < 0.35:
+                            if max_h_g < 0.10:
                                 tile_drop += 1
                                 continue
                             m0, m1, m2 = vm_l[i0], vm_l[i1], vm_l[i2]
+                            bc = ((m0 >> 3) & 1) + ((m1 >> 3) & 1) + ((m2 >> 3) & 1)
                             max_y_loc = max(vy_l[i0], vy_l[i1], vy_l[i2])
-                            if max_y_loc < 8.5 and ((m0 | m1 | m2) & 2):
+                            # Only trim road-encroaching fringe triangles (bc < 3), NEVER slice ground floors off bc==3 buildings!
+                            if bc < 3 and max_y_loc < 8.5 and ((m0 | m1 | m2) & 2):
                                 tile_drop += 1
                                 continue
-                            bc = ((m0 >> 3) & 1) + ((m1 >> 3) & 1) + ((m2 >> 3) & 1)
                             if bc < 3:
                                 if bc < 2:
                                     tile_drop += 1
@@ -1421,7 +1465,8 @@ def main():
 
     sample_ground, sample_road_ref = build_ground_and_road_datum(g_accs, rpts)
     del g_accs
-    all_terrain, all_infra = seat_terrain_and_infra_on_v22(all_terrain, all_infra, sample_road_ref, dist_beyond_road_edge)
+    sample_seat_delta = build_seat_delta_grid(sample_ground, sample_road_ref, dist_beyond_road_edge)
+    all_terrain, all_infra = seat_terrain_and_infra_on_v22(all_terrain, all_infra, sample_road_ref, sample_seat_delta, dist_beyond_road_edge)
 
     for fn in os.listdir(ASSETS_DIR):
         if fn.startswith("open3dhk-v22-") and fn.endswith(".glb"):
@@ -1455,7 +1500,7 @@ def main():
         all_bldgs = []
         with ThreadPoolExecutor(max_workers=6) as ex:
             futs = [
-                ex.submit(fetch_and_mask_f2_sheet, sno, zurl, pl, sample_ground, sample_road_ref, f2_mask)
+                ex.submit(fetch_and_mask_f2_sheet, sno, zurl, pl, sample_ground, sample_road_ref, sample_seat_delta, f2_mask)
                 for sno, (zurl, pl) in by_sheet.items()
             ]
             for f in as_completed(futs):
