@@ -405,17 +405,17 @@ def load_v22_routes_and_footprints():
 
 
 # ---------------------------------------------------------------------------
-# Fast 1.5m Rasterized Building & v2.2 Carriageway Clearance Mask
+# Fast 1.0m Rasterized Building, Core, Tree-Exclusion & Road Clearance Mask
 # ---------------------------------------------------------------------------
 def build_v22_mask(rpts, polys_v22):
-    step = 1.5
+    step = 1.0
     min_x, max_x = G_MIN_X, G_MAX_X
     min_z, max_z = G_MIN_Z, G_MAX_Z
     mw = int(math.ceil((max_x - min_x) / step)) + 1
     mh = int(math.ceil((max_z - min_z) / step)) + 1
     mask = bytearray(mw * mh)
 
-    # Bit 2 = v2.2 physical asphalt carriageway + 0.8m kerb clearance (never clips roadside buildings behind sidewalks!)
+    # Bit 2 = v2.2 physical asphalt carriageway + 0.8m kerb clearance
     for rx, rz, hw in rpts:
         clr = hw + 0.8
         rad = int(math.ceil(clr / step))
@@ -432,16 +432,29 @@ def build_v22_mask(rpts, polys_v22):
                 if 0 <= gx < mw and (dx * step) ** 2 + (dz * step) ** 2 <= r2:
                     mask[row + gx] |= 2
 
-    # Bit 8 = LandsD 1:1000 surveyed building footprint (+1 cell = 1.5m facade halo)
+    # Bit 8 = Exact LandsD 1:1000 surveyed building footprint (>=55m² real buildings; skips tiny roadside bus shelters buried under trees!)
+    # Bit 32 = 5.5m building exclusion zone so clean 3D street trees NEVER mix with buildings!
     bgrid = set()
+    bldg_cells = []
+    all_struct_cells = []
     for poly in polys_v22:
+        n = len(poly)
+        if n < 3:
+            continue
+        area2 = 0.0
+        for i in range(n):
+            xi, zi = poly[i]
+            xj, zj = poly[(i + 1) % n]
+            area2 += xi * zj - xj * zi
+        poly_area = abs(area2) * 0.5
+        is_real_bldg = poly_area >= 55.0
+
         xs = [p[0] for p in poly]
         zs = [p[1] for p in poly]
-        gx0 = max(1, int(math.floor((min(xs) - min_x) / step)))
-        gx1 = min(mw - 2, int(math.ceil((max(xs) - min_x) / step)))
-        gz0 = max(1, int(math.floor((min(zs) - min_z) / step)))
-        gz1 = min(mh - 2, int(math.ceil((max(zs) - min_z) / step)))
-        n = len(poly)
+        gx0 = max(2, int(math.floor((min(xs) - min_x) / step)))
+        gx1 = min(mw - 3, int(math.ceil((max(xs) - min_x) / step)))
+        gz0 = max(2, int(math.floor((min(zs) - min_z) / step)))
+        gz1 = min(mh - 3, int(math.ceil((max(zs) - min_z) / step)))
         for gz in range(gz0, gz1 + 1):
             pz = min_z + (gz + 0.5) * step
             xs_hit = []
@@ -453,16 +466,50 @@ def build_v22_mask(rpts, polys_v22):
                     xs_hit.append(xi + (pz - zi) * (xj - xi) / (zj - zi))
                 j = i
             xs_hit.sort()
+            row = gz * mw
             for k in range(0, len(xs_hit) - 1, 2):
-                ia = max(1, int(math.floor((xs_hit[k] - min_x) / step)))
-                ib = min(mw - 2, int(math.ceil((xs_hit[k + 1] - min_x) / step)))
+                ia = max(2, int(math.floor((xs_hit[k] - min_x) / step)))
+                ib = min(mw - 3, int(math.ceil((xs_hit[k + 1] - min_x) / step)))
                 for gx in range(ia, ib + 1):
-                    for ddz in (-1, 0, 1):
-                        rrow = (gz + ddz) * mw
-                        mask[rrow + gx - 1] |= 8
-                        mask[rrow + gx] |= 8
-                        mask[rrow + gx + 1] |= 8
-                    bgrid.add((int((min_x + gx * step) // 40), int(pz // 40)))
+                    idx = row + gx
+                    if is_real_bldg:
+                        if not (mask[idx] & 8):
+                            mask[idx] |= 8
+                            bldg_cells.append((gx, gz))
+                        bgrid.add((int((min_x + gx * step) // 40), int(pz // 40)))
+                    if not (mask[idx] & 32):
+                        mask[idx] |= 32
+                        all_struct_cells.append((gx, gz))
+
+    # Bit 16 = Strictly interior building core (>=2m inside surveyed walls)
+    for gx, gz in bldg_cells:
+        idx = gz * mw + gx
+        if (
+            (mask[idx - 1] & 8) and (mask[idx + 1] & 8)
+            and (mask[idx - mw] & 8) and (mask[idx + mw] & 8)
+            and (mask[idx - 2] & 8) and (mask[idx + 2] & 8)
+            and (mask[idx - 2 * mw] & 8) and (mask[idx + 2 * mw] & 8)
+        ):
+            mask[idx] |= 16
+
+    # Expand Bit 32 = 5.5m building exclusion halo around every perimeter cell so 3D street trees stay clear of ALL facades
+    perim_cells = [
+        (gx, gz) for (gx, gz) in all_struct_cells
+        if not (
+            (mask[gz * mw + gx - 1] & 32) and (mask[gz * mw + gx + 1] & 32)
+            and (mask[(gz - 1) * mw + gx] & 32) and (mask[(gz + 1) * mw + gx] & 32)
+        )
+    ]
+    for gx, gz in perim_cells:
+        for dz in range(-5, 6):
+            ngz = gz + dz
+            if not (0 <= ngz < mh):
+                continue
+            nrow = ngz * mw
+            for dx in range(-5, 6):
+                ngx = gx + dx
+                if 0 <= ngx < mw and dx * dx + dz * dz <= 30:
+                    mask[nrow + ngx] |= 32
 
     return {"step": step, "min_x": min_x, "min_z": min_z, "w": mw, "h": mh, "buf": mask, "bgrid": bgrid}
 
@@ -667,6 +714,37 @@ def recompress_image(raw_bytes, max_px, quality):
     out = io.BytesIO()
     im.save(out, format="JPEG", quality=quality)
     return out.getvalue()
+
+
+def recompress_image_with_probe(raw_bytes, max_px, quality, probe_px=128):
+    """Decode once -> return (jpeg_bytes, rgb_probe_bytes, pw, ph) for O(1) foliage-color lookup."""
+    im = Image.open(io.BytesIO(raw_bytes))
+    if im.mode != "RGB":
+        im = im.convert("RGB")
+    w, h = im.size
+    if max(w, h) > max_px:
+        scale = max_px / float(max(w, h))
+        im = im.resize((max(4, int(round(w * scale))), max(4, int(round(h * scale)))), Image.BILINEAR)
+    out = io.BytesIO()
+    im.save(out, format="JPEG", quality=quality)
+    w2, h2 = im.size
+    if max(w2, h2) > probe_px:
+        ps = probe_px / float(max(w2, h2))
+        pr = im.resize((max(4, int(round(w2 * ps))), max(4, int(round(h2 * ps)))), Image.BILINEAR)
+    else:
+        pr = im
+    pw, ph = pr.size
+    rgb = pr.tobytes()
+    return out.getvalue(), rgb, pw, ph
+
+
+def is_foliage_rgb(r, g, b):
+    """Detect HK Open3Dhk photogrammetry tree canopy (muted olive/moss/dark chlorophyll green, low blue)."""
+    if g < 170 and b < 125 and (g - b) >= 10 and g >= r - 4 and (2 * g - r - b) >= 12:
+        return True
+    if g < 95 and b < 78 and (g - b) >= 6 and g >= r - 2:
+        return True
+    return False
 
 
 def query_sheets(query_url, field_url, rpts, margin_m=25.0):
@@ -1276,6 +1354,7 @@ def fetch_and_mask_f2_sheet(sno, zurl, items, sample_ground, sample_road_ref, sa
     out_tiles = []
     kept_tot = 0
     drop_tot = 0
+    tree_drop_tot = 0
     mask_buf = f2_mask["buf"]
     mw, mh = f2_mask["w"], f2_mask["h"]
     min_x, min_z = f2_mask["min_x"], f2_mask["min_z"]
@@ -1327,17 +1406,19 @@ def fetch_and_mask_f2_sheet(sno, zurl, items, sample_ground, sample_road_ref, sa
                 gltf, bin_data = parsed
                 lx0, h0, lz0, jxx, jhx, jzx, jxy, jhy, jzy, jxz, jhz, jzz = get_jacobian(tx, ty, tz)
 
-                imgs_bytes = []
+                imgs_info = []
                 for img in gltf.get("images", []):
                     bv = gltf["bufferViews"][img["bufferView"]]
                     off = bv.get("byteOffset", 0)
-                    imgs_bytes.append(recompress_image(bin_data[off : off + bv["byteLength"]], tex_max, jpg_q))
+                    imgs_info.append(recompress_image_with_probe(bin_data[off : off + bv["byteLength"]], tex_max, jpg_q))
                 mats = gltf.get("materials", [])
                 texs = gltf.get("textures", [])
 
                 out_prims = []
                 tile_kept = 0
                 tile_drop = 0
+                tile_tree_drop = 0
+                tile_max_y = -1e9
                 for mesh in gltf.get("meshes", []):
                     for prim in mesh.get("primitives", []):
                         attrs = prim.get("attributes", {})
@@ -1347,16 +1428,17 @@ def fetch_and_mask_f2_sheet(sno, zurl, items, sample_ground, sample_road_ref, sa
                         uv_r = read_accessor_vec(gltf, bin_data, attrs["TEXCOORD_0"])
                         idx_r = read_accessor_vec(gltf, bin_data, prim["indices"])
 
-                        img_b = None
+                        img_rec = None
                         mi = prim.get("material")
                         if mi is not None and mi < len(mats):
                             bct = mats[mi].get("pbrMetallicRoughness", {}).get("baseColorTexture")
                             if bct is not None:
                                 si = texs[bct["index"]].get("source")
-                                if si is not None and si < len(imgs_bytes):
-                                    img_b = imgs_bytes[si]
-                        if img_b is None:
+                                if si is not None and si < len(imgs_info):
+                                    img_rec = imgs_info[si]
+                        if img_rec is None:
                             continue
+                        img_b, rgb_buf, pw, ph = img_rec
 
                         vx_l, vy_l, vz_l, vm_l, vh_rel = [], [], [], [], []
                         for gx, gy, gz in pos_r:
@@ -1386,21 +1468,58 @@ def fetch_and_mask_f2_sheet(sno, zurl, items, sample_ground, sample_road_ref, sa
                                 continue
                             m0, m1, m2 = vm_l[i0], vm_l[i1], vm_l[i2]
                             bc = ((m0 >> 3) & 1) + ((m1 >> 3) & 1) + ((m2 >> 3) & 1)
+                            if bc < 2:
+                                tile_drop += 1
+                                continue
                             max_y_loc = max(vy_l[i0], vy_l[i1], vy_l[i2])
                             # Only trim road-encroaching fringe triangles (bc < 3), NEVER slice ground floors off bc==3 buildings!
                             if bc < 3 and max_y_loc < 8.5 and ((m0 | m1 | m2) & 2):
                                 tile_drop += 1
                                 continue
-                            if bc < 3:
-                                if bc < 2:
-                                    tile_drop += 1
-                                    continue
-                                dx01 = vx_l[i1] - vx_l[i0]; dz01 = vz_l[i1] - vz_l[i0]
+
+                            # Triangle normal (Y component) to separate vertical walls from overhanging tree canopies
+                            e1x = vx_l[i1] - vx_l[i0]; e1y = vy_l[i1] - vy_l[i0]; e1z = vz_l[i1] - vz_l[i0]
+                            e2x = vx_l[i2] - vx_l[i0]; e2y = vy_l[i2] - vy_l[i0]; e2z = vz_l[i2] - vz_l[i0]
+                            nx = e1y * e2z - e1z * e2y
+                            ny = e1z * e2x - e1x * e2z
+                            nz = e1x * e2y - e1y * e2x
+                            nlen2 = nx * nx + ny * ny + nz * nz
+                            abs_ny = abs(ny) / math.sqrt(nlen2) if nlen2 > 1e-10 else 0.0
+
+                            if bc == 2:
+                                # Tighten outer boundary reach to <=1.8m (3.24 sq) and reject horizontal tree skirts
                                 dx12 = vx_l[i2] - vx_l[i1]; dz12 = vz_l[i2] - vz_l[i1]
-                                dx20 = vx_l[i0] - vx_l[i2]; dz20 = vz_l[i0] - vz_l[i2]
-                                if (dx01*dx01 + dz01*dz01 > 12.25) or (dx12*dx12 + dz12*dz12 > 12.25) or (dx20*dx20 + dz20*dz20 > 12.25):
+                                if (
+                                    (e1x * e1x + e1z * e1z > 3.24)
+                                    or (e2x * e2x + e2z * e2z > 3.24)
+                                    or (dx12 * dx12 + dz12 * dz12 > 3.24)
+                                    or (max_y_loc < 16.0 and abs_ny > 0.50)
+                                ):
                                     tile_drop += 1
                                     continue
+
+                            # Surgical photogrammetry tree-blob stripping (<20m height)
+                            if max_y_loc < 20.0:
+                                ic = ((m0 >> 4) & 1) + ((m1 >> 4) & 1) + ((m2 >> 4) & 1)
+                                need_rgb = (ic < 3) or (max_y_loc < 17.0 and abs_ny > 0.28)
+                                if need_rgb:
+                                    uc = (uv_r[i0][0] + uv_r[i1][0] + uv_r[i2][0]) / 3.0
+                                    vc = (uv_r[i0][1] + uv_r[i1][1] + uv_r[i2][1]) / 3.0
+                                    if uc < 0.0 or uc > 1.0:
+                                        uc = uc % 1.0
+                                    if vc < 0.0 or vc > 1.0:
+                                        vc = vc % 1.0
+                                    px = min(pw - 1, max(0, int(uc * pw)))
+                                    py = min(ph - 1, max(0, int(vc * ph)))
+                                    pidx = (py * pw + px) * 3
+                                    r_c, g_c, b_c = rgb_buf[pidx], rgb_buf[pidx + 1], rgb_buf[pidx + 2]
+                                    if is_foliage_rgb(r_c, g_c, b_c):
+                                        tile_drop += 1
+                                        tile_tree_drop += 1
+                                        continue
+
+                            if max_y_loc > tile_max_y:
+                                tile_max_y = max_y_loc
                             for oi in (i0, i1, i2):
                                 ni = remap.get(oi)
                                 if ni is None:
@@ -1414,6 +1533,12 @@ def fetch_and_mask_f2_sheet(sno, zurl, items, sample_ground, sample_road_ref, sa
                         if n_idxs:
                             out_prims.append({"verts": n_verts, "uvs": n_uvs, "indices": n_idxs, "img_bytes": img_b})
 
+                # Drop leftover woody fragments if a low-rise tile (<18m) was predominantly a photogrammetry tree cluster
+                if tile_max_y < 18.0 and tile_tree_drop > tile_kept * 0.85:
+                    drop_tot += tile_drop + tile_kept
+                    tree_drop_tot += tile_tree_drop + tile_kept
+                    continue
+
                 if tile_kept >= MIN_TILE_BLDG_TRIS and out_prims:
                     xs = [v[0] for p in out_prims for v in p["verts"]]
                     zs = [v[2] for p in out_prims for v in p["verts"]]
@@ -1425,11 +1550,151 @@ def fetch_and_mask_f2_sheet(sno, zurl, items, sample_ground, sample_road_ref, sa
                     })
                     kept_tot += tile_kept
                     drop_tot += tile_drop
+                    tree_drop_tot += tile_tree_drop
                 else:
                     drop_tot += tile_drop + tile_kept
-        return sno, out_tiles, kept_tot, drop_tot
+                    tree_drop_tot += tile_tree_drop
+        return sno, out_tiles, kept_tot, drop_tot, tree_drop_tot
     finally:
         client.close()
+
+
+# ---------------------------------------------------------------------------
+# LAYER 4: Real Sha Tin Roadside Street Tree Detection from TERRAIN(TB) Ortho
+# ---------------------------------------------------------------------------
+def extract_real_street_trees(all_terrain, sample_ground, sample_road_ref, sample_seat_delta, dist_beyond_road_edge, f2_mask):
+    """
+    Scan fixed-UV Open3Dhk TERRAIN(TB) aerial orthophotos to locate real Hong Kong street trees:
+      - Strictly off drivable roads (Bit 2 == 0 AND d_edge >= 2.6m)
+      - Strictly >= 5.5m away from EVERY building footprint (Bit 32 == 0 -> ZERO building mixing!)
+      - Strictly above Shing Mun River water level (ground_mpd >= 3.3m)
+      - Real aerial chlorophyll/olive canopy pixels (3x3 ortho sample)
+      - Poisson-disk thinned (8.5m roadside / 11.5m park spacing) up to 520 grounded trees.
+    """
+    mask_buf = f2_mask["buf"]
+    mw, mh = f2_mask["w"], f2_mask["h"]
+    min_x, min_z = f2_mask["min_x"], f2_mask["min_z"]
+    inv_m = 1.0 / f2_mask["step"]
+
+    candidates = []
+    for item in all_terrain:
+        for p in item["prims"]:
+            verts = p["verts"]
+            uvs = p["uvs"]
+            if len(verts) < 6:
+                continue
+            # Fit exact 2D affine (lx, lz) -> (u, v) using 3 maximally spread vertices
+            xs = [v[0] for v in verts]
+            zs = [v[2] for v in verts]
+            bx0, bx1 = min(xs), max(xs)
+            bz0, bz1 = min(zs), max(zs)
+            if bx1 - bx0 < 8.0 or bz1 - bz0 < 8.0:
+                continue
+
+            i0 = min(range(len(verts)), key=lambda i: verts[i][0] + verts[i][2])
+            i1 = max(range(len(verts)), key=lambda i: verts[i][0] - verts[i][2])
+            i2 = max(range(len(verts)), key=lambda i: verts[i][2] - verts[i][0])
+            x0, _, z0 = verts[i0]; u0, v0 = uvs[i0]
+            x1, _, z1 = verts[i1]; u1, v1 = uvs[i1]
+            x2, _, z2 = verts[i2]; u2, v2 = uvs[i2]
+            det = (x1 - x0) * (z2 - z0) - (x2 - x0) * (z1 - z0)
+            if abs(det) < 1.0:
+                continue
+            inv_det = 1.0 / det
+            du_dx = ((u1 - u0) * (z2 - z0) - (u2 - u0) * (z1 - z0)) * inv_det
+            du_dz = ((x1 - x0) * (u2 - u0) - (x2 - x0) * (u1 - u0)) * inv_det
+            dv_dx = ((v1 - v0) * (z2 - z0) - (v2 - v0) * (z1 - z0)) * inv_det
+            dv_dz = ((x1 - x0) * (v2 - v0) - (x2 - x0) * (v1 - v0)) * inv_det
+
+            im = Image.open(io.BytesIO(p["img_bytes"]))
+            if im.mode != "RGB":
+                im = im.convert("RGB")
+            iw, ih = im.size
+            rgb = im.tobytes()
+            im.close()
+
+            step = 4.0
+            sx = math.ceil(bx0 / step) * step
+            while sx <= bx1:
+                sz = math.ceil(bz0 / step) * step
+                while sz <= bz1:
+                    d_edge = dist_beyond_road_edge(sx, sz, 65.0)
+                    if 2.6 <= d_edge <= 60.0:
+                        mgx = int((sx - min_x) * inv_m)
+                        mgz = int((sz - min_z) * inv_m)
+                        if 0 <= mgx < mw and 0 <= mgz < mh:
+                            mv = mask_buf[mgz * mw + mgx]
+                            if (mv & (2 | 32)) == 0:
+                                g_mpd = sample_ground(sx, sz)
+                                if g_mpd >= 3.3:
+                                    u = u0 + du_dx * (sx - x0) + du_dz * (sz - z0)
+                                    v = v0 + dv_dx * (sx - x0) + dv_dz * (sz - z0)
+                                    if 0.02 <= u <= 0.98 and 0.02 <= v <= 0.98:
+                                        px = int(u * iw)
+                                        py = int(v * ih)
+                                        if 1 <= px < iw - 1 and 1 <= py < ih - 1:
+                                            rs = gs = bs = 0
+                                            for oy in (-1, 0, 1):
+                                                row_off = (py + oy) * iw
+                                                for ox in (-1, 0, 1):
+                                                    k = (row_off + px + ox) * 3
+                                                    rs += rgb[k]; gs += rgb[k + 1]; bs += rgb[k + 2]
+                                            r_m = rs // 9; g_m = gs // 9; b_m = bs // 9
+                                            ex_g = 2 * g_m - r_m - b_m
+                                            # Real aerial tree canopy green (exclude pale grass turf & asphalt)
+                                            if (
+                                                40 <= g_m <= 165
+                                                and b_m < 115
+                                                and (g_m - b_m) >= 12
+                                                and g_m >= r_m - 2
+                                                and ex_g >= 15
+                                                and not (g_m > 145 and r_m < 105)
+                                            ):
+                                                # Prioritize lush roadside trees (d_edge <= 20m) along exam routes
+                                                prox_bonus = 24.0 if d_edge <= 18.0 else (10.0 if d_edge <= 32.0 else 0.0)
+                                                score = ex_g + (g_m - b_m) * 0.5 + prox_bonus
+                                                candidates.append((score, sx, sz, d_edge, g_mpd))
+                    sz += step
+                sx += step
+
+    candidates.sort(key=lambda c: -c[0])
+    chosen = []
+    occ = {}
+    cell = 12.0
+    max_trees = 520
+
+    for _score, lx, lz, d_edge, g_mpd in candidates:
+        if len(chosen) >= max_trees:
+            break
+        min_sp = 8.5 if d_edge <= 22.0 else 11.5
+        min_sp2 = min_sp * min_sp
+        cx, cz = int(lx // cell), int(lz // cell)
+        too_close = False
+        for dx in (-1, 0, 1):
+            for dz in (-1, 0, 1):
+                for ox, oz in occ.get((cx + dx, cz + dz), ()):
+                    if (lx - ox) ** 2 + (lz - oz) ** 2 < min_sp2:
+                        too_close = True
+                        break
+                if too_close:
+                    break
+            if too_close:
+                break
+        if too_close:
+            continue
+
+        occ.setdefault((cx, cz), []).append((lx, lz))
+        ref_mpd = sample_road_ref(lx, lz)
+        y_raw = max(-2.2, min(95.0, g_mpd - ref_mpd))
+        y_tree = y_raw + sample_seat_delta(lx, lz) - 0.15
+
+        # Deterministic hash for natural scale & HK species variant (0=Banyan, 1=Bauhinia, 2=Boulevard)
+        h_val = abs(int(math.sin(lx * 12.9898 + lz * 78.233) * 43758.5453))
+        scale = 0.84 + (h_val % 43) * 0.01  # 0.84 .. 1.26
+        variant = (h_val // 43) % 3
+        chosen.append([round(lx, 1), round(y_tree, 2), round(lz, 1), round(scale, 2), variant])
+
+    return chosen
 
 
 def main():
@@ -1468,6 +1733,13 @@ def main():
     sample_seat_delta = build_seat_delta_grid(sample_ground, sample_road_ref, dist_beyond_road_edge)
     all_terrain, all_infra = seat_terrain_and_infra_on_v22(all_terrain, all_infra, sample_road_ref, sample_seat_delta, dist_beyond_road_edge)
 
+    # Build 1.0m mask early so we can detect real roadside trees from TERRAIN(TB) ortho BEFORE freeing terrain
+    f2_mask = build_v22_mask(rpts, polys_v22)
+    street_trees = extract_real_street_trees(
+        all_terrain, sample_ground, sample_road_ref, sample_seat_delta, dist_beyond_road_edge, f2_mask
+    )
+    print(f"    Detected {len(street_trees)} real Sha Tin roadside street trees (>=5.5m clear of all buildings).", flush=True)
+
     for fn in os.listdir(ASSETS_DIR):
         if fn.startswith("open3dhk-v22-") and fn.endswith(".glb"):
             os.remove(os.path.join(ASSETS_DIR, fn))
@@ -1481,11 +1753,10 @@ def main():
     gc.collect()
 
     bldg_chunks, bldg_bytes = [], 0
-    n_bldg, tot_kept, tot_drop = 0, 0, 0
+    n_bldg, tot_kept, tot_drop, tot_tree_drop = 0, 0, 0, 0
 
     if not skip_f2:
-        f2_mask = build_v22_mask(rpts, polys_v22)
-        print("3/4 Planning & fetching Open3Dhk F2 L18/L17 pure building photogrammetry...", flush=True)
+        print("3/4 Planning & fetching Open3Dhk F2 L18/L17 pure building photogrammetry (tree-stripped)...", flush=True)
         f2_sheets = query_sheets(F2_QUERY_URL, "Format_3D_Tiles", rpts, margin_m=25.0)
         by_sheet = {}
         with ThreadPoolExecutor(max_workers=6) as ex:
@@ -1504,14 +1775,22 @@ def main():
                 for sno, (zurl, pl) in by_sheet.items()
             ]
             for f in as_completed(futs):
-                sno, tiles, k, d = f.result()
+                sno, tiles, k, d, td = f.result()
                 all_bldgs.extend(tiles)
                 tot_kept += k
                 tot_drop += d
-                print(f"    [F2 {sno}] kept {k:,} building tris across {len(tiles)} tiles (stripped {d:,} non-building tris)", flush=True)
+                tot_tree_drop += td
+                print(
+                    f"    [F2 {sno}] kept {k:,} building tris across {len(tiles)} tiles "
+                    f"(stripped {d:,} non-bldg, incl. {td:,} melted tree tris)",
+                    flush=True,
+                )
 
         n_bldg = len(all_bldgs)
-        print(f"4/4 Packing {n_bldg} pure building F2 tiles ({tot_kept:,} tris; stripped {tot_drop:,} tree/road/hill tris)...", flush=True)
+        print(
+            f"4/4 Packing {n_bldg} pure building F2 tiles ({tot_kept:,} tris; stripped {tot_drop:,} total / {tot_tree_drop:,} tree tris)...",
+            flush=True,
+        )
         bldg_chunks, bldg_bytes = chunk_and_write(all_bldgs, "open3dhk-v22-bldg", double_sided=True)
         del all_bldgs
         gc.collect()
@@ -1522,6 +1801,7 @@ def main():
         "terrainChunks": terrain_chunks,
         "infraChunks": infra_chunks,
         "buildingChunks": bldg_chunks,
+        "trees": street_trees,
         "stats": {
             "sheets": n_sheets,
             "terrainPatches": n_terrain,
@@ -1529,6 +1809,8 @@ def main():
             "buildingTiles": n_bldg,
             "buildingTris": tot_kept,
             "strippedNonBldgTris": tot_drop,
+            "strippedTreeTris": tot_tree_drop,
+            "streetTrees": len(street_trees),
             "terrainMB": round(terrain_bytes / 1048576.0, 2),
             "infraMB": round(infra_bytes / 1048576.0, 2),
             "buildingMB": round(bldg_bytes / 1048576.0, 2),
@@ -1547,8 +1829,8 @@ def main():
         f"SUCCESS: Built v2.2-aligned Open3Dhk Sha Tin 3D World in {time.time() - t0:.1f}s — "
         f"{n_terrain} terrain patches ({manifest['stats']['terrainMB']} MB) + "
         f"{n_infra} 3D infra ({manifest['stats']['infraMB']} MB) + "
-        f"{n_bldg} F2 L18/L17 building tiles ({manifest['stats']['buildingMB']} MB, {tot_kept:,} tris) "
-        f"= {total_mb} MB total offline.",
+        f"{n_bldg} F2 L18/L17 building tiles ({manifest['stats']['buildingMB']} MB, {tot_kept:,} tris, {tot_tree_drop:,} tree tris stripped) + "
+        f"{len(street_trees)} 3D street trees = {total_mb} MB total offline.",
         flush=True,
     )
 
