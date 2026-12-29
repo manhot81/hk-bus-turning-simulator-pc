@@ -7596,6 +7596,27 @@
       cityGround.position.set((bnd.minX + bnd.maxX) / 2, -0.06, (bnd.minZ + bnd.maxZ) / 2);
       roadGroup.add(cityGround);
 
+      // Official HK Government Lands Department (CSDI) Zoom 17 Sha Tin Aerial Orthophoto Basemap (bundled offline in Windows EXE)
+      // Placed at y = -0.048 (below asphalt +0.004 & river -0.025, above cityGround -0.060 -> ZERO Z-fighting!)
+      if (typeof window !== 'undefined' && window.SHATIN_ORTHOPHOTO && window.SHATIN_ORTHOPHOTO.src) {
+        const op = window.SHATIN_ORTHOPHOTO;
+        const orthoW = op.maxX - op.minX;
+        const orthoD = op.maxZ - op.minZ;
+        if (orthoW > 100 && orthoD > 100) {
+          const orthoTex = new THREE.TextureLoader().load(op.src);
+          orthoTex.anisotropy = Math.min(8, (renderer && renderer.capabilities && renderer.capabilities.getMaxAnisotropy) ? renderer.capabilities.getMaxAnisotropy() : 4);
+          orthoTex.minFilter = THREE.LinearMipmapLinearFilter;
+          orthoTex.magFilter = THREE.LinearFilter;
+          const orthoMesh = new THREE.Mesh(
+            new THREE.PlaneGeometry(orthoW, orthoD),
+            new THREE.MeshLambertMaterial({ map: orthoTex, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 })
+          );
+          orthoMesh.rotation.x = -Math.PI / 2;
+          orthoMesh.position.set((op.minX + op.maxX) * 0.5, -0.048, (op.minZ + op.maxZ) * 0.5);
+          roadGroup.add(orthoMesh);
+        }
+      }
+
       // Exact surveyed-width dark asphalt carriageway
       const mainAsphalt = buildVariableRibbon(samples, (s) => s.csdiLeft, (s) => s.csdiRight, 0.004, asphaltMat, 6.0);
       if (mainAsphalt) roadGroup.add(mainAsphalt);
@@ -7620,6 +7641,9 @@
         const bollardYellowMat = new THREE.MeshLambertMaterial({ color: 0xfacc15 });
         const bollardWhiteMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
         const bollardBlueMat = new THREE.MeshBasicMaterial({ color: 0x1d4ed8 });
+        const hkMarks = (typeof window !== 'undefined' && window.HKTextures && window.HKTextures.getRoadMarkings)
+          ? window.HKTextures.getRoadMarkings(renderer)
+          : null;
 
         const addApronQuad = (pts, mat = apronMat, y = 0.001, uvScale = 6.0) => {
           const pos = new Float32Array([
@@ -7648,7 +7672,7 @@
           roadGroup.add(m);
         };
 
-        // Paint HK yellow-striped pedestrian crossing (黃間行人過路處) + white stud dots from pA to pB across the carriageway
+        // Paint HK yellow-striped pedestrian crossing (黃間行人過路處) + white stud dots + "望右 LOOK RIGHT" + white zig-zag lines
         const addYellowPedCrossing = (pA, pB, crossWidth = 3.4) => {
           const dx = pB[0] - pA[0];
           const dz = pB[1] - pA[1];
@@ -7679,6 +7703,32 @@
               roadGroup.add(stud);
             });
           }
+          // Authentic HK "望右 LOOK RIGHT" stencil at kerb entrance of crossing + short white zig-zag markings along both sides
+          if (hkMarks && hkMarks.lookRight) {
+            const lookAng = -Math.atan2(uz, ux);
+            const lookMesh = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 0.65), hkMarks.lookRight);
+            lookMesh.rotation.x = -Math.PI / 2;
+            lookMesh.rotation.z = lookAng + Math.PI / 2;
+            lookMesh.position.set(pA[0] + ux * 0.85, 0.031, pA[1] + uz * 0.85);
+            roadGroup.add(lookMesh);
+          }
+          // Authentic HK white zig-zag (Z字形鋸齒線) approach markings along both outer edges of the crossing
+          [0.35, span - 0.35].forEach((edgeD) => {
+            const ex = pA[0] + ux * edgeD;
+            const ez = pA[1] + uz * edgeD;
+            const amp = edgeD < span * 0.5 ? 0.28 : -0.28;
+            let px = ex + nx * (crossWidth * 0.5 + 1.0);
+            let pz = ez + nz * (crossWidth * 0.5 + 1.0);
+            for (let zStep = 1; zStep <= 4; zStep++) {
+              const distAlong = crossWidth * 0.5 + 1.0 + zStep * 2.1;
+              const latWiggle = (zStep % 2 === 1) ? amp : 0;
+              const qx = ex + nx * distAlong + ux * latWiggle;
+              const qz = ez + nz * distAlong + uz * latWiggle;
+              addFlatStrip(px, pz, qx, qz, 0.11, whiteMat, 0.029);
+              px = qx;
+              pz = qz;
+            }
+          });
         };
 
         // Offset polyline by signed lateral distance (+right / -left along chain direction)
@@ -8548,6 +8598,204 @@
             roadGroup.add(arrowMesh);
           }
         });
+      }
+    }
+
+    // 9b. Authentic Hong Kong Street Markings (慢 SLOW, 讓 ▽, 巴士站 BUS STOP + KMB poles, Kerbside Gully Grates)
+    //     & HK Roadside Street Name Plates / Directional Signs / 50 Speed Limit Signs (strictly outside kerbs!)
+    if (useCsdi && typeof window !== 'undefined' && window.HKTextures && window.HKTextures.getRoadMarkings) {
+      const hkMarks = window.HKTextures.getRoadMarkings(renderer);
+      const signPoleMat = new THREE.MeshLambertMaterial({ color: 0x64748b });
+      const kmbRedMat = new THREE.MeshLambertMaterial({ color: 0xdc2626 });
+      const kmbWhiteMat = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
+
+      const findCleanSampleNearDist = (targetDist, maxDiff = 18) => {
+        let best = null;
+        let bestDiff = Infinity;
+        for (let i = 0; i < nLoop; i++) {
+          const s = samples[i];
+          if (s.isCorner || s.isTaper || s.inJunctionBox || isInsideCutout(s.x, s.z, 3.0)) continue;
+          const d = Math.abs((s.dist || 0) - targetDist);
+          if (d < bestDiff) { bestDiff = d; best = s; }
+        }
+        return (best && bestDiff <= maxDiff) ? best : null;
+      };
+
+      const placeLaneStencil = (s, mat, w, len, laneIdx = 0) => {
+        const fwdCount = s.fwdLanes || s.nLanes || 2;
+        if (laneIdx >= fwdCount) return;
+        const yhSplit = getYuenHongLaneSplit(s);
+        const lb = getLaneBounds(s);
+        const effW = lb.w / (s.nLanes || 2);
+        const off = yhSplit
+          ? (yhSplit.l + (laneIdx + 0.5) * yhSplit.fwdW)
+          : (lb.l + (laneIdx + 0.5) * effW);
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(w, len), mat);
+        m.rotation.x = -Math.PI / 2;
+        m.rotation.z = -(s.h + Math.PI / 2);
+        m.position.set(s.x + s.rx * off, 0.033, s.z + s.rz * off);
+        roadGroup.add(m);
+      };
+
+      const tryGetSafeLeftVergePos = (s, extraOut = 1.65) => {
+        const lb = getLaneBounds(s);
+        const leftEdge = (s.csdiLeft !== undefined) ? Math.min(s.csdiLeft, lb.l) : lb.l;
+        const px = s.x + s.rx * (leftEdge - extraOut);
+        const pz = s.z + s.rz * (leftEdge - extraOut);
+        if (isTooCloseToAnyRoad(px, pz, 1.15) || isInsideCutout(px, pz, 3.0) || isInsideRoundabout(px, pz, 3.5)) {
+          return null;
+        }
+        return { x: px, z: pz };
+      };
+
+      // 1) "慢 SLOW" & "讓 ▽" Give-Way Stencils before every sharp corner, slip road, street change & roundabout entry
+      const placedSlowDists = [];
+      for (let i = 1; i < nLoop; i++) {
+        const prev = samples[i - 1];
+        const curr = samples[i];
+        const streetChanged = (curr.nm || '') !== (prev.nm || '');
+        const enteredCorner = curr.isCorner && !prev.isCorner;
+        if (!streetChanged && !enteredCorner) continue;
+        const dHere = curr.dist || 0;
+        if (placedSlowDists.some((pd) => Math.abs(pd - dHere) < 42)) continue;
+        placedSlowDists.push(dHere);
+
+        const isGiveWayEntry = (curr.nm || '').includes('源康街') || (curr.nm || '').includes('迴旋處') || (prev.nm || '').includes('支路');
+        const stSlow = findCleanSampleNearDist(Math.max(12, dHere - 26), 14);
+        if (stSlow) {
+          const fwdN = Math.min(3, stSlow.fwdLanes || stSlow.nLanes || 2);
+          for (let ln = 0; ln < fwdN; ln++) {
+            placeLaneStencil(stSlow, hkMarks.slow, 1.85, 3.85, ln);
+          }
+        }
+        if (isGiveWayEntry) {
+          const stGw = findCleanSampleNearDist(Math.max(8, dHere - 11), 8);
+          if (stGw) {
+            const fwdN = Math.min(2, stGw.fwdLanes || stGw.nLanes || 2);
+            for (let ln = 0; ln < fwdN; ln++) {
+              placeLaneStencil(stGw, hkMarks.giveWay, 1.65, 3.45, ln);
+            }
+          }
+        }
+      }
+
+      // 2) Authentic HK Yellow "巴士站 BUS STOP" Kerbside Cages + KMB Red/White Bus Stop Poles in Lane 1
+      const busStopStreets = ['大涌橋路', '沙田圍路', '小瀝源路', '銀城街', '車公廟路', '沙田頭路'];
+      const placedBusStopDists = [];
+      for (let wi = 0; wi < waySpans.length; wi++) {
+        const sp = waySpans[wi];
+        const spanLen = sp.endDist - sp.startDist;
+        if (spanLen < 78) continue;
+        if (!busStopStreets.some((kw) => (sp.nm || '').includes(kw))) continue;
+        const midD = sp.startDist + spanLen * 0.48;
+        if (placedBusStopDists.some((bd) => Math.abs(bd - midD) < 260)) continue;
+        const st = findCleanSampleNearDist(midD, 16);
+        if (!st || (st.nm || '').includes('支路') || (st.nm || '').includes('迴旋處')) continue;
+        placedBusStopDists.push(midD);
+
+        // Paint crisp yellow "巴士站 BUS STOP" cage directly in nearside Lane 1
+        placeLaneStencil(st, hkMarks.busStopBox, 2.55, 10.5, 0);
+        // Place iconic KMB Red/White Bus Stop Pole strictly outside the left kerb
+        const pos = tryGetSafeLeftVergePos(st, 1.45);
+        if (pos) {
+          const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.06, 2.9, 8), signPoleMat);
+          pole.position.set(pos.x, 1.45, pos.z);
+          roadGroup.add(pole);
+          const head = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.62, 0.09), kmbRedMat);
+          head.position.set(pos.x, 2.68, pos.z);
+          head.rotation.y = -(st.h + Math.PI / 2);
+          roadGroup.add(head);
+          const plate = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.11), kmbWhiteMat);
+          plate.position.set(pos.x, 2.66, pos.z);
+          plate.rotation.y = -(st.h + Math.PI / 2);
+          roadGroup.add(plate);
+        }
+      }
+
+      // 3) Kerbside Cast-Iron Drainage Gully Grates (路邊雨水渠蓋) along nearside kerb every ~44m
+      let lastGullyD = -999;
+      for (let i = 0; i < nLoop; i++) {
+        const s = samples[i];
+        const d = s.dist || 0;
+        if (d - lastGullyD < 44) continue;
+        if (s.isCorner || s.inJunctionBox || !s.csdiHitL || isInsideCutout(s.x, s.z, 3.0)) continue;
+        lastGullyD = d;
+        const grateOff = s.csdiLeft + 0.42;
+        const gMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.68), hkMarks.gullyGrate);
+        gMesh.rotation.x = -Math.PI / 2;
+        gMesh.rotation.z = -(s.h + Math.PI / 2);
+        gMesh.position.set(s.x + s.rx * grateOff, 0.025, s.z + s.rz * grateOff);
+        roadGroup.add(gMesh);
+      }
+
+      // 4) Authentic HK White-on-Black Street Name Plates (街名牌), Directional Road Signs & Circular "50" Speed Limit Signs
+      const dirSignTable = {
+        '源康街': { arrow: '↰', zh: '沙田第一城 · 大涌橋路', en: 'CITY ONE · TAI CHUNG KIU RD', green: false },
+        '小瀝源路': { arrow: '↙', zh: '大涌橋路 · 麗豪酒店', en: 'TAI CHUNG KIU RD · REGAL', green: true },
+        '大涌橋路': { arrow: '↙', zh: '沙田圍路 · 威爾斯醫院', en: 'SHA TIN WAI RD · HOSPITAL', green: true },
+        '沙田圍路': { arrow: '↰', zh: '銀城街 · 第一城站', en: 'NGAN SHING ST · MTR', green: false },
+        '銀城街': { arrow: '↱', zh: '插桅杆街 · 小瀝源路', en: 'CHAP WAI KON ST', green: false },
+        '插桅杆街': { arrow: '↱', zh: '廣源 · 沙田駕駛學院', en: 'KWONG YUEN · HKSM', green: true },
+        '車公廟路': { arrow: '↰', zh: '沙田頭路 · 新田圍邨', en: 'SHA TIN TAU RD · SUN TIN WAI', green: false }
+      };
+      const seenStreets = new Set();
+      let lastSignD = -999;
+      for (let wi = 0; wi < waySpans.length; wi++) {
+        const sp = waySpans[wi];
+        const rawNm = (sp.nm || '').replace(/\*/g, '').trim();
+        if (!rawNm || rawNm.includes('支路') || rawNm.includes('迴旋處')) continue;
+        const parts = rawNm.split(/\s+/);
+        const zhName = parts[0] || rawNm;
+        const enName = parts.slice(1).join(' ') || zhName;
+        if (seenStreets.has(zhName)) continue;
+        seenStreets.add(zhName);
+
+        // Place HK Street Name Plate + circular "50" speed limit sign shortly after entering this street
+        const stEntry = findCleanSampleNearDist(sp.startDist + 24, 18);
+        if (stEntry && Math.abs((stEntry.dist || 0) - lastSignD) > 35) {
+          const pos = tryGetSafeLeftVergePos(stEntry, 1.75);
+          if (pos) {
+            lastSignD = stEntry.dist || 0;
+            const yaw = -(stEntry.h + Math.PI / 2);
+            const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.055, 3.1, 8), signPoleMat);
+            pole.position.set(pos.x, 1.55, pos.z);
+            roadGroup.add(pole);
+            const plate = new THREE.Mesh(
+              new THREE.PlaneGeometry(1.75, 0.52),
+              window.HKTextures.makeStreetNameMat(zhName, enName)
+            );
+            plate.position.set(pos.x, 2.85, pos.z);
+            plate.rotation.y = yaw;
+            roadGroup.add(plate);
+            // Circular "50" speed limit sign mounted cleanly below the street plate
+            const s50 = new THREE.Mesh(new THREE.PlaneGeometry(0.72, 0.72), hkMarks.speed50Sign);
+            s50.position.set(pos.x, 2.15, pos.z);
+            s50.rotation.y = yaw;
+            roadGroup.add(s50);
+          }
+        }
+
+        // Place HK Directional Sign approaching the end of key Sha Tin streets
+        const dirInfo = dirSignTable[zhName];
+        if (dirInfo && (sp.endDist - sp.startDist) >= 65) {
+          const stDir = findCleanSampleNearDist(sp.endDist - 36, 16);
+          if (stDir) {
+            const posD = tryGetSafeLeftVergePos(stDir, 1.95);
+            if (posD) {
+              const yaw = -(stDir.h + Math.PI / 2);
+              const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.075, 4.0, 8), signPoleMat);
+              pole.position.set(posD.x, 2.0, posD.z);
+              roadGroup.add(pole);
+              const board = new THREE.Mesh(
+                new THREE.PlaneGeometry(2.85, 0.90),
+                window.HKTextures.makeDirectionSignMat(dirInfo.arrow, dirInfo.zh, dirInfo.en, dirInfo.green)
+              );
+              board.position.set(posD.x, 3.55, posD.z);
+              board.rotation.y = yaw;
+              roadGroup.add(board);
+            }
+          }
+        }
       }
     }
 

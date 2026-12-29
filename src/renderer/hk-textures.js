@@ -650,6 +650,259 @@
     return _cached;
   }
 
+  // ===== HONG KONG TRANSPORT DEPARTMENT AUTHENTIC ROAD MARKINGS & STREET SIGNS =====
+
+  function makeMarkingMat(canvas, aniso) {
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.anisotropy = aniso || 4;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.needsUpdate = true;
+    return new THREE.MeshBasicMaterial({
+      map: tex,
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -3
+    });
+  }
+
+  // Authentic HK elongated white "慢 SLOW" road paint stencil (viewed approaching from bottom -> top)
+  function createSlowMarkingCanvas() {
+    const W = 256, H = 512;
+    const c = makeCanvas(W, H);
+    const ctx = c.getContext('2d');
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = 'rgba(248,250,252,0.93)';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    // Elongated vertically (real HK road markings are stretched ~2x along travel direction for low driver viewing angle!)
+    ctx.save();
+    ctx.translate(W / 2, 165);
+    ctx.scale(1.0, 1.45);
+    ctx.font = '900 132px "Microsoft JhengHei", "Noto Sans TC", sans-serif';
+    ctx.fillText('慢', 0, 0);
+    ctx.restore();
+
+    ctx.save();
+    ctx.translate(W / 2, 378);
+    ctx.scale(0.84, 1.55);
+    ctx.font = '900 92px Arial, Helvetica, sans-serif';
+    ctx.fillText('SLOW', 0, 0);
+    ctx.restore();
+    return c;
+  }
+
+  // Authentic HK Give Way road marking: inverted white triangle (▽) + "讓"
+  function createGiveWayMarkingCanvas() {
+    const W = 256, H = 512;
+    const c = makeCanvas(W, H);
+    const ctx = c.getContext('2d');
+    ctx.clearRect(0, 0, W, H);
+    ctx.strokeStyle = 'rgba(248,250,252,0.94)';
+    ctx.lineWidth = 22;
+    ctx.lineJoin = 'miter';
+    // Inverted hollow triangle pointing toward approaching driver (bottom apex)
+    ctx.beginPath();
+    ctx.moveTo(38, 42);
+    ctx.lineTo(W - 38, 42);
+    ctx.lineTo(W / 2, 300);
+    ctx.closePath();
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(248,250,252,0.94)';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.save();
+    ctx.translate(W / 2, 412);
+    ctx.scale(1.0, 1.30);
+    ctx.font = '900 112px "Microsoft JhengHei", "Noto Sans TC", sans-serif';
+    ctx.fillText('讓', 0, 0);
+    ctx.restore();
+    return c;
+  }
+
+  // Authentic HK Yellow Bus Stop Box ("巴士站 BUS STOP" painted inside crisp yellow kerbside cage)
+  function createBusStopBoxCanvas() {
+    const W = 256, H = 1024;
+    const c = makeCanvas(W, H);
+    const ctx = c.getContext('2d');
+    ctx.clearRect(0, 0, W, H);
+    // Crisp HK yellow bus-stop cage perimeter (solid inner line + dashed outer edge)
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 14;
+    ctx.strokeRect(12, 16, W - 24, H - 32);
+    // Corner cross ticks
+    ctx.fillStyle = '#facc15';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    // Rotate text lengthwise along kerb edge OR upright along lane direction (HK standard reads upright along lane!)
+    ctx.save();
+    ctx.translate(W / 2, 290);
+    ctx.scale(0.88, 1.35);
+    ctx.font = '900 76px "Microsoft JhengHei", "Noto Sans TC", sans-serif';
+    ctx.fillText('巴士站', 0, 0);
+    ctx.restore();
+
+    ctx.save();
+    ctx.translate(W / 2, 495);
+    ctx.scale(0.76, 1.45);
+    ctx.font = '900 66px Arial, Helvetica, sans-serif';
+    ctx.fillText('BUS', 0, 0);
+    ctx.restore();
+
+    ctx.save();
+    ctx.translate(W / 2, 665);
+    ctx.scale(0.76, 1.45);
+    ctx.font = '900 66px Arial, Helvetica, sans-serif';
+    ctx.fillText('STOP', 0, 0);
+    ctx.restore();
+    return c;
+  }
+
+  // Authentic HK Pedestrian Crossing kerbside "望右 LOOK RIGHT" / "望左 LOOK LEFT" stencil
+  function createLookMarkingCanvas(dir) {
+    const W = 512, H = 160;
+    const c = makeCanvas(W, H);
+    const ctx = c.getContext('2d');
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = 'rgba(248,250,252,0.92)';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const zh = dir === 'left' ? '◀ 望左' : '望右 ▶';
+    const en = dir === 'left' ? 'LOOK LEFT' : 'LOOK RIGHT';
+    ctx.font = '900 54px "Microsoft JhengHei", "Noto Sans TC", sans-serif';
+    ctx.fillText(zh, W / 2, 54);
+    ctx.font = '900 44px Arial, Helvetica, sans-serif';
+    ctx.fillText(en, W / 2, 118);
+    return c;
+  }
+
+  // Realistic HK Cast-Iron Kerbside Drainage Gully Grate (路邊雨水渠蓋)
+  function createGullyGrateCanvas() {
+    const W = 128, H = 192;
+    const c = makeCanvas(W, H);
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#1e242c';
+    ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(6, 6, W - 12, H - 12);
+    // Cast-iron slotted bars
+    ctx.fillStyle = '#0b0f14';
+    for (let y = 20; y < H - 20; y += 18) {
+      ctx.fillRect(18, y, W - 36, 9);
+    }
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(W / 2 - 4, 14, 8, H - 28);
+    return c;
+  }
+
+  // Authentic HK Circular Red-Border "50" Speed Limit Sign
+  function createSpeed50SignCanvas() {
+    const S = 256;
+    const c = makeCanvas(S, S);
+    const ctx = c.getContext('2d');
+    ctx.clearRect(0, 0, S, S);
+    ctx.fillStyle = '#dc2626';
+    ctx.beginPath();
+    ctx.arc(S / 2, S / 2, S * 0.48, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#f8fafc';
+    ctx.beginPath();
+    ctx.arc(S / 2, S / 2, S * 0.36, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#0f172a';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '900 112px Arial, Helvetica, sans-serif';
+    ctx.fillText('50', S / 2, S / 2 + 5);
+    return c;
+  }
+
+  // Authentic HK White-on-Black-Border Street Name Plate (香港白底黑框街名牌)
+  const _signMatCache = {};
+  function makeStreetNameMat(zh, en) {
+    const key = `st|${zh}|${en}`;
+    if (_signMatCache[key]) return _signMatCache[key];
+    const W = 512, H = 148;
+    const c = makeCanvas(W, H);
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(8, 8, W - 16, H - 16);
+    ctx.fillStyle = '#0f172a';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '900 50px "Microsoft JhengHei", "Noto Sans TC", sans-serif';
+    ctx.fillText(zh, W / 2, 54);
+    ctx.font = '800 28px Arial, Helvetica, sans-serif';
+    ctx.fillText(en.toUpperCase(), W / 2, 108);
+    const tex = new THREE.CanvasTexture(c);
+    tex.anisotropy = 4;
+    const mat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide });
+    _signMatCache[key] = mat;
+    return mat;
+  }
+
+  // Authentic HK Directional Road Sign (white urban with black border, or green expressway/trunk road style)
+  function makeDirectionSignMat(arrow, zh, en, isGreen) {
+    const key = `dir|${arrow}|${zh}|${en}|${isGreen ? 1 : 0}`;
+    if (_signMatCache[key]) return _signMatCache[key];
+    const W = 640, H = 200;
+    const c = makeCanvas(W, H);
+    const ctx = c.getContext('2d');
+    const bg = isGreen ? '#065f46' : '#f8fafc';
+    const fg = isGreen ? '#ffffff' : '#0f172a';
+    const border = isGreen ? '#f8fafc' : '#0f172a';
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = border;
+    ctx.lineWidth = 12;
+    ctx.strokeRect(10, 10, W - 20, H - 20);
+    // Left directional arrow badge
+    ctx.fillStyle = fg;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '900 92px Arial, sans-serif';
+    ctx.fillText(arrow, 82, H / 2);
+    // Destination text
+    ctx.textAlign = 'left';
+    ctx.font = '900 44px "Microsoft JhengHei", "Noto Sans TC", sans-serif';
+    ctx.fillText(zh, 148, 72);
+    ctx.font = '800 30px Arial, Helvetica, sans-serif';
+    ctx.fillText(en.toUpperCase(), 148, 134);
+    const tex = new THREE.CanvasTexture(c);
+    tex.anisotropy = 4;
+    const mat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide });
+    _signMatCache[key] = mat;
+    return mat;
+  }
+
+  let _markingMats = null;
+  function getRoadMarkings(renderer) {
+    if (_markingMats) return _markingMats;
+    const maxAniso = (renderer && renderer.capabilities && renderer.capabilities.getMaxAnisotropy)
+      ? Math.min(8, renderer.capabilities.getMaxAnisotropy())
+      : 4;
+    const speedTex = new THREE.CanvasTexture(createSpeed50SignCanvas());
+    speedTex.anisotropy = maxAniso;
+    _markingMats = {
+      slow: makeMarkingMat(createSlowMarkingCanvas(), maxAniso),
+      giveWay: makeMarkingMat(createGiveWayMarkingCanvas(), maxAniso),
+      busStopBox: makeMarkingMat(createBusStopBoxCanvas(), maxAniso),
+      lookRight: makeMarkingMat(createLookMarkingCanvas('right'), maxAniso),
+      lookLeft: makeMarkingMat(createLookMarkingCanvas('left'), maxAniso),
+      gullyGrate: makeMarkingMat(createGullyGrateCanvas(), maxAniso),
+      speed50Sign: new THREE.MeshBasicMaterial({ map: speedTex, transparent: true, side: THREE.DoubleSide })
+    };
+    return _markingMats;
+  }
+
   // Classify each real CSDI 1:1000 Sha Tin building footprint into its authentic neighbourhood style
   function classifyShatinBuilding(cx, cz, h, type, idx) {
     // Low-rise podiums, schools & street-level shopping arcades
@@ -682,7 +935,11 @@
 
   global.HKTextures = {
     get,
+    getRoadMarkings,
+    makeStreetNameMat,
+    makeDirectionSignMat,
     classifyShatinBuilding,
     makeTiledMat
   };
 })(window);
+

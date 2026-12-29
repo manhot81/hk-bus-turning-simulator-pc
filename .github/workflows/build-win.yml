@@ -26,6 +26,11 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit --no-fund
 
+      - name: Fetch HK LandsD Sha Tin Aerial Orthophoto (Offline Basemap)
+        shell: pwsh
+        continue-on-error: true
+        run: pwsh -File scripts/fetch-shatin-orthophoto.ps1
+
       - name: Build offline bundle & Windows EXE
         run: npm run dist:win
 
