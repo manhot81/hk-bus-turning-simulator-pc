@@ -9460,7 +9460,9 @@
           for (let fi = 0; fi < fallbackBldgMeshes.length; fi++) {
             fallbackBldgMeshes[fi].visible = false;
           }
-          shatin3DStatusLabel = ` · Open3Dhk實景3D: ${real3dMeta.count || '?'}棟 ✓`;
+          shatin3DStatusLabel = (real3dMeta.mode === 'f2_photogrammetry')
+            ? ` · Open3Dhk全實景F2: ${real3dMeta.blocks || real3dMeta.count || '?'}區塊 ✓`
+            : ` · Open3Dhk實景3D: ${real3dMeta.count || '?'}棟 ✓`;
           if (examRouteTag && cfg && cfg.tag) {
             examRouteTag.textContent = cfg.tag + shatin3DStatusLabel;
           }
@@ -9469,7 +9471,7 @@
         if (cachedShatin3DBuildingsGroup) {
           activateReal3DBuildings(cachedShatin3DBuildingsGroup);
         } else {
-          shatin3DStatusLabel = ' · 載入Open3Dhk實景3D...';
+          shatin3DStatusLabel = ' · 載入Open3Dhk全實景3D...';
           if (!shatin3DBuildingsLoadPromise) {
             shatin3DBuildingsLoadPromise = (async () => {
               const loader = new THREE.GLTFLoader();
@@ -9479,6 +9481,7 @@
                 ? Math.min(8, renderer.capabilities.getMaxAnisotropy())
                 : 4;
               const desktopApi = window.busSimDesktop;
+              const useUnlit = Boolean(real3dMeta.unlit);
               let firstErr = '';
 
               const loadOneChunk = async (chunkInfo) => {
@@ -9498,7 +9501,8 @@
                 }
                 if (!gltf || !gltf.scene) return null;
 
-                // Convert PBR metallic materials -> bright, crisp Lambert with LinearEncoding matching simulator lighting
+                // Convert materials: unlit MeshBasicMaterial for real F2 photogrammetry (baked sunlight, 5x faster),
+                // or bright Lambert for CAD F1 models; LinearEncoding matches simulator renderer lighting.
                 gltf.scene.traverse((obj) => {
                   if (!obj.isMesh) return;
                   const oldMat = obj.material;
@@ -9510,12 +9514,22 @@
                       tex.needsUpdate = true;
                     }
                     const isAlpha = Boolean(oldMat.transparent || (oldMat.alphaTest && oldMat.alphaTest > 0));
-                    obj.material = new THREE.MeshLambertMaterial({
-                      color: 0xffffff,
-                      map: tex,
-                      side: THREE.DoubleSide,
-                      alphaTest: isAlpha ? 0.35 : 0
-                    });
+                    const hasNormals = Boolean(obj.geometry && obj.geometry.attributes && obj.geometry.attributes.normal);
+                    if (useUnlit || !hasNormals) {
+                      obj.material = new THREE.MeshBasicMaterial({
+                        color: 0xffffff,
+                        map: tex,
+                        side: THREE.DoubleSide,
+                        alphaTest: isAlpha ? 0.35 : 0
+                      });
+                    } else {
+                      obj.material = new THREE.MeshLambertMaterial({
+                        color: 0xffffff,
+                        map: tex,
+                        side: THREE.DoubleSide,
+                        alphaTest: isAlpha ? 0.35 : 0
+                      });
+                    }
                     if (oldMat.dispose) oldMat.dispose();
                   }
                   obj.castShadow = false;
