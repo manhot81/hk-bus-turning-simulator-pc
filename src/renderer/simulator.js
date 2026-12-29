@@ -296,8 +296,8 @@
     { name: 'Large S-Curve (Left → Right)', turnDir: -1, turnDeg: -105, curbRadius: 11.0, exitLanes: 2, targetLaneIdx: 0, isLargeSCurve: true, curveRadius: 14.5, curveSweepDeg: 105, transitionLen: 10.0, tip: 'Large S-Curve (Left → Right 大S彎): hold a steady ~10–14 km/h through the sweeping left bend watching L MIRROR, let the MOZA return force unwind smoothly through the 10m straight, then feed right lock watching R MIRROR.' },
     { name: 'Large S-Curve (Right → Left)', turnDir: 1, turnDeg: 105, curbRadius: 11.0, exitLanes: 2, targetLaneIdx: 0, isLargeSCurve: true, curveRadius: 14.5, curveSweepDeg: 105, transitionLen: 10.0, tip: 'Large S-Curve (Right → Left 大S彎): enter the sweeping right bend watching R MIRROR and oncoming lane clearance, unwind smoothly across the 10m straight, then commit into the sweeping left bend watching L MIRROR.' },
     { name: 'HKSM Sha Tin Driving Centre (沙田駕院)', turnDir: -1, turnDeg: -90, curbRadius: 8.0, exitLanes: 2, targetLaneIdx: 0, isHksmShatin: true, tip: 'HKSM Sha Tin Safety Driving Centre (沙田安全駕駛中心 · 138 Sha Tin Wai Rd): Free-drive the 440m outer circuit, North S-Curve, Central Roundabout, Give Way junctions, S/L Parking Bays, Narrow 3-Point Turn, and 7m/12m Bus Bays — or click any Zone button to jump directly there.' },
-    { name: 'HKSM Bus Exam — 麗豪線 (Regal Riverside)', turnDir: -1, turnDeg: -90, curbRadius: 10.0, exitLanes: 3, targetLaneIdx: 0, isBusExamRoute: true, examRouteId: 'laiho', tip: 'Official HKSM Apr 2025 麗豪線 · HK CSDI 1:1000 Real Survey (5.7 km, Data: LandsD iB1000): Exact ±10cm surveyed kerbs, traffic islands, Shing Mun River & real-height 3D Sha Tin buildings.' },
-    { name: 'HKSM Bus Exam — 新田圍線 (Sun Tin Wai)', turnDir: -1, turnDeg: -90, curbRadius: 10.0, exitLanes: 3, targetLaneIdx: 0, isBusExamRoute: true, examRouteId: 'suntinwai', tip: 'Official HKSM Apr 2025 新田圍線 · HK CSDI 1:1000 Real Survey (7.5 km, Data: LandsD iB1000): Exact ±10cm surveyed kerbs, traffic islands, real Sun Tin Wai Roundabout & real-height 3D Sha Tin buildings.' },
+    { name: 'HKSM Bus Exam — 麗豪線 (Open3Dhk 全實景重建)', turnDir: -1, turnDeg: -90, curbRadius: 10.0, exitLanes: 3, targetLaneIdx: 0, isBusExamRoute: true, isOpen3DhkRoute: true, open3dhkRouteId: 'laiho', examRouteId: 'laiho', tip: '100% 全新 Open3Dhk 重建麗豪線 (6.0 km)：地政總署 Open3Dhk 14.6cm/px 實景3D地形路面 + 真實屯馬線／行車橋樑 + F2 L18 實景建築 + 運輸署原生 HK1980 交通燈／鐵欄／黃線偵測（完全不沿用舊建模）。' },
+    { name: 'HKSM Bus Exam — 新田圍線 (Open3Dhk 全實景重建)', turnDir: -1, turnDeg: -90, curbRadius: 10.0, exitLanes: 3, targetLaneIdx: 0, isBusExamRoute: true, isOpen3DhkRoute: true, open3dhkRouteId: 'suntinwai', examRouteId: 'suntinwai', tip: '100% 全新 Open3Dhk 重建新田圍線 (8.7 km)：地政總署 Open3Dhk 14.6cm/px 實景3D斜坡地形（真沙田頭路上落斜＋新田圍迴旋處）+ 真實橋樑 + F2 L18 實景建築 + 運輸署原生 HK1980 交通燈／鐵欄（完全不沿用舊建模）。' },
     { name: 'Turning Practice — 麗豪線 (2-Lane Real Map)', turnDir: -1, turnDeg: -90, curbRadius: 11.0, exitLanes: 2, targetLaneIdx: 0, isBusExamRoute: true, examRouteId: 'laiho_1lane', tip: '2-Lane Bus-Optimized Turning Practice (麗豪線 · 2線巴士轉彎專練): Uniform 2-lane bus corridor (7.7m wide, zero traffic) keeping every real Sha Tin OSM corner with bus-optimized kerb radii (11.0m local / 12.5m arterial) verified for 7m & 12m double-deck buses. Click any checkpoint to jump 38m before that corner!' },
     { name: 'Turning Practice — 新田圍線 (2-Lane Real Map)', turnDir: -1, turnDeg: -90, curbRadius: 11.0, exitLanes: 2, targetLaneIdx: 0, isBusExamRoute: true, examRouteId: 'suntinwai_1lane', tip: '2-Lane Bus-Optimized Turning Practice (新田圍線 · 2線巴士轉彎專練): Uniform 2-lane bus corridor (7.7m wide, zero traffic) keeping every real Sha Tin OSM corner with bus-optimized kerb radii (11.0m local / 12.5m arterial) & smooth Ø26.0m Sun Tin Wai Roundabout verified for 7m & 12m buses. Click any checkpoint to jump 38m before that corner!' },
     { name: 'Hill Stop & Start Practice (1:10 斜路停車及開車)', turnDir: -1, turnDeg: 0, curbRadius: 3.0, exitLanes: 2, targetLaneIdx: 0, isHillStart: true, hillGrade: 0.10, tip: 'HK Hill Stop & Start (斜路停車及開車 · 1:10 10% 斜坡): Stop inside a Hill Stop Bay, pull Handbrake (P) [Key P], build 25–45% Gas until BITING, then release (P) to climb smoothly with zero rollback!' },
@@ -10009,7 +10009,7 @@
   function populateQuickJumpPanel(sc) {
     if (!compoundZonesGrid || !compoundZonesTitle) return;
     if (sc && sc.isBusExamRoute) {
-      const cfg = BUS_EXAM_ROUTES[sc.examRouteId] || BUS_EXAM_ROUTES.laiho;
+      const cfg = (roadData && roadData.examRoute && roadData.examRoute.cfg) || BUS_EXAM_ROUTES[sc.examRouteId] || BUS_EXAM_ROUTES.laiho;
       compoundZonesTitle.textContent = cfg.panelTitle;
       if (minimapTitleBadge) minimapTitleBadge.textContent = cfg.badge;
       compoundZonesGrid.innerHTML = cfg.quickJumps.map((qj, idx) => (
@@ -12367,6 +12367,24 @@
       }
       if (sc && sc.isHksmShatin) {
         return buildHksmShatinScenario(sc);
+      }
+      if (sc && sc.isOpen3DhkRoute && window.Open3DhkEngine) {
+        if (groundMesh) groundMesh.visible = false;
+        return window.Open3DhkEngine.buildRouteScenario({
+          sc,
+          roadGroup,
+          renderer,
+          onWorldStatus: (txt) => {
+            shatin3DStatusLabel = txt || '';
+            if (examRouteTag && roadData && roadData.examRoute && roadData.examRoute.cfg) {
+              examRouteTag.textContent = roadData.examRoute.cfg.tag + shatin3DStatusLabel;
+            }
+          },
+          onHeightLoaded: () => {
+            syncBusVisuals();
+            updateCamera();
+          }
+        });
       }
       if (sc && sc.isBusExamRoute) {
         return buildBusExamRouteScenario(sc);

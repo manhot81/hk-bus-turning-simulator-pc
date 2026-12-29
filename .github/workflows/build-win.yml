@@ -2,7 +2,7 @@ name: Build Windows EXE
 
 on:
   push:
-    branches: [ main, dev, stable/v2.0-hksm-bus, stable/v2.2-shatin-junctions, feat/large-s-curve, feat/hksm-shatin-map, feat/v1.4-next, feat/v1.5-csdi-shatin, feat/v1.6-realistic-pedals, feat/v1.7-next, feat/v1.8-next, feat/v1.9-next, feat/v2.0-next, feat/v2.1-next, feat/v2.2-next, feat/v2.3-next ]
+    branches: [ main, dev, stable/v2.0-hksm-bus, stable/v2.2-shatin-junctions, feat/large-s-curve, feat/hksm-shatin-map, feat/v1.4-next, feat/v1.5-csdi-shatin, feat/v1.6-realistic-pedals, feat/v1.7-next, feat/v1.8-next, feat/v1.9-next, feat/v2.0-next, feat/v2.1-next, feat/v2.2-next, feat/v2.3-next, feat/v3.0-open3dhk ]
   workflow_dispatch:
 
 permissions:
@@ -27,11 +27,13 @@ jobs:
         run: npm install --no-audit --no-fund
 
       - name: Fetch HK LandsD Sha Tin Aerial Orthophoto (Offline Basemap)
+        if: github.ref_name != 'feat/v3.0-open3dhk'
         shell: pwsh
         continue-on-error: true
         run: pwsh -File scripts/fetch-shatin-orthophoto.ps1
 
       - name: Fetch HK LandsD Open3Dhk 3D Photorealistic Sha Tin Buildings
+        if: github.ref_name != 'feat/v3.0-open3dhk'
         shell: pwsh
         continue-on-error: true
         env:
@@ -39,6 +41,16 @@ jobs:
         run: |
           python -m pip install --quiet pillow
           python -u scripts/fetch-shatin-3d-buildings.py
+
+      - name: Fetch Pure HK LandsD Open3Dhk Sha Tin 3D World (TERRAIN + INFRA + F2 Buildings)
+        if: github.ref_name == 'feat/v3.0-open3dhk'
+        shell: pwsh
+        continue-on-error: true
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          python -m pip install --quiet pillow
+          python -u scripts/fetch-open3dhk-shatin-world.py
 
       - name: Build offline bundle & Windows EXE
         run: npm run dist:win
@@ -50,7 +62,7 @@ jobs:
       - name: Upload Windows EXE build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: hk-bus-turning-simulator-windows-exe-${{ github.ref_name == 'feat/v2.3-next' && 'v2.3-next' || (github.ref_name == 'stable/v2.2-shatin-junctions' && 'v2.2.0-stable' || (github.ref_name == 'feat/v2.2-next' && 'v2.2-next' || (github.ref_name == 'feat/v2.1-next' && 'v2.1-next' || (github.ref_name == 'stable/v2.0-hksm-bus' && 'v2.0.0-stable' || (github.ref_name == 'feat/v2.0-next' && 'v2.0-hksm-bus' || (github.ref_name == 'feat/v1.9-next' && 'v1.9-hksm-maneuvers' || (github.ref_name == 'feat/v1.8-next' && 'v1.8-next' || (github.ref_name == 'feat/v1.7-next' && 'v1.7-turn-signals' || (github.ref_name == 'feat/v1.6-realistic-pedals' && 'v1.6-realistic-pedals' || (github.ref_name == 'feat/v1.5-csdi-shatin' && 'v1.5-csdi-shatin' || (github.ref_name == 'feat/v1.4-next' && 'v1.4-next' || (github.ref_name == 'feat/hksm-shatin-map' && 'v1.3-hksm-shatin-map' || (github.ref_name == 'feat/large-s-curve' && 'v1.2-large-s-curve' || github.ref_name))))))))))))) }}
+          name: hk-bus-turning-simulator-windows-exe-${{ github.ref_name == 'feat/v3.0-open3dhk' && 'v3.0-open3dhk' || (github.ref_name == 'feat/v2.3-next' && 'v2.3-next' || (github.ref_name == 'stable/v2.2-shatin-junctions' && 'v2.2.0-stable' || (github.ref_name == 'feat/v2.2-next' && 'v2.2-next' || (github.ref_name == 'feat/v2.1-next' && 'v2.1-next' || (github.ref_name == 'stable/v2.0-hksm-bus' && 'v2.0.0-stable' || (github.ref_name == 'feat/v2.0-next' && 'v2.0-hksm-bus' || (github.ref_name == 'feat/v1.9-next' && 'v1.9-hksm-maneuvers' || (github.ref_name == 'feat/v1.8-next' && 'v1.8-next' || (github.ref_name == 'feat/v1.7-next' && 'v1.7-turn-signals' || (github.ref_name == 'feat/v1.6-realistic-pedals' && 'v1.6-realistic-pedals' || (github.ref_name == 'feat/v1.5-csdi-shatin' && 'v1.5-csdi-shatin' || (github.ref_name == 'feat/v1.4-next' && 'v1.4-next' || (github.ref_name == 'feat/hksm-shatin-map' && 'v1.3-hksm-shatin-map' || (github.ref_name == 'feat/large-s-curve' && 'v1.2-large-s-curve' || github.ref_name)))))))))))))) }}
           path: dist/*.exe
           if-no-files-found: error
 
@@ -62,7 +74,12 @@ jobs:
         run: |
           $exes = Get-ChildItem -Path dist -Filter *.exe | ForEach-Object { $_.FullName }
           if (-not $exes) { throw "No .exe files found in dist/" }
-          if ($env:BRANCH_NAME -eq "feat/v2.3-next") {
+          if ($env:BRANCH_NAME -eq "feat/v3.0-open3dhk") {
+            $tag = "v3.0.0-dev"
+            $title = "HK Driving & Bus Turning Simulator 3D (v3.0 Dev Preview — Pure Open3Dhk 麗豪線 & 新田圍線)"
+            $notes = "Brand-new ground-up rebuild of 麗豪線 (6.0km) & 新田圍線 (8.7km) on branch feat/v3.0-open3dhk using 100% pure HK Lands Department Open3Dhk + HKSAR Transport Department 2nd-Gen Road Network / dTAD in native HK1980 EPSG:2326 (zero reference to prior OSM or procedural road/curb/building modeling; keeps v2.2.0 Stable untouched). Features: (1) Open3Dhk TERRAIN(TB) 3D surveyed elevation mesh + 14.6cm/px true-ortho real HK roads with authentic lane arrows, double white lines, yellow boxes, kerbs & safety islands + real 3D Sha Tin hills/slopes (沙田頭路 uphill/downhill & Sun Tin Wai Roundabout); (2) Open3Dhk INFRASTRUCTURE 3D Tuen Ma Line MTR viaduct/stations, Shing Mun River bridges, footbridges & noise barriers; (3) Open3Dhk F2 L18/L17 pure building photogrammetry masked to 1,331 native HK1980 1:1000 surveyed footprints (zero melted trees); (4) Live HKSAR Transport Department traffic lights, 3D HK pedestrian railings, and native kerb/yellow-line rear-wheel touch scoring."
+            $extra = "--prerelease"
+          } elseif ($env:BRANCH_NAME -eq "feat/v2.3-next") {
             $tag = "v2.3.0-dev"
             $title = "HK Driving & Bus Turning Simulator 3D (v2.3 Dev Preview — Realistic HK Road & Building Textures)"
             $notes = "Feature preview build on feat/v2.3-next (keeps v2.2.0 Stable untouched). Adds offline high-resolution Hong Kong road, sidewalk, kerb, and architectural building facade textures at locked 60 FPS: weathered HK bituminous asphalt with aggregate grain & lane tire-wear sheen, concrete yard tarmac for HKSM Sha Tin Part B courses, HK interlocking concrete & red-brick pedestrian sidewalks, granite kerb joints, Shing Mun River water ripples, and 5 neighborhood-matched HK building facade styles (warm estate mosaic tiles for City One/Garden Rivera, pastel+accent public housing/HOS for Sha Kok/Sun Tin Wai/Yu Chui, curtain-wall glass for Prince of Wales Hospital & Regal Riverside Hotel, industrial bays for KMB Bus Depot/Yuen Shun Circuit, and street-level commercial podiums) plus flat concrete rooftops across all 581 CSDI 1:1000 Sha Tin buildings."
