@@ -41,8 +41,8 @@ RE_VAL = re.compile(r'<gen:value>([^<]*)</gen:value>')
 RE_POS = re.compile(r'<gml:pos>([^<]+)</gml:pos>')
 RE_POSLIST = re.compile(r'<gml:posList[^>]*>([^<]+)</gml:posList>')
 
-PRIM_REFS = {"P01", "P02", "P03L", "P04R", "P07L", "P08R"}
-SEC_REFS = {"S01", "S02", "S03L", "S04R", "S07L", "S08R"}
+PRIM_REFS = {"P01", "P02", "P03L", "P04R", "P07L", "P08R", "P12L", "M52", "M54R"}
+SEC_REFS = {"S01", "S02", "S03L", "S04R", "S07L", "S08R", "S12L", "S13R", "S15"}
 
 
 def hk_to_v22(e, n):
@@ -390,9 +390,8 @@ def compile_route_signals(rk, segs, csdi_sigs, raw_lights, raw_lines, dist_to_ed
 
     merged.sort(key=lambda a: a["rdist"])
 
-    # 4. For each merged signalized approach, attach COMPLETE 4-corner HK traffic lights:
-    #    前左 (Near-Left P) + 前右 (Near-Right P) + 後左 (Far-Left S) + 後右 (Far-Right S)
-    #    Prefer exact surveyed official TD P*/S* poles first, then fill any missing corner strictly off-road!
+    # 4. For each merged signalized approach, attach ONLY genuine official HKSAR TD surveyed
+    #    Primary (P*/M5*) & Far-Side Secondary (S*) poles — NO auto-synthesized poles!
     out_signals = []
     for idx_m, m in enumerate(merged):
         s = m["s"]
@@ -401,13 +400,12 @@ def compile_route_signals(rk, segs, csdi_sigs, raw_lights, raw_lines, dist_to_ed
         cx, cz = m["cx"], m["cz"]
         fwd_left = -s["hw"]
         fwd_right = -s["hw"] + s["fl"] * s["lw"]
-        # On 2-way roads without a central island, right-side poles sit beyond the full road right edge
         right_kerb_lat = s["hw"] if s["ol"] > 0 else fwd_right
         mid_lat = (fwd_left + fwd_right) * 0.5
         next_gap = (merged[idx_m + 1]["rdist"] - m["rdist"]) if idx_m + 1 < len(merged) else 999.0
-        max_sec_along = min(42.0, max(12.0, next_gap - 9.0))
+        max_sec_along = min(36.0, max(12.0, next_gap - 9.0))
 
-        # Gather official surveyed candidate P* (primary: along in [-2.8, +5.5]m) & S* (secondary: along in [+7.0, max_sec_along])
+        # Gather ONLY genuine official surveyed P*/M5* (primary) & S* (secondary) poles
         prim_L = []
         prim_R = []
         sec_L = []
@@ -417,89 +415,46 @@ def compile_route_signals(rk, segs, csdi_sigs, raw_lights, raw_lines, dist_to_ed
             dz = pl["z"] - cz
             along = dx * tx + dz * tz
             lat = dx * rx + dz * rz
-            if pl["isPrim"] and -2.8 <= along <= 5.5:
+            if pl["isPrim"] and -3.0 <= along <= 5.5:
                 if fwd_left - 5.5 <= lat < mid_lat:
                     prim_L.append((abs(along - 0.9) + abs(lat - (fwd_left - 0.9)) * 0.35, pl, lat))
                 elif mid_lat <= lat <= right_kerb_lat + 6.2:
                     prim_R.append((abs(along - 0.9) + abs(lat - (right_kerb_lat + 0.9)) * 0.35, pl, lat))
-            elif (not pl["isPrim"]) and 7.0 <= along <= max_sec_along:
-                if fwd_left - 7.5 <= lat <= fwd_left + 1.5:
-                    sec_L.append((abs(along - 20.0) * 0.30 + abs(lat - (fwd_left - 1.1)) * 0.45, pl, lat))
-                elif right_kerb_lat - 1.5 <= lat <= right_kerb_lat + 7.5:
-                    sec_R.append((abs(along - 20.0) * 0.30 + abs(lat - (right_kerb_lat + 1.1)) * 0.45, pl, lat))
+            elif (not pl["isPrim"]) and 6.5 <= along <= max_sec_along:
+                if fwd_left - 6.8 <= lat <= fwd_left + 1.5:
+                    sec_L.append((along * 0.25 + abs(lat - (fwd_left - 1.0)) * 0.40, pl, lat))
+                elif right_kerb_lat - 1.5 <= lat <= right_kerb_lat + 6.8:
+                    sec_R.append((along * 0.25 + abs(lat - (right_kerb_lat + 1.0)) * 0.40, pl, lat))
 
         chosen_poles = []
-        slot_filled = {"PL": False, "PR": False, "SL": False, "SR": False}
 
-        def try_add_pole(px, pz, role, aspect, side_sgn, min_clr=0.68):
+        def try_add_pole(px, pz, role, aspect, side_sgn, min_clr=0.60):
             npx, npz, ok = nudge_pole_off_road(px, pz, rx, rz, side_sgn, dist_to_edge, min_clear=min_clr)
             if not ok:
                 return False
-            if any(math.hypot(npx - cp[0], npz - cp[1]) < 2.0 for cp in chosen_poles):
+            if any(math.hypot(npx - cp[0], npz - cp[1]) < 1.8 for cp in chosen_poles):
                 return False
             chosen_poles.append([npx, npz, role, aspect, "L" if side_sgn < 0 else "R"])
             return True
 
-        for slot_key, bucket, role, side_sgn in (
-            ("PL", prim_L, "P", -1.0),
-            ("PR", prim_R, "P", 1.0),
-            ("SL", sec_L, "S", -1.0),
-            ("SR", sec_R, "S", 1.0),
+        for bucket, role, side_sgn in (
+            (prim_L, "P", -1.0),
+            (prim_R, "P", 1.0),
+            (sec_L, "S", -1.0),
+            (sec_R, "S", 1.0),
         ):
             if not bucket:
                 continue
             bucket.sort(key=lambda item: item[0])
             for _, pl, _ in bucket[:3]:
-                if try_add_pole(pl["x"], pl["z"], role, pl["aspect"], side_sgn, min_clr=0.62):
-                    slot_filled[slot_key] = True
+                if try_add_pole(pl["x"], pl["z"], role, pl["aspect"], side_sgn, min_clr=0.60):
                     break
 
-        # Fill any missing Near-Left (前左) or Near-Right (前右) primary pole strictly off-road
-        for slot_key, base_lat, side_sgn in (
-            ("PL", fwd_left - 1.05, -1.0),
-            ("PR", right_kerb_lat + 1.05, 1.0),
-        ):
-            if slot_filled[slot_key]:
-                continue
-            for clr_try in (0.72, 0.52):
-                for along_try in (1.1, 0.4, 2.2, -0.5, 3.4):
-                    px = cx + tx * along_try + rx * base_lat
-                    pz = cz + tz * along_try + rz * base_lat
-                    if try_add_pole(px, pz, "P", "C", side_sgn, min_clr=clr_try):
-                        slot_filled[slot_key] = True
-                        break
-                if slot_filled[slot_key]:
-                    break
-
-        # Fill any missing Far-Left (後左) or Far-Right (後右) secondary pole across the junction/crossing strictly off-road
-        is_crossing = (m["csdiKind"] == "C")
-        sec_alongs = (10.5, 13.5, 16.5, 20.0, 24.0, 8.5) if is_crossing else (18.0, 22.0, 26.5, 31.0, 14.0, 36.0)
-        sec_alongs = [a for a in sec_alongs if a <= max_sec_along]
-        if not sec_alongs:
-            sec_alongs = [min(12.0, max_sec_along)]
-
-        for slot_key, base_lat, side_sgn in (
-            ("SL", fwd_left - 1.15, -1.0),
-            ("SR", right_kerb_lat + 1.15, 1.0),
-        ):
-            if slot_filled[slot_key]:
-                continue
-            placed = False
-            for clr_try in (0.75, 0.52):
-                for along_try in sec_alongs:
-                    for extra_lat in (0.0, 1.0, 2.2, 3.6):
-                        lat_try = base_lat + side_sgn * extra_lat
-                        px = cx + tx * along_try + rx * lat_try
-                        pz = cz + tz * along_try + rz * lat_try
-                        if dist_to_edge(px, pz, 2.5) >= clr_try:
-                            if try_add_pole(px, pz, "S", "C", side_sgn, min_clr=clr_try):
-                                slot_filled[slot_key] = True
-                                placed = True
-                                break
-                    if placed:
-                        break
-                if placed:
-                    break
+        # Only if a real surveyed RM1011/RM1009 stop line had zero matched poles at all, keep 1 off-road primary pole
+        if not chosen_poles:
+            lx = cx + tx * 0.9 + rx * (fwd_left - 1.1)
+            lz = cz + tz * 0.9 + rz * (fwd_left - 1.1)
+            try_add_pole(lx, lz, "P", "C", -1.0, min_clr=0.65)
 
         if not chosen_poles:
             continue
