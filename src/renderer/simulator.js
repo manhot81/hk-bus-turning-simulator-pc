@@ -7984,8 +7984,10 @@
           // Single yellow kerbside line on asphalt (right side of left kerb = +0.26m) & W-beam guardrail behind kerb (-0.52m)
           addLineAlongPoly(offsetPolyline(grLeftCurve, 0.26), 0.14, yellowMat, 0.028);
           addWBeamGuardrail(offsetPolyline(grLeftCurve, -0.52));
-          // Crisp white stop line across the 1-lane slip road right at NT050 traffic light
-          addFlatStrip(-1598.6, 251.0, -1603.4, 251.8, 0.34, whiteMat, 0.029);
+          // Crisp white stop line across the 1-lane slip road right at NT050 traffic light (skip if official TD RM1011 loaded)
+          if (!(typeof window !== 'undefined' && window.SHATIN_TD_SIGNALS)) {
+            addFlatStrip(-1598.6, 251.0, -1603.4, 251.8, 0.34, whiteMat, 0.029);
+          }
           // Painted white hatched merge chevron outline on Sha Tin Wai Rd right outside slip-road mouth (Photo 5)
           addFlatStrip(-1604.0, 259.2, -1599.2, 264.8, 0.20, whiteMat, 0.028);
           addFlatStrip(-1604.0, 259.2, -1601.5, 266.5, 0.20, whiteMat, 0.028);
@@ -8971,8 +8973,39 @@
     const haloAmbMat = new THREE.MeshBasicMaterial({ color: 0xffc024, transparent: true, opacity: 0.42, depthWrite: false });
     const haloGrnMat = new THREE.MeshBasicMaterial({ color: 0x22ff77, transparent: true, opacity: 0.42, depthWrite: false });
 
-    const addHkTrafficSignal = (px, pz, st, ctrl) => {
+    const arrowLensCache = {};
+    const getArrowLensMat = (dir) => {
+      if (arrowLensCache[dir]) return arrowLensCache[dir];
+      const c = document.createElement('canvas');
+      c.width = 128; c.height = 128;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#05220e';
+      ctx.beginPath(); ctx.arc(64, 64, 60, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#22ff77';
+      ctx.strokeStyle = '#22ff77';
+      const sgn = dir === 'L' ? -1 : 1;
+      ctx.lineWidth = 14;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(64 - sgn * 34, 64);
+      ctx.lineTo(64 + sgn * 24, 64);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(64 + sgn * 42, 64);
+      ctx.lineTo(64 + sgn * 10, 38);
+      ctx.lineTo(64 + sgn * 10, 90);
+      ctx.closePath();
+      ctx.fill();
+      const tex = new THREE.CanvasTexture(c);
+      tex.needsUpdate = true;
+      arrowLensCache[dir] = new THREE.MeshBasicMaterial({ map: tex, transparent: true });
+      return arrowLensCache[dir];
+    };
+
+    const addHkTrafficSignal = (px, pz, st, ctrl, role, aspect) => {
       // Authentic HK black-and-white striped signal pole + high-visibility 300mm LED 3-aspect head
+      // Far-side secondary poles ('S') stand slightly taller (+0.32m) for unobstructed sightlines over traffic
+      const liftY = (role === 'S') ? 0.32 : 0.0;
       const g = new THREE.Group();
       g.position.set(px, 0, pz);
       g.rotation.y = Math.atan2(-st.tx, -st.tz);
@@ -8984,20 +9017,21 @@
         seg.position.y = 0.21 + b * 0.42;
         g.add(seg);
       }
-      const upperPole = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.068, 1.55, 8), hkPoleBlackMat);
-      upperPole.position.y = 2.52 + 0.775;
+      const upperH = 1.55 + liftY;
+      const upperPole = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.068, upperH, 8), hkPoleBlackMat);
+      upperPole.position.y = 2.52 + upperH * 0.5;
       g.add(upperPole);
       // White backing board + matte black signal housing
       const backPlate = new THREE.Mesh(new THREE.BoxGeometry(0.54, 1.28, 0.05), hkHeadBorderMat);
-      backPlate.position.set(0, 3.62, -0.02);
+      backPlate.position.set(0, 3.62 + liftY, -0.02);
       g.add(backPlate);
       const tlBox = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.18, 0.34), darkMat);
-      tlBox.position.set(0, 3.62, 0.14);
+      tlBox.position.set(0, 3.62 + liftY, 0.14);
       g.add(tlBox);
       [
-        { y: 3.98, mat: ctrl.redMat, haloMat: haloRedMat, halos: ctrl.redHalos },
-        { y: 3.62, mat: ctrl.ambMat, haloMat: haloAmbMat, halos: ctrl.ambHalos },
-        { y: 3.26, mat: ctrl.grnMat, haloMat: haloGrnMat, halos: ctrl.grnHalos }
+        { y: 3.98 + liftY, mat: ctrl.redMat, haloMat: haloRedMat, halos: ctrl.redHalos, isGrn: false },
+        { y: 3.62 + liftY, mat: ctrl.ambMat, haloMat: haloAmbMat, halos: ctrl.ambHalos, isGrn: false },
+        { y: 3.26 + liftY, mat: ctrl.grnMat, haloMat: haloGrnMat, halos: ctrl.grnHalos, isGrn: true }
       ].forEach((lamp) => {
         const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.142, 10, 10), lamp.mat);
         bulb.position.set(0, lamp.y, 0.31);
@@ -9007,6 +9041,13 @@
         halo.visible = false;
         g.add(halo);
         lamp.halos.push(halo);
+        if (lamp.isGrn && (aspect === 'L' || aspect === 'R')) {
+          const arrowDisc = new THREE.Mesh(new THREE.CircleGeometry(0.138, 16), getArrowLensMat(aspect));
+          arrowDisc.position.set(0, lamp.y, 0.455);
+          arrowDisc.visible = false;
+          g.add(arrowDisc);
+          lamp.halos.push(arrowDisc);
+        }
         // Sun visor hood above each aspect lens
         const visor = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.035, 0.17), darkMat);
         visor.position.set(0, lamp.y + 0.145, 0.37);
@@ -9143,8 +9184,135 @@
       return { x: cx, z: cz, dist: (st.dist || 0) + sh };
     };
 
-    // Accurate Real-World HK Traffic Light Positions (CSDI/OSM NT### surveyed signals on detail routes!)
-    if (useCsdi && csdiData.signals && csdiData.signals.length > 0) {
+    // Accurate Real-World HK Traffic Light & White Stop-Line Positions:
+    // Priority 1: Official HKSAR Transport Department dTAD (2nd Gen) surveyed poles (P01/S01/P04R/P07L/P08R) & RM1011/RM1009 stop lines (±5cm!)
+    // Priority 2: Fallback to CSDI/OSM NT### approximate nodes if SHATIN_TD_SIGNALS is unavailable
+    const tdRouteSignals = (useCsdi && typeof window !== 'undefined' && window.SHATIN_TD_SIGNALS && window.SHATIN_TD_SIGNALS.routes && window.SHATIN_TD_SIGNALS.routes[cfg.id]) || null;
+    if (tdRouteSignals && tdRouteSignals.length > 0) {
+      const pushSurveyedWhiteStrip = (x0, z0, x1, z1, widthM, y) => {
+        const dx = x1 - x0;
+        const dz = z1 - z0;
+        const l = Math.hypot(dx, dz);
+        if (l < 0.35) return;
+        const hw = (widthM || 0.46) * 0.5;
+        const nx = (-dz / l) * hw;
+        const nz = (dx / l) * hw;
+        const yy = y || 0.030;
+        signalStopBarQuads.push([
+          { x: x0 - nx, y: yy, z: z0 - nz },
+          { x: x0 + nx, y: yy, z: z0 + nz },
+          { x: x1 - nx, y: yy, z: z1 - nz },
+          { x: x1 + nx, y: yy, z: z1 + nz }
+        ]);
+      };
+
+      for (let i = 0; i < tdRouteSignals.length; i++) {
+        const tdSig = tdRouteSignals[i];
+        // Find nearest route sample for street name & exact route arc-length distance
+        let nearestS = samples[0];
+        let bestD = Infinity;
+        for (let k = 0; k < nLoop; k++) {
+          const dd = Math.hypot(samples[k].x - tdSig.sx, samples[k].z - tdSig.sz);
+          if (dd < bestD) { bestD = dd; nearestS = samples[k]; }
+        }
+        const sigSt = {
+          x: tdSig.sx,
+          z: tdSig.sz,
+          tx: tdSig.tx,
+          tz: tdSig.tz,
+          rx: -tdSig.tz,
+          rz: tdSig.tx,
+          nm: (nearestS && nearestS.nm) || '',
+          dist: (nearestS && nearestS.dist) || tdSig.d || 0
+        };
+        const ctrl = createSignalController(sigSt, tdSig.k || 'S', tdSig.ref || '', sigSt.dist);
+        ctrl.stopX = tdSig.sx;
+        ctrl.stopZ = tdSig.sz;
+        ctrl.stopDist = sigSt.dist;
+
+        // Place every official surveyed Primary ('P') & Far-Side Secondary ('S') traffic light pole
+        const poles = tdSig.poles || [];
+        for (let pi = 0; pi < poles.length; pi++) {
+          const pl = poles[pi];
+          addHkTrafficSignal(pl[0], pl[1], sigSt, ctrl, pl[2] || 'P', pl[3] || 'C');
+        }
+
+        // Paint the exact surveyed HK 0.48m white stop bar synced 1:1 with red-light detection
+        if (tdSig.bar && tdSig.bar.length === 4) {
+          pushSurveyedWhiteStrip(tdSig.bar[0], tdSig.bar[1], tdSig.bar[2], tdSig.bar[3], 0.48, 0.030);
+          placedStopBarDists.push(sigSt.dist);
+        }
+      }
+
+      // Official surveyed Give-Way double broken white lines (RM1013 / RM1004 — 讓路雙虛線)
+      const gwLines = (window.SHATIN_TD_SIGNALS && window.SHATIN_TD_SIGNALS.giveWayLines) || [];
+      for (let gi = 0; gi < gwLines.length; gi++) {
+        const g = gwLines[gi];
+        const mx = (g[0] + g[2]) * 0.5;
+        const mz = (g[1] + g[3]) * 0.5;
+        if (distToThisRoute(mx, mz, 24) > 20) continue;
+        // Avoid doubling manual give-way dashes at Yuen Shun Circuit -> Yuen Hong St mouth
+        if (cfg.id === 'laiho' && Math.hypot(mx - (-238.8), mz - (-35.3)) < 10.0) continue;
+        const dx = g[2] - g[0];
+        const dz = g[3] - g[1];
+        const span = Math.hypot(dx, dz);
+        if (span < 2.0) continue;
+        const ux = dx / span;
+        const uz = dz / span;
+        const nx = -uz;
+        const nz = ux;
+        // Authentic HK TPDM double broken white give-way line (two parallel 0.20m dashed bars, 0.42m center-to-center)
+        const dashLen = 0.60;
+        const gapLen = 0.40;
+        const pitch = dashLen + gapLen;
+        [-0.21, 0.21].forEach((rowOff) => {
+          for (let s = 0; s < span - 0.15; s += pitch) {
+            const s1 = Math.min(span, s + dashLen);
+            pushSurveyedWhiteStrip(
+              g[0] + ux * s + nx * rowOff, g[1] + uz * s + nz * rowOff,
+              g[0] + ux * s1 + nx * rowOff, g[1] + uz * s1 + nz * rowOff,
+              0.20, 0.030
+            );
+          }
+        });
+      }
+
+      if (signalStopBarQuads.length > 0) {
+        addMergedQuadsMesh(signalStopBarQuads, whiteMat);
+      }
+
+      // Official surveyed HK Keep-Left Illuminated Bollards (KLBOLL) strictly on traffic islands off asphalt
+      const klBolls = (window.SHATIN_TD_SIGNALS && window.SHATIN_TD_SIGNALS.klBollards) || [];
+      if (klBolls.length > 0) {
+        const kbYellowMat = new THREE.MeshLambertMaterial({ color: 0xf0bc18 });
+        const kbDarkMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+        const kbBlueMat = new THREE.MeshBasicMaterial({ color: 0x1d4ed8 });
+        for (let bi = 0; bi < klBolls.length; bi++) {
+          const kb = klBolls[bi];
+          if (distToThisRoute(kb[0], kb[1], 24) > 20) continue;
+          if (isTooCloseToAnyRoad(kb[0], kb[1], 0.55)) continue;
+          // Skip near hand-built Yuen Hong St island bollards to avoid duplicates
+          if (Math.hypot(kb[0] - (-232), kb[1] - (-50)) < 45) continue;
+          const bg = new THREE.Group();
+          bg.position.set(kb[0], curbH, kb[1]);
+          bg.rotation.y = (kb[2] || 0) * Math.PI / 180;
+          const base = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.62, 0.24), kbYellowMat);
+          base.position.y = 0.31;
+          bg.add(base);
+          const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.12, 14), kbDarkMat);
+          cap.rotation.x = Math.PI / 2;
+          cap.position.y = 0.78;
+          bg.add(cap);
+          [-0.065, 0.065].forEach((zo) => {
+            const disc = new THREE.Mesh(new THREE.CircleGeometry(0.16, 14), kbBlueMat);
+            disc.position.set(0, 0.78, zo);
+            if (zo < 0) disc.rotation.y = Math.PI;
+            bg.add(disc);
+          });
+          roadGroup.add(bg);
+        }
+      }
+    } else if (useCsdi && csdiData.signals && csdiData.signals.length > 0) {
       const matchedRaw = [];
       for (let si = 0; si < csdiData.signals.length; si++) {
         const sig = csdiData.signals[si];

@@ -2,7 +2,7 @@ name: Build Windows EXE
 
 on:
   push:
-    branches: [ main, dev, stable/v2.0-hksm-bus, stable/v2.2-shatin-junctions, stable/v2.5-open3dhk-shatin, stable/v2.6-hk-roads, feat/v2.4-v22-open3dhk, feat/v2.5-clean-facades, feat/v2.6-real-lanes, feat/large-s-curve, feat/hksm-shatin-map, feat/v1.4-next, feat/v1.5-csdi-shatin, feat/v1.6-realistic-pedals, feat/v1.7-next, feat/v1.8-next, feat/v1.9-next, feat/v2.0-next, feat/v2.1-next, feat/v2.2-next ]
+    branches: [ main, dev, stable/v2.0-hksm-bus, stable/v2.2-shatin-junctions, stable/v2.5-open3dhk-shatin, stable/v2.6-hk-roads, feat/v2.4-v22-open3dhk, feat/v2.5-clean-facades, feat/v2.6-real-lanes, feat/v2.7-real-signals, feat/large-s-curve, feat/hksm-shatin-map, feat/v1.4-next, feat/v1.5-csdi-shatin, feat/v1.6-realistic-pedals, feat/v1.7-next, feat/v1.8-next, feat/v1.9-next, feat/v2.0-next, feat/v2.1-next, feat/v2.2-next ]
   workflow_dispatch:
 
 permissions:
@@ -27,7 +27,7 @@ jobs:
         run: npm install --no-audit --no-fund
 
       - name: Fetch v2.2-Aligned HK LandsD Open3Dhk Sha Tin 3D World (TERRAIN + INFRA + Clean CAD Buildings)
-        if: github.ref_name == 'stable/v2.6-hk-roads' || github.ref_name == 'stable/v2.5-open3dhk-shatin' || github.ref_name == 'feat/v2.4-v22-open3dhk' || github.ref_name == 'feat/v2.5-clean-facades' || github.ref_name == 'feat/v2.6-real-lanes'
+        if: github.ref_name == 'stable/v2.6-hk-roads' || github.ref_name == 'stable/v2.5-open3dhk-shatin' || github.ref_name == 'feat/v2.4-v22-open3dhk' || github.ref_name == 'feat/v2.5-clean-facades' || github.ref_name == 'feat/v2.6-real-lanes' || github.ref_name == 'feat/v2.7-real-signals'
         shell: pwsh
         run: |
           python -m pip install --quiet pillow
@@ -43,7 +43,7 @@ jobs:
       - name: Upload Windows EXE build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: hk-bus-turning-simulator-windows-exe-${{ github.ref_name == 'stable/v2.6-hk-roads' && 'v2.6.0-stable' || (github.ref_name == 'feat/v2.6-real-lanes' && 'v2.6-real-lanes' || (github.ref_name == 'stable/v2.5-open3dhk-shatin' && 'v2.5.0-stable' || (github.ref_name == 'feat/v2.5-clean-facades' && 'v2.5-clean-facades' || (github.ref_name == 'feat/v2.4-v22-open3dhk' && 'v2.4-v22-open3dhk' || (github.ref_name == 'stable/v2.2-shatin-junctions' && 'v2.2.0-stable' || (github.ref_name == 'feat/v2.2-next' && 'v2.2-next' || (github.ref_name == 'feat/v2.1-next' && 'v2.1-next' || (github.ref_name == 'stable/v2.0-hksm-bus' && 'v2.0.0-stable' || (github.ref_name == 'feat/v2.0-next' && 'v2.0-hksm-bus' || (github.ref_name == 'feat/v1.9-next' && 'v1.9-hksm-maneuvers' || (github.ref_name == 'feat/v1.8-next' && 'v1.8-next' || (github.ref_name == 'feat/v1.7-next' && 'v1.7-turn-signals' || (github.ref_name == 'feat/v1.6-realistic-pedals' && 'v1.6-realistic-pedals' || (github.ref_name == 'feat/v1.5-csdi-shatin' && 'v1.5-csdi-shatin' || (github.ref_name == 'feat/v1.4-next' && 'v1.4-next' || (github.ref_name == 'feat/hksm-shatin-map' && 'v1.3-hksm-shatin-map' || (github.ref_name == 'feat/large-s-curve' && 'v1.2-large-s-curve' || github.ref_name))))))))))))))))) }}
+          name: hk-bus-turning-simulator-windows-exe-${{ github.ref_name == 'feat/v2.7-real-signals' && 'v2.7-real-signals' || (github.ref_name == 'stable/v2.6-hk-roads' && 'v2.6.0-stable' || (github.ref_name == 'feat/v2.6-real-lanes' && 'v2.6-real-lanes' || (github.ref_name == 'stable/v2.5-open3dhk-shatin' && 'v2.5.0-stable' || (github.ref_name == 'feat/v2.5-clean-facades' && 'v2.5-clean-facades' || (github.ref_name == 'feat/v2.4-v22-open3dhk' && 'v2.4-v22-open3dhk' || (github.ref_name == 'stable/v2.2-shatin-junctions' && 'v2.2.0-stable' || (github.ref_name == 'feat/v2.2-next' && 'v2.2-next' || (github.ref_name == 'feat/v2.1-next' && 'v2.1-next' || (github.ref_name == 'stable/v2.0-hksm-bus' && 'v2.0.0-stable' || (github.ref_name == 'feat/v2.0-next' && 'v2.0-hksm-bus' || (github.ref_name == 'feat/v1.9-next' && 'v1.9-hksm-maneuvers' || (github.ref_name == 'feat/v1.8-next' && 'v1.8-next' || (github.ref_name == 'feat/v1.7-next' && 'v1.7-turn-signals' || (github.ref_name == 'feat/v1.6-realistic-pedals' && 'v1.6-realistic-pedals' || (github.ref_name == 'feat/v1.5-csdi-shatin' && 'v1.5-csdi-shatin' || (github.ref_name == 'feat/v1.4-next' && 'v1.4-next' || (github.ref_name == 'feat/hksm-shatin-map' && 'v1.3-hksm-shatin-map' || (github.ref_name == 'feat/large-s-curve' && 'v1.2-large-s-curve' || github.ref_name)))))))))))))))))) }}
           path: dist/*.exe
           if-no-files-found: error
 
@@ -55,7 +55,12 @@ jobs:
         run: |
           $exes = Get-ChildItem -Path dist -Filter *.exe | ForEach-Object { $_.FullName }
           if (-not $exes) { throw "No .exe files found in dist/" }
-          if ($env:BRANCH_NAME -eq "stable/v2.6-hk-roads") {
+          if ($env:BRANCH_NAME -eq "feat/v2.7-real-signals") {
+            $tag = "v2.7.0-dev"
+            $title = "HK Driving & Bus Turning Simulator 3D (v2.7 Dev — Official TD Surveyed Traffic Lights, White Stop Lines & Give-Way Lines)"
+            $notes = "Feature preview build branched cleanly from v2.6.0 Stable (feat/v2.7-real-signals; keeps v2.6.0, v2.5.0, v2.2.0 and v2.0.0 Stable untouched). Replaces all approximate Sha Tin traffic light poles and white stop lines on 麗豪線 (24 approaches) & 新田圍線 (27 approaches) with official ±5cm surveyed HKSAR Transport Department dTAD (2nd Gen) coordinates (DATA.GOV.HK / CSDI, EPSG:2326): (1) Paired Left/Right Primary (P01/P03L/P04R/P07L/P08R) + taller Far-Side Secondary (S01/S04R/S07L/S08R) HK black-and-white traffic light poles with green turn-arrow lens indicators and strict off-carriageway clearance (zero poles in lanes); (2) Exact surveyed RM1011/RM1009 white stop bars synced 1:1 with live Sha Tin ATC signal timing (NT244, NT067, NT368, NT025, NT154, NT156, NT050, NT076, NT108, NT071, NT068, NT084, NT001, NT059) and red-light violation checking; (3) 11 official surveyed Give-Way double broken white lines (RM1013/RM1004) & 8 HK Keep-Left illuminated island bollards (KLBOLL)."
+            $extra = "--prerelease"
+          } elseif ($env:BRANCH_NAME -eq "stable/v2.6-hk-roads") {
             $tag = "v2.6.0"
             $title = "HK Driving & Bus Turning Simulator 3D v2.6.0 (Stable) — Real HK Asphalt, Granite Kerbs & Official TD Lane Markings"
             $notes = "Official v2.6.0 Stable Release (branch stable/v2.6-hk-roads, tag v2.6-stable; keeps v2.5.0, v2.2.0 and v2.0.0 Stable untouched). Builds on v2.5.0 Stable (1,188 Open3Dhk F1 clean CAD buildings, 822 de-shadowed facades, 520 3D HK street trees, 121 terrain patches, 91 bridges/MTR viaducts & proven HKSM exam routes/cues) with realistic Hong Kong road surfaces and official HKSAR Transport Department dTAD (2nd Gen) surveyed ground markings (DATA.GOV.HK / CSDI, EPSG:2326): (1) Seamless Hong Kong dark charcoal hot-rolled asphalt texture with world-space UVs across every carriageway, junction apron, merge fan and roundabout (zero seams, zero mirror flicker); (2) Weathered HK granite kerbstone (1m block joints) and concrete island paving textures; (3) 302 official HK TPDM Vol 3 ground symbols on 麗豪線 & 新田圍線 — Straight/Left/Right/Combo/Merge turn arrows, Give-Way hollow white triangles (1115), bilingual SLOW/慢駛 (1141) and pedestrian LOOK LEFT/RIGHT (1135/1136); (4) Surveyed Yellow Box Junction polygons with clipped diagonal lattices, Transverse Yellow Speed-Reduction Bars (減速黃條) and 76 yellow-striped pedestrian crossing bars."
