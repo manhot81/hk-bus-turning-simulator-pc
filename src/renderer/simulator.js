@@ -8061,14 +8061,16 @@
           {
             const bolP = yhPt(97.7, -0.50);
             addHkRefugeBollard(bolP[0], bolP[1], Math.atan2(-yhUx, -yhUz), 'yellowShield');
-            const sigP = yhPt(99.2, -0.50);
-            const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 4.2, 10), railSteelMat);
-            pole.position.set(sigP[0], 2.1, sigP[1]);
-            roadGroup.add(pole);
-            const head = new THREE.Mesh(new THREE.BoxGeometry(0.34, 1.05, 0.34), bollardDarkMat);
-            head.position.set(sigP[0], 3.45, sigP[1]);
-            head.rotation.y = Math.atan2(-yhUx, -yhUz);
-            roadGroup.add(head);
+            if (!hasTdSignals) {
+              const sigP = yhPt(99.2, -0.50);
+              const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 4.2, 10), railSteelMat);
+              pole.position.set(sigP[0], 2.1, sigP[1]);
+              roadGroup.add(pole);
+              const head = new THREE.Mesh(new THREE.BoxGeometry(0.34, 1.05, 0.34), bollardDarkMat);
+              head.position.set(sigP[0], 3.45, sigP[1]);
+              head.rotation.y = Math.atan2(-yhUx, -yhUz);
+              roadGroup.add(head);
+            }
           }
           // Yellow-striped pedestrian crossing across Siu Lek Yuen Rd WB (3 lanes) right past the smooth left corner
           {
@@ -8982,90 +8984,244 @@
       return isLeft ? -s.halfW : s.halfW;
     };
 
-    const haloRedMat = new THREE.MeshBasicMaterial({ color: 0xff3b3b, transparent: true, opacity: 0.42, depthWrite: false });
-    const haloAmbMat = new THREE.MeshBasicMaterial({ color: 0xffc024, transparent: true, opacity: 0.42, depthWrite: false });
-    const haloGrnMat = new THREE.MeshBasicMaterial({ color: 0x22ff77, transparent: true, opacity: 0.42, depthWrite: false });
+    // Shared authentic Hong Kong Traffic Light textures & geometries (Mellor / Siemens Helios HK style)
+    const hkBackboardTex = (() => {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 512;
+      const ctx = c.getContext('2d');
+      // Crisp bright-white HK perimeter border around deep matte-black rounded backing board (黑底白幼邊背板)
+      ctx.fillStyle = '#0a0e14';
+      ctx.fillRect(0, 0, 256, 512);
+      const bw = 18;
+      ctx.strokeStyle = '#f8fafc';
+      ctx.lineWidth = bw;
+      const r = 24;
+      ctx.beginPath();
+      ctx.moveTo(bw / 2 + r, bw / 2);
+      ctx.lineTo(256 - bw / 2 - r, bw / 2);
+      ctx.quadraticCurveTo(256 - bw / 2, bw / 2, 256 - bw / 2, bw / 2 + r);
+      ctx.lineTo(256 - bw / 2, 512 - bw / 2 - r);
+      ctx.quadraticCurveTo(256 - bw / 2, 512 - bw / 2, 256 - bw / 2 - r, 512 - bw / 2);
+      ctx.lineTo(bw / 2 + r, 512 - bw / 2);
+      ctx.quadraticCurveTo(bw / 2, 512 - bw / 2, bw / 2, 512 - bw / 2 - r);
+      ctx.lineTo(bw / 2, bw / 2 + r);
+      ctx.quadraticCurveTo(bw / 2, bw / 2, bw / 2 + r, bw / 2);
+      ctx.closePath();
+      ctx.stroke();
+      const tex = new THREE.CanvasTexture(c);
+      tex.needsUpdate = true;
+      return tex;
+    })();
+    const hkBackboardFrontMat = new THREE.MeshBasicMaterial({ map: hkBackboardTex });
+    const hkHeadHousingMat = new THREE.MeshLambertMaterial({ color: 0x11161f });
+    const hkVisorMat = new THREE.MeshLambertMaterial({ color: 0x0b0f16, side: THREE.DoubleSide });
+    const hkBasePlinthMat = new THREE.MeshLambertMaterial({ color: 0x263040 });
+    const hkPushBoxMat = new THREE.MeshLambertMaterial({ color: 0xeab308 });
+    const hkIdPlateMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
 
-    const arrowLensCache = {};
-    const getArrowLensMat = (dir) => {
-      if (arrowLensCache[dir]) return arrowLensCache[dir];
+    const createHkLedLensMat = (kind) => {
       const c = document.createElement('canvas');
       c.width = 128; c.height = 128;
       const ctx = c.getContext('2d');
-      ctx.fillStyle = '#05220e';
-      ctx.beginPath(); ctx.arc(64, 64, 60, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#22ff77';
-      ctx.strokeStyle = '#22ff77';
-      const sgn = dir === 'L' ? -1 : 1;
-      ctx.lineWidth = 14;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(64 - sgn * 34, 64);
-      ctx.lineTo(64 + sgn * 24, 64);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(64 + sgn * 42, 64);
-      ctx.lineTo(64 + sgn * 10, 38);
-      ctx.lineTo(64 + sgn * 10, 90);
-      ctx.closePath();
-      ctx.fill();
+      ctx.clearRect(0, 0, 128, 128);
+
+      if (kind === 'L' || kind === 'R') {
+        // Authentic HK TPDM bright emerald-green arrow aspect on dark smoked lens
+        ctx.fillStyle = '#04140b';
+        ctx.beginPath(); ctx.arc(64, 64, 60, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#00ff7a';
+        ctx.strokeStyle = '#00ff7a';
+        ctx.shadowColor = '#22ff88';
+        ctx.shadowBlur = 10;
+        const sgn = kind === 'L' ? -1 : 1;
+        ctx.lineWidth = 15;
+        ctx.lineCap = 'butt';
+        ctx.beginPath();
+        ctx.moveTo(64 - sgn * 38, 64);
+        ctx.lineTo(64 + sgn * 18, 64);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(64 + sgn * 44, 64);
+        ctx.lineTo(64 + sgn * 8, 34);
+        ctx.lineTo(64 + sgn * 16, 64);
+        ctx.lineTo(64 + sgn * 8, 94);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        const palettes = {
+          R_ON: ['#ffffff', '#ff6b6b', '#ff1a1a', '#b91c1c'],
+          A_ON: ['#ffffff', '#ffe57a', '#ffb300', '#c26d00'],
+          G_ON: ['#ffffff', '#86ffbe', '#00e676', '#047857']
+        };
+        const pal = palettes[kind] || palettes.G_ON;
+        const grad = ctx.createRadialGradient(64, 64, 6, 64, 64, 58);
+        grad.addColorStop(0.0, pal[0]);
+        grad.addColorStop(0.26, pal[1]);
+        grad.addColorStop(0.72, pal[2]);
+        grad.addColorStop(1.0, pal[3]);
+        ctx.fillStyle = grad;
+        ctx.beginPath(); ctx.arc(64, 64, 58, 0, Math.PI * 2); ctx.fill();
+        // Subtle LED optical matrix rings for real HK LED aspect texture
+        ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+        ctx.lineWidth = 1.6;
+        [20, 36, 50].forEach((rr) => {
+          ctx.beginPath(); ctx.arc(64, 64, rr, 0, Math.PI * 2); ctx.stroke();
+        });
+      }
       const tex = new THREE.CanvasTexture(c);
       tex.needsUpdate = true;
-      arrowLensCache[dir] = new THREE.MeshBasicMaterial({ map: tex, transparent: true });
-      return arrowLensCache[dir];
+      return new THREE.MeshBasicMaterial({ map: tex, transparent: true });
     };
 
+    const createHkBloomMat = (rgbaInner, rgbaMid) => {
+      const c = document.createElement('canvas');
+      c.width = 128; c.height = 128;
+      const ctx = c.getContext('2d');
+      const g = ctx.createRadialGradient(64, 64, 6, 64, 64, 62);
+      g.addColorStop(0.0, rgbaInner);
+      g.addColorStop(0.38, rgbaMid);
+      g.addColorStop(1.0, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 128, 128);
+      const tex = new THREE.CanvasTexture(c);
+      tex.needsUpdate = true;
+      return new THREE.MeshBasicMaterial({
+        map: tex,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+    };
+
+    const hkLedRedMat = createHkLedLensMat('R_ON');
+    const hkLedAmbMat = createHkLedLensMat('A_ON');
+    const hkLedGrnMat = createHkLedLensMat('G_ON');
+    const hkLedArrowLMat = createHkLedLensMat('L');
+    const hkLedArrowRMat = createHkLedLensMat('R');
+    const hkBloomRedMat = createHkBloomMat('rgba(255,60,60,0.68)', 'rgba(255,20,20,0.26)');
+    const hkBloomAmbMat = createHkBloomMat('rgba(255,195,30,0.68)', 'rgba(255,165,0,0.26)');
+    const hkBloomGrnMat = createHkBloomMat('rgba(40,255,130,0.65)', 'rgba(0,220,100,0.24)');
+
+    // Shared geometries across all ~200 HK traffic lights for crisp 60fps performance
+    const hkPlinthGeo = new THREE.CylinderGeometry(0.095, 0.118, 0.30, 10);
+    const hkStripeGeo = new THREE.CylinderGeometry(0.068, 0.070, 0.30, 10);
+    const hkPoleCapGeo = new THREE.CylinderGeometry(0.074, 0.074, 0.06, 10);
+    const hkBackboardGeo = new THREE.BoxGeometry(0.68, 1.48, 0.045);
+    const hkBackboardMats = [
+      hkHeadHousingMat, hkHeadHousingMat, hkHeadHousingMat, hkHeadHousingMat,
+      hkBackboardFrontMat, hkHeadHousingMat
+    ];
+    const hkHeadBoxGeo = new THREE.BoxGeometry(0.42, 1.24, 0.30);
+    const hkBezelGeo = new THREE.RingGeometry(0.132, 0.150, 18);
+    const hkLensGeo = new THREE.CircleGeometry(0.134, 18);
+    const hkLitLensGeo = new THREE.CircleGeometry(0.138, 18);
+    const hkBloomGeo = new THREE.PlaneGeometry(0.64, 0.64);
+    // Authentic HK deep curved horseshoe sun hood (CylinderGeometry rotated along +Z)
+    const hkCurvedVisorGeo = new THREE.CylinderGeometry(0.152, 0.152, 0.25, 14, 1, true, -Math.PI * 0.56, Math.PI * 1.12);
+    hkCurvedVisorGeo.rotateX(Math.PI / 2);
+    const hkPushBoxGeo = new THREE.BoxGeometry(0.14, 0.22, 0.11);
+    const hkIdPlateGeo = new THREE.BoxGeometry(0.13, 0.16, 0.02);
+
     const addHkTrafficSignal = (px, pz, st, ctrl, role, aspect) => {
-      // Authentic HK black-and-white striped signal pole + high-visibility 300mm LED 3-aspect head
-      // Far-side secondary poles ('S') stand slightly taller (+0.32m) for unobstructed sightlines over traffic
-      const liftY = (role === 'S') ? 0.32 : 0.0;
+      // Authentic Hong Kong Traffic Light (Mellor / Siemens Helios HK style):
+      // Flanged base plinth + 7 black/white striped pole bands + black backing board with crisp white border
+      // + matte-black 3-aspect modular head + deep curved sun visors + flat LED lenses & soft optical bloom.
+      // Far-side Secondary poles ('S', 後左/後右) stand +0.42m taller for clear sightlines over traffic!
+      const liftY = (role === 'S') ? 0.42 : 0.0;
       const g = new THREE.Group();
       g.position.set(px, 0, pz);
       g.rotation.y = Math.atan2(-st.tx, -st.tz);
-      for (let b = 0; b < 6; b++) {
-        const seg = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.068, 0.072, 0.42, 8),
-          b % 2 === 0 ? hkPoleBlackMat : hkPoleWhiteMat
-        );
-        seg.position.y = 0.21 + b * 0.42;
+
+      // 1. Cast-iron flanged column base + iconic HK black-and-white striped lower shaft (0.30m..2.40m)
+      const plinth = new THREE.Mesh(hkPlinthGeo, hkBasePlinthMat);
+      plinth.position.y = 0.15;
+      g.add(plinth);
+      for (let b = 0; b < 7; b++) {
+        const seg = new THREE.Mesh(hkStripeGeo, b % 2 === 0 ? hkPoleBlackMat : hkPoleWhiteMat);
+        seg.position.y = 0.45 + b * 0.30;
         g.add(seg);
       }
-      const upperH = 1.55 + liftY;
-      const upperPole = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.068, upperH, 8), hkPoleBlackMat);
-      upperPole.position.y = 2.52 + upperH * 0.5;
+      // Upper black tubular shaft rising cleanly to the top of the signal backing board
+      const upperH = 2.02 + liftY;
+      const upperPole = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.068, upperH, 10), hkPoleBlackMat);
+      upperPole.position.y = 2.40 + upperH * 0.5;
       g.add(upperPole);
-      // White backing board + matte black signal housing
-      const backPlate = new THREE.Mesh(new THREE.BoxGeometry(0.54, 1.28, 0.05), hkHeadBorderMat);
-      backPlate.position.set(0, 3.62 + liftY, -0.02);
+      const cap = new THREE.Mesh(hkPoleCapGeo, hkBasePlinthMat);
+      cap.position.y = 2.40 + upperH + 0.02;
+      g.add(cap);
+
+      // Subtle HK yellow junction ref plate & (on primary near-side poles) yellow pedestrian push-button box
+      const idPlate = new THREE.Mesh(hkIdPlateGeo, hkIdPlateMat);
+      idPlate.position.set(0, 2.05, 0.075);
+      g.add(idPlate);
+      if (role !== 'S') {
+        const pBox = new THREE.Mesh(hkPushBoxGeo, hkPushBoxMat);
+        pBox.position.set(0, 1.15, 0.09);
+        g.add(pBox);
+      }
+
+      // 2. Iconic HK Matte-Black Backing Board with Crisp White Perimeter Border (黑底白幼邊背板)
+      const headCenterY = 3.68 + liftY;
+      const backPlate = new THREE.Mesh(hkBackboardGeo, hkBackboardMats);
+      backPlate.position.set(0, headCenterY, 0.04);
       g.add(backPlate);
-      const tlBox = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.18, 0.34), darkMat);
-      tlBox.position.set(0, 3.62 + liftY, 0.14);
+
+      // 3. Matte-Black 3-Aspect Modular Signal Housing
+      const tlBox = new THREE.Mesh(hkHeadBoxGeo, hkHeadHousingMat);
+      tlBox.position.set(0, headCenterY, 0.21);
       g.add(tlBox);
+
+      // 4. Three 300mm Recessed Flat LED Lenses (Red top, Amber middle, Green/Arrow bottom) + Deep Curved Visors
       [
-        { y: 3.98 + liftY, mat: ctrl.redMat, haloMat: haloRedMat, halos: ctrl.redHalos, isGrn: false },
-        { y: 3.62 + liftY, mat: ctrl.ambMat, haloMat: haloAmbMat, halos: ctrl.ambHalos, isGrn: false },
-        { y: 3.26 + liftY, mat: ctrl.grnMat, haloMat: haloGrnMat, halos: ctrl.grnHalos, isGrn: true }
-      ].forEach((lamp) => {
-        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.142, 10, 10), lamp.mat);
-        bulb.position.set(0, lamp.y, 0.31);
-        g.add(bulb);
-        const halo = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 10), lamp.haloMat);
-        halo.position.set(0, lamp.y, 0.33);
-        halo.visible = false;
-        g.add(halo);
-        lamp.halos.push(halo);
-        if (lamp.isGrn && (aspect === 'L' || aspect === 'R')) {
-          const arrowDisc = new THREE.Mesh(new THREE.CircleGeometry(0.138, 16), getArrowLensMat(aspect));
-          arrowDisc.position.set(0, lamp.y, 0.455);
-          arrowDisc.visible = false;
-          g.add(arrowDisc);
-          lamp.halos.push(arrowDisc);
+        {
+          y: headCenterY + 0.39,
+          unlitMat: ctrl.redMat,
+          litMat: hkLedRedMat,
+          bloomMat: hkBloomRedMat,
+          halos: ctrl.redHalos
+        },
+        {
+          y: headCenterY,
+          unlitMat: ctrl.ambMat,
+          litMat: hkLedAmbMat,
+          bloomMat: hkBloomAmbMat,
+          halos: ctrl.ambHalos
+        },
+        {
+          y: headCenterY - 0.39,
+          unlitMat: ctrl.grnMat,
+          litMat: aspect === 'L' ? hkLedArrowLMat : (aspect === 'R' ? hkLedArrowRMat : hkLedGrnMat),
+          bloomMat: hkBloomGrnMat,
+          halos: ctrl.grnHalos
         }
-        // Sun visor hood above each aspect lens
-        const visor = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.035, 0.17), darkMat);
-        visor.position.set(0, lamp.y + 0.145, 0.37);
+      ].forEach((lamp) => {
+        // Matte black circular lens bezel + dark smoked-glass unlit lens
+        const bezel = new THREE.Mesh(hkBezelGeo, hkVisorMat);
+        bezel.position.set(0, lamp.y, 0.364);
+        g.add(bezel);
+        const unlit = new THREE.Mesh(hkLensGeo, lamp.unlitMat);
+        unlit.position.set(0, lamp.y, 0.363);
+        g.add(unlit);
+
+        // High-visibility lit HK LED lens + soft additive optical bloom (toggled cleanly by updateTrafficSignals)
+        const lit = new THREE.Mesh(hkLitLensGeo, lamp.litMat);
+        lit.position.set(0, lamp.y, 0.367);
+        lit.visible = false;
+        g.add(lit);
+        lamp.halos.push(lit);
+
+        const bloom = new THREE.Mesh(hkBloomGeo, lamp.bloomMat);
+        bloom.position.set(0, lamp.y, 0.395);
+        bloom.visible = false;
+        g.add(bloom);
+        lamp.halos.push(bloom);
+
+        // Deep curved HK horseshoe sun visor hood wrapping cleanly over the top & sides of the lens
+        const visor = new THREE.Mesh(hkCurvedVisorGeo, hkVisorMat);
+        visor.position.set(0, lamp.y + 0.008, 0.48);
         g.add(visor);
       });
+
       roadGroup.add(g);
     };
 
@@ -9140,7 +9296,7 @@
           roadGroup.add(brd);
         });
       }
-      // Simplified non-CSDI routes keep live corner traffic lights strictly outside the kerb + aligned white stop line
+      // Simplified non-CSDI routes keep live 4-corner HK traffic lights (前左/前右/後左/後右) strictly outside the kerb + aligned white stop line
       if (!useCsdi) {
         const tlx = entry.x - entry.rx * (entry.halfW + 1.9) - entry.tx * 2.8;
         const tlz = entry.z - entry.rz * (entry.halfW + 1.9) - entry.tz * 2.8;
@@ -9149,7 +9305,18 @@
           ctrl.stopX = entry.x - entry.tx * 2.8;
           ctrl.stopZ = entry.z - entry.tz * 2.8;
           ctrl.stopDist = Math.max(0, (entry.dist || 0) - 2.8);
-          addHkTrafficSignal(tlx, tlz, entry, ctrl);
+          addHkTrafficSignal(tlx, tlz, entry, ctrl, 'P', 'C');
+          // Near-Right (前右) + Far-Left (後左) + Far-Right (後右) HK poles whenever strictly off-road
+          const extraSlots = [
+            [entry.x + entry.rx * (entry.halfW + 1.9) - entry.tx * 2.8, entry.z + entry.rz * (entry.halfW + 1.9) - entry.tz * 2.8, 'P'],
+            [entry.x - entry.rx * (entry.halfW + 2.0) + entry.tx * 16.0, entry.z - entry.rz * (entry.halfW + 2.0) + entry.tz * 16.0, 'S'],
+            [entry.x + entry.rx * (entry.halfW + 2.0) + entry.tx * 16.0, entry.z + entry.rz * (entry.halfW + 2.0) + entry.tz * 16.0, 'S']
+          ];
+          extraSlots.forEach(([ex, ez, erole]) => {
+            if (!isInsideCutout(ex, ez, 2.0) && !isTooCloseToAnyRoad(ex, ez, 0.95)) {
+              addHkTrafficSignal(ex, ez, entry, ctrl, erole, 'C');
+            }
+          });
           const lb = getLaneBounds(entry);
           const fwdW = (entry.fwdLanes || entry.nLanes) * (lb.w / entry.nLanes);
           const sL = lb.l + 0.16;
@@ -9243,11 +9410,22 @@
         ctrl.stopZ = tdSig.sz;
         ctrl.stopDist = sigSt.dist;
 
-        // Place every official surveyed Primary ('P') & Far-Side Secondary ('S') traffic light pole
+        // Place every 4-corner HK Primary ('P' 前左/前右) & Far-Side Secondary ('S' 後左/後右) traffic light pole
         const poles = tdSig.poles || [];
         for (let pi = 0; pi < poles.length; pi++) {
           const pl = poles[pi];
-          addHkTrafficSignal(pl[0], pl[1], sigSt, ctrl, pl[2] || 'P', pl[3] || 'C');
+          let px = pl[0];
+          let pz = pl[1];
+          const sideSgn = pl[4] === 'L' ? -1 : (pl[4] === 'R' ? 1 : (((px - sigSt.x) * sigSt.rx + (pz - sigSt.z) * sigSt.rz) < 0 ? -1 : 1));
+          // Safety guard against locally widened CSDI kerb refinements: nudge laterally off asphalt if needed
+          if (isTooCloseToAnyRoad(px, pz, 0.38)) {
+            for (const step of [0.45, 0.90, 1.35, 1.85]) {
+              const nx = px + sigSt.rx * sideSgn * step;
+              const nz = pz + sigSt.rz * sideSgn * step;
+              if (!isTooCloseToAnyRoad(nx, nz, 0.38)) { px = nx; pz = nz; break; }
+            }
+          }
+          addHkTrafficSignal(px, pz, sigSt, ctrl, pl[2] || 'P', pl[3] || 'C');
         }
 
         // Paint the exact surveyed HK 0.48m white stop bar synced 1:1 with red-light detection
