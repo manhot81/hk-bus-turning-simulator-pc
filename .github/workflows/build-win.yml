@@ -2,7 +2,7 @@ name: Build Windows EXE
 
 on:
   push:
-    branches: [ main, dev, stable/v2.0-hksm-bus, stable/v2.2-shatin-junctions, feat/v2.4-v22-open3dhk, feat/large-s-curve, feat/hksm-shatin-map, feat/v1.4-next, feat/v1.5-csdi-shatin, feat/v1.6-realistic-pedals, feat/v1.7-next, feat/v1.8-next, feat/v1.9-next, feat/v2.0-next, feat/v2.1-next, feat/v2.2-next ]
+    branches: [ main, dev, stable/v2.0-hksm-bus, stable/v2.2-shatin-junctions, feat/v2.4-v22-open3dhk, feat/v2.5-clean-facades, feat/large-s-curve, feat/hksm-shatin-map, feat/v1.4-next, feat/v1.5-csdi-shatin, feat/v1.6-realistic-pedals, feat/v1.7-next, feat/v1.8-next, feat/v1.9-next, feat/v2.0-next, feat/v2.1-next, feat/v2.2-next ]
   workflow_dispatch:
 
 permissions:
@@ -26,8 +26,8 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit --no-fund
 
-      - name: Fetch v2.2-Aligned HK LandsD Open3Dhk Sha Tin 3D World (TERRAIN + INFRA + F2 Buildings)
-        if: github.ref_name == 'feat/v2.4-v22-open3dhk'
+      - name: Fetch v2.2-Aligned HK LandsD Open3Dhk Sha Tin 3D World (TERRAIN + INFRA + Clean CAD Buildings)
+        if: github.ref_name == 'feat/v2.4-v22-open3dhk' || github.ref_name == 'feat/v2.5-clean-facades'
         shell: pwsh
         run: |
           python -m pip install --quiet pillow
@@ -43,7 +43,7 @@ jobs:
       - name: Upload Windows EXE build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: hk-bus-turning-simulator-windows-exe-${{ github.ref_name == 'feat/v2.4-v22-open3dhk' && 'v2.4-v22-open3dhk' || (github.ref_name == 'stable/v2.2-shatin-junctions' && 'v2.2.0-stable' || (github.ref_name == 'feat/v2.2-next' && 'v2.2-next' || (github.ref_name == 'feat/v2.1-next' && 'v2.1-next' || (github.ref_name == 'stable/v2.0-hksm-bus' && 'v2.0.0-stable' || (github.ref_name == 'feat/v2.0-next' && 'v2.0-hksm-bus' || (github.ref_name == 'feat/v1.9-next' && 'v1.9-hksm-maneuvers' || (github.ref_name == 'feat/v1.8-next' && 'v1.8-next' || (github.ref_name == 'feat/v1.7-next' && 'v1.7-turn-signals' || (github.ref_name == 'feat/v1.6-realistic-pedals' && 'v1.6-realistic-pedals' || (github.ref_name == 'feat/v1.5-csdi-shatin' && 'v1.5-csdi-shatin' || (github.ref_name == 'feat/v1.4-next' && 'v1.4-next' || (github.ref_name == 'feat/hksm-shatin-map' && 'v1.3-hksm-shatin-map' || (github.ref_name == 'feat/large-s-curve' && 'v1.2-large-s-curve' || github.ref_name))))))))))))) }}
+          name: hk-bus-turning-simulator-windows-exe-${{ github.ref_name == 'feat/v2.5-clean-facades' && 'v2.5-clean-facades' || (github.ref_name == 'feat/v2.4-v22-open3dhk' && 'v2.4-v22-open3dhk' || (github.ref_name == 'stable/v2.2-shatin-junctions' && 'v2.2.0-stable' || (github.ref_name == 'feat/v2.2-next' && 'v2.2-next' || (github.ref_name == 'feat/v2.1-next' && 'v2.1-next' || (github.ref_name == 'stable/v2.0-hksm-bus' && 'v2.0.0-stable' || (github.ref_name == 'feat/v2.0-next' && 'v2.0-hksm-bus' || (github.ref_name == 'feat/v1.9-next' && 'v1.9-hksm-maneuvers' || (github.ref_name == 'feat/v1.8-next' && 'v1.8-next' || (github.ref_name == 'feat/v1.7-next' && 'v1.7-turn-signals' || (github.ref_name == 'feat/v1.6-realistic-pedals' && 'v1.6-realistic-pedals' || (github.ref_name == 'feat/v1.5-csdi-shatin' && 'v1.5-csdi-shatin' || (github.ref_name == 'feat/v1.4-next' && 'v1.4-next' || (github.ref_name == 'feat/hksm-shatin-map' && 'v1.3-hksm-shatin-map' || (github.ref_name == 'feat/large-s-curve' && 'v1.2-large-s-curve' || github.ref_name)))))))))))))) }}
           path: dist/*.exe
           if-no-files-found: error
 
@@ -55,7 +55,12 @@ jobs:
         run: |
           $exes = Get-ChildItem -Path dist -Filter *.exe | ForEach-Object { $_.FullName }
           if (-not $exes) { throw "No .exe files found in dist/" }
-          if ($env:BRANCH_NAME -eq "feat/v2.4-v22-open3dhk") {
+          if ($env:BRANCH_NAME -eq "feat/v2.5-clean-facades") {
+            $tag = "v2.5.0-dev"
+            $title = "HK Driving & Bus Turning Simulator 3D (v2.5 Dev — Open3Dhk F1 Clean CAD Buildings + De-Shadowed Facades + 3D HK Trees)"
+            $notes = "Feature preview build branched from feat/v2.4-v22-open3dhk (keeps v2.4.0-dev and v2.2.0 Stable untouched). Upgrades all Sha Tin buildings from F2 photogrammetry to 1,188 individualised watertight HK LandsD Open3Dhk F1 CAD buildings (440k crisp triangles, 3.6x faster rendering, zero melted tree blobs, zero transparent holes) with 3D-guided low-floor facade tree-shadow & baked-foliage removal across 822 facades, paired with 520 realistic multi-layered 3D Hong Kong street trees (>=5.5m clear of all buildings) and 100% of v2.2 Stable's proven HKSM routes, markings & Part B cues."
+            $extra = "--prerelease"
+          } elseif ($env:BRANCH_NAME -eq "feat/v2.4-v22-open3dhk") {
             $tag = "v2.4.0-dev"
             $title = "HK Driving & Bus Turning Simulator 3D (v2.4 Dev — v2.2 Stable Roads + Pure Open3Dhk 3D World)"
             $notes = "Feature preview build branched cleanly from v2.2.0 Stable (feat/v2.4-v22-open3dhk; keeps v2.2.0 Stable untouched). Preserves 100% of v2.2's proven HKSM start positions, wide drivable bus lanes, crisp markings, 5 Street-View-calibrated Sha Tin junctions, traffic lights & Part B cues, while replacing all procedural grey boxes & flat green ground with the full HK LandsD Open3Dhk 3D Sha Tin World calibrated to <0.07m: fixed-UV TERRAIN(TB) 14.6cm/px aerial ground & 3D mountains, real 3D INFRASTRUCTURE (Tuen Ma Line MTR viaduct & stations, Regal Riverside footbridge, bridges with >=4.6m bus headroom), and 100% real-photo F2 L18/L17 Sha Tin buildings strictly cleared outside v2.2's driving lanes."

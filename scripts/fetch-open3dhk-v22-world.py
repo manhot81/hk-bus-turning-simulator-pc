@@ -36,7 +36,7 @@ import urllib.request
 import zlib
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-PIL_SEM = threading.Semaphore(2)
+PIL_SEM = threading.Semaphore(4)
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -44,7 +44,7 @@ if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 try:
-    from PIL import Image, ImageEnhance
+    from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter
     Image.MAX_IMAGE_PIXELS = 120_000_000
 except ImportError:
     print("Warning: Pillow (PIL) not installed; skipping Open3Dhk v2.2 world fetch.", flush=True)
@@ -79,7 +79,7 @@ G_MAX_Z = 1480.0
 G_W = int(round((G_MAX_X - G_MIN_X) / G_STEP)) + 1
 G_H = int(round((G_MAX_Z - G_MIN_Z) / G_STEP)) + 1
 
-# LOD & texture budgets (tuned for crisp driving scenery + ~170MB offline bundle)
+# LOD & texture budgets (tuned for crisp driving scenery + compact offline bundle)
 TERRAIN_PATCH_NX = 5
 TERRAIN_PATCH_NZ = 4
 TERRAIN_CLOSE_M = 115.0
@@ -95,6 +95,19 @@ INFRA_MAX_BIN_BYTES = 3500000
 INFRA_MAX_IMG_BYTES = 4000000
 INFRA_TEX_MAX = 512
 INFRA_Q = 72
+
+# Open3Dhk F1 Individualised CAD Buildings (clean watertight 3D architecture, zero melted trees!)
+F1_BLDG_CLOSE_M = 95.0
+F1_BLDG_MID_M = 175.0
+F1_BLDG_MAX_DIST_M = 240.0
+F1_BLDG_TEX_CLOSE = 1024
+F1_BLDG_TEX_MID = 512
+F1_BLDG_TEX_FAR = 256
+F1_BLDG_Q_CLOSE = 80
+F1_BLDG_Q_MID = 74
+F1_BLDG_Q_FAR = 68
+F1_BLDG_MAX_BIN_BYTES = 4500000
+F1_BLDG_MAX_IMG_BYTES = 18000000
 
 L18_DIST_M = 65.0
 L17_DIST_M = 135.0
@@ -1731,10 +1744,419 @@ def extract_real_street_trees(all_terrain, sample_ground, sample_road_ref, sampl
     return chosen
 
 
+# ---------------------------------------------------------------------------
+# LAYER 3 (v2.5): Open3Dhk F1 Individualised Clean CAD Buildings +
+#                 3D-Guided Low-Floor Facade Tree-Shadow & Foliage De-Occlusion
+# ---------------------------------------------------------------------------
+def clean_f1_building_texture(im, prim_list):
+    """
+    Remove baked-in aerial tree foliage projections & dark tree shadows from low-floor
+    building facade textures (y < 14.5m) on clean Open3Dhk F1 architectural panels.
+      - Learns each building's real clean upper-wall RGB per compass direction (+X/-X/+Z/-Z).
+      - Leaves all upper floors (y >= 14.5m), rooftops, signage & crisp windows 100% untouched.
+      - Preserves subtle high-frequency concrete/masonry grain so repaired lower walls look real.
+      - Zero mesh cutting -> 100% solid watertight buildings, zero transparent holes.
+    """
+    if im.mode != "RGB":
+        im = im.convert("RGB")
+    w, h = im.size
+    if w < 32 or h < 32:
+        return im, 0
+
+    mw = min(256, w)
+    mh = min(256, h)
+    im_s = im.resize((mw, mh), Image.BILINEAR) if (mw != w or mh != h) else im
+    raw_s = im_s.tobytes()
+
+    q_samples = [[], [], [], []]
+    q_samples_low = [[], [], [], []]
+    low_wall_tris = []
+
+    for verts, uvs, idxs in prim_list:
+        for t in range(0, len(idxs) - 2, 3):
+            i0, i1, i2 = idxs[t], idxs[t + 1], idxs[t + 2]
+            v0, v1, v2 = verts[i0], verts[i1], verts[i2]
+            e1x, e1y, e1z = v1[0] - v0[0], v1[1] - v0[1], v1[2] - v0[2]
+            e2x, e2y, e2z = v2[0] - v0[0], v2[1] - v0[1], v2[2] - v0[2]
+            nx = e1y * e2z - e1z * e2y
+            ny = e1z * e2x - e1x * e2z
+            nz = e1x * e2y - e1y * e2x
+            nlen2 = nx * nx + ny * ny + nz * nz
+            if nlen2 < 1e-9:
+                continue
+            if abs(ny) / math.sqrt(nlen2) > 0.50:
+                continue
+            q = (0 if nx >= 0 else 1) if abs(nx) >= abs(nz) else (2 if nz >= 0 else 3)
+
+            y_mean = (v0[1] + v1[1] + v2[1]) / 3.0
+            y_min = min(v0[1], v1[1], v2[1])
+            u0, wv0 = uvs[i0]
+            u1, wv1 = uvs[i1]
+            u2, wv2 = uvs[i2]
+
+            if y_mean < 14.5 and y_min < 12.5:
+                p0 = (max(0, min(mw - 1, int((u0 % 1.0 if (u0 < 0 or u0 > 1) else u0) * mw))),
+                      max(0, min(mh - 1, int((wv0 % 1.0 if (wv0 < 0 or wv0 > 1) else wv0) * mh))))
+                p1 = (max(0, min(mw - 1, int((u1 % 1.0 if (u1 < 0 or u1 > 1) else u1) * mw))),
+                      max(0, min(mh - 1, int((wv1 % 1.0 if (wv1 < 0 or wv1 > 1) else wv1) * mh))))
+                p2 = (max(0, min(mw - 1, int((u2 % 1.0 if (u2 < 0 or u2 > 1) else u2) * mw))),
+                      max(0, min(mh - 1, int((wv2 % 1.0 if (wv2 < 0 or wv2 > 1) else wv2) * mh))))
+                if max(abs(p1[0] - p0[0]), abs(p2[0] - p0[0])) < mw * 0.65 and max(abs(p1[1] - p0[1]), abs(p2[1] - p0[1])) < mh * 0.65:
+                    low_wall_tris.append((q, (p0, p1, p2)))
+
+            uc = (u0 + u1 + u2) / 3.0
+            vc = (wv0 + wv1 + wv2) / 3.0
+            if uc < 0.0 or uc > 1.0:
+                uc = uc % 1.0
+            if vc < 0.0 or vc > 1.0:
+                vc = vc % 1.0
+            px = min(mw - 1, max(0, int(uc * mw)))
+            py = min(mh - 1, max(0, int(vc * mh)))
+            k = (py * mw + px) * 3
+            r, g, b = raw_s[k], raw_s[k + 1], raw_s[k + 2]
+            lum = (77 * r + 150 * g + 29 * b) >> 8
+            is_leaf = g < 185 and b < 138 and (g - b) >= 7 and g >= r - 4 and (2 * g - r - b) >= 9
+            if lum >= 98 and not is_leaf:
+                if y_mean >= 10.5:
+                    q_samples[q].append((r, g, b))
+                elif y_mean >= 3.0:
+                    q_samples_low[q].append((r, g, b))
+
+    if not low_wall_tris:
+        return im, 0
+
+    def median_rgb(lst):
+        if not lst:
+            return None
+        m = len(lst) // 2
+        return (sorted(c[0] for c in lst)[m], sorted(c[1] for c in lst)[m], sorted(c[2] for c in lst)[m])
+
+    all_up = [c for s in q_samples for c in s]
+    all_lo = [c for s in q_samples_low for c in s]
+    fallback_rgb = median_rgb(all_up) or median_rgb(all_lo)
+    if fallback_rgb is None:
+        return im, 0
+
+    q_rgb = [
+        (median_rgb(q_samples[q]) if len(q_samples[q]) >= 3 else (
+            median_rgb(q_samples_low[q]) if len(q_samples_low[q]) >= 4 else fallback_rgb
+        )) or fallback_rgb
+        for q in range(4)
+    ]
+
+    low_mask_s = Image.new("L", (mw, mh), 0)
+    wall_ref_s = Image.new("RGB", (mw, mh), fallback_rgb)
+    dm = ImageDraw.Draw(low_mask_s)
+    dr = ImageDraw.Draw(wall_ref_s)
+    for q, poly in low_wall_tris:
+        dm.polygon(poly, fill=255)
+        dr.polygon(poly, fill=q_rgb[q])
+
+    low_mask_s = low_mask_s.filter(ImageFilter.MaxFilter(3))
+    m_bytes = low_mask_s.tobytes()
+    ref_bytes = wall_ref_s.tobytes()
+
+    n_px = mw * mh
+    fol_buf = bytearray(n_px)
+    shad_buf = bytearray(n_px)
+    fol_count = 0
+
+    for i in range(n_px):
+        if m_bytes[i] == 0:
+            continue
+        k = i * 3
+        r, g, b = raw_s[k], raw_s[k + 1], raw_s[k + 2]
+        rw, gw, bw = ref_bytes[k], ref_bytes[k + 1], ref_bytes[k + 2]
+        lum = (77 * r + 150 * g + 29 * b) >> 8
+        lum_w = (77 * rw + 150 * gw + 29 * bw) >> 8
+        ex_g = 2 * g - r - b
+
+        if g < 185 and b < 138 and (g - b) >= 7 and g >= r - 4 and ex_g >= 9:
+            fol_buf[i] = 248
+            fol_count += 1
+        elif g < 172 and b < 128 and (g - b) >= 5 and g >= r - 3 and ex_g >= 6 and lum < (lum_w * 238) >> 8:
+            fol_buf[i] = 195
+            fol_count += 1
+        elif lum_w >= 112 and lum < (lum_w * 194) >> 8 and b <= r + 5:
+            shad_buf[i] = 235 if lum < (lum_w * 150) >> 8 else 172
+
+    if fol_count < 6:
+        return im, 0
+
+    # Dilate foliage mask by ~12px at 256px (~48px at 1024px) to couple adjacent tree shadows & trunks
+    fol_near = Image.frombytes("L", (mw, mh), bytes(fol_buf)).filter(ImageFilter.MaxFilter(9)).filter(ImageFilter.MaxFilter(9))
+    fn_bytes = fol_near.tobytes()
+
+    alpha_buf = bytearray(n_px)
+    repaired = 0
+    for i in range(n_px):
+        if m_bytes[i] == 0:
+            continue
+        a = fol_buf[i]
+        if shad_buf[i] > a and fn_bytes[i] > 0:
+            a = shad_buf[i]
+        if a > 0:
+            alpha_buf[i] = a
+            repaired += 1
+
+    if repaired < 6:
+        return im, 0
+
+    alpha_s = Image.frombytes("L", (mw, mh), bytes(alpha_buf)).filter(ImageFilter.GaussianBlur(radius=1.8))
+    alpha_s = ImageChops.multiply(alpha_s, low_mask_s)
+
+    alpha_full = alpha_s.resize((w, h), Image.BILINEAR) if (mw != w or mh != h) else alpha_s
+    wall_ref_full = wall_ref_s.resize((w, h), Image.BILINEAR) if (mw != w or mh != h) else wall_ref_s
+
+    blur_im = im.filter(ImageFilter.GaussianBlur(radius=4.0))
+    hi_pos = ImageChops.subtract(im, blur_im, scale=3, offset=0)
+    hi_neg = ImageChops.subtract(blur_im, im, scale=3, offset=0)
+    clean_wall = ImageChops.subtract(ImageChops.add(wall_ref_full, hi_pos), hi_neg)
+
+    alpha_capped = alpha_full.point(lambda v: (v * 234) >> 8)
+    out_im = Image.composite(clean_wall, im, alpha_capped)
+    return out_im, repaired
+
+
+def fetch_f1_buildings_for_sheet(sheet_info, dist_to_route, dist_beyond_road_edge, sample_road_ref, sample_seat_delta):
+    """
+    Fetch Open3Dhk F1 individualised CAD BUILDING/*.gltf models within 240m of exam routes,
+    seat them flush onto rendered TERRAIN(TB) (-0.22m embed), and run 3D-guided low-floor
+    tree-shadow & baked-foliage de-occlusion on every building facade texture.
+    """
+    ts0 = time.time()
+    sno, zurl, _, _, _, _ = sheet_info
+    _, entries = read_zip_directory(zurl)
+    client = RangeHttpClient(zurl)
+    out_bldgs = []
+    tot_tris = 0
+    cleaned_tex = 0
+    dl_bytes = 0
+
+    try:
+        # 1. Select BUILDING/*.gltf within F1_BLDG_MAX_DIST_M of exam routes
+        selected = []  # (d_route, gltf_name, prefix, folder)
+        for k in entries:
+            if not (k.startswith("BUILDING/") and k.endswith(".gltf")):
+                continue
+            folder = k.split("/")[1]
+            bin_guess = k[:-5] + ".bin"
+            if bin_guess in entries and entries[bin_guess][3] > F1_BLDG_MAX_BIN_BYTES:
+                continue
+            d_est = 0.0
+            if len(folder) >= 11 and folder[0] == "B" and folder[1:11].isdigit():
+                ae = 800000.0 + int(folder[1:6])
+                an = 800000.0 + int(folder[6:11])
+                alx, alz = hk_to_v22(ae, an)
+                d_est = dist_to_route(alx, alz, F1_BLDG_MAX_DIST_M + 45.0)
+                if d_est > F1_BLDG_MAX_DIST_M + 35.0:
+                    continue
+            selected.append((d_est, k, k.rsplit("/", 1)[0] + "/", folder))
+
+        if not selected:
+            return sno, [], 0, 0
+
+        # 2. Collect all needed ZIP entries (.gltf, .bin, images) for coalesced Range download
+        needed_keys = set()
+        for _, gname, prefix, _ in selected:
+            needed_keys.add(gname)
+            for ek in entries:
+                if ek.startswith(prefix) and not ek.endswith("/"):
+                    if entries[ek][3] <= F1_BLDG_MAX_IMG_BYTES:
+                        needed_keys.add(ek)
+
+        sorted_keys = sorted(needed_keys, key=lambda kk: entries[kk][0])
+        spans, cur_span, s_start, s_end = [], [], 0, 0
+        for kk in sorted_keys:
+            lh_off, _, comp_sz, _ = entries[kk]
+            e_end = lh_off + 30 + len(kk) + 256 + comp_sz
+            if not cur_span:
+                cur_span, s_start, s_end = [kk], lh_off, e_end
+            elif lh_off - s_end <= 98304 and (e_end - s_start) <= 8_388_608:
+                cur_span.append(kk)
+                if e_end > s_end:
+                    s_end = e_end
+            else:
+                spans.append((s_start, s_end, cur_span))
+                cur_span, s_start, s_end = [kk], lh_off, e_end
+        if cur_span:
+            spans.append((s_start, s_end, cur_span))
+
+        # Extract needed files into per-folder cache & process folder immediately as spans stream in
+        folder_need = {}
+        folder_meta = {}
+        for d_est, gname, prefix, folder in selected:
+            fkeys = {ek for ek in needed_keys if ek.startswith(prefix)}
+            folder_need[prefix] = fkeys
+            folder_meta[prefix] = (d_est, gname, folder)
+        folder_data = {}
+
+        def process_folder(prefix, fbufs):
+            nonlocal tot_tris, cleaned_tex
+            _d_est, gname, folder = folder_meta[prefix]
+            if gname not in fbufs:
+                return
+            g = json.loads(fbufs[gname])
+            nodes = g.get("nodes") or []
+            mat = nodes[0].get("matrix", [1,0,0,0, 0,0,-1,0, 0,1,0,0, 0,0,0,1]) if nodes else [1,0,0,0, 0,0,-1,0, 0,1,0,0, 0,0,0,1]
+            cx_e, cy_mpd, cz_neg_n = mat[12], mat[13], mat[14]
+            lx0, lz0 = hk_to_v22(cx_e, -cz_neg_n)
+            d_route = dist_to_route(lx0, lz0, F1_BLDG_MAX_DIST_M + 10.0)
+            if d_route > F1_BLDG_MAX_DIST_M:
+                return
+
+            bufs_meta = g.get("buffers") or []
+            if not bufs_meta:
+                return
+            b_uri = prefix + bufs_meta[0].get("uri", "")
+            b_raw = fbufs.get(b_uri)
+            if not b_raw:
+                return
+
+            if d_route <= F1_BLDG_CLOSE_M:
+                tex_max, jpg_q = F1_BLDG_TEX_CLOSE, F1_BLDG_Q_CLOSE
+            elif d_route <= F1_BLDG_MID_M:
+                tex_max, jpg_q = F1_BLDG_TEX_MID, F1_BLDG_Q_MID
+            else:
+                tex_max, jpg_q = F1_BLDG_TEX_FAR, F1_BLDG_Q_FAR
+
+            imgs_meta = g.get("images", [])
+            texs_meta = g.get("textures", [])
+            mats_meta = g.get("materials", [])
+
+            raw_prims = []  # (verts_w, uvs_w, idx_r, img_uri)
+            xs_all, zs_all, ys_all = [], [], []
+            for mesh in g.get("meshes", []):
+                for prim in mesh.get("primitives", []):
+                    attrs = prim.get("attributes", {})
+                    if "POSITION" not in attrs:
+                        continue
+                    pos_r = read_accessor_vec(g, b_raw, attrs["POSITION"])
+                    uv_r = read_accessor_vec(g, b_raw, attrs["TEXCOORD_0"]) if "TEXCOORD_0" in attrs else [(0.5, 0.5)] * len(pos_r)
+                    idx_r = read_accessor_vec(g, b_raw, prim["indices"]) if "indices" in prim else list(range(len(pos_r)))
+                    if not pos_r or not idx_r:
+                        continue
+                    verts_w = []
+                    for vx, vy, vz in pos_r:
+                        lx, lz = hk_to_v22(vx + cx_e, vy - cz_neg_n)
+                        h_mpd = vz + cy_mpd
+                        y_seat = (h_mpd - sample_road_ref(lx, lz)) + sample_seat_delta(lx, lz) - 0.22
+                        verts_w.append((lx, y_seat, lz))
+                        xs_all.append(lx); ys_all.append(y_seat); zs_all.append(lz)
+
+                    img_uri = None
+                    mi = prim.get("material")
+                    if mi is not None and mi < len(mats_meta):
+                        bct = mats_meta[mi].get("pbrMetallicRoughness", {}).get("baseColorTexture")
+                        if bct is not None and bct["index"] < len(texs_meta):
+                            si = texs_meta[bct["index"]].get("source")
+                            if si is not None and si < len(imgs_meta):
+                                cand = prefix + imgs_meta[si].get("uri", "")
+                                if cand in fbufs:
+                                    img_uri = cand
+                    raw_prims.append((verts_w, uv_r, idx_r, img_uri))
+
+            if not raw_prims or not xs_all:
+                return
+            cx_m = (min(xs_all) + max(xs_all)) * 0.5
+            cz_m = (min(zs_all) + max(zs_all)) * 0.5
+            max_y_m = max(ys_all)
+            min_y_m = min(ys_all)
+            if (max_y_m - min_y_m) < 1.8:
+                return
+            # Safety guard: skip tiny roadside sheds sitting directly inside a widened v2.2 carriageway
+            if max_y_m < 6.0 and dist_beyond_road_edge(cx_m, cz_m, 2.0) <= 0.0:
+                return
+
+            # Group primitives by image URI -> resize + 3D-guided tree-shadow de-occlusion once per image
+            prims_by_img = {}
+            for vw, uw, ir, iuri in raw_prims:
+                prims_by_img.setdefault(iuri, []).append((vw, uw, ir))
+
+            encoded_imgs = {}
+            for iuri, plist in prims_by_img.items():
+                if iuri is None:
+                    im_c = Image.new("RGB", (8, 8), (182, 184, 186))
+                    bo = io.BytesIO()
+                    im_c.save(bo, format="JPEG", quality=75)
+                    encoded_imgs[None] = bo.getvalue()
+                    continue
+                with PIL_SEM:
+                    im = Image.open(io.BytesIO(fbufs[iuri]))
+                    if im.mode != "RGB":
+                        im = im.convert("RGB")
+                    iw, ih = im.size
+                    if max(iw, ih) > tex_max:
+                        sc = tex_max / float(max(iw, ih))
+                        im = im.resize((max(8, int(round(iw * sc))), max(8, int(round(ih * sc)))), Image.BILINEAR)
+                    im_clean, rep = clean_f1_building_texture(im, plist)
+                    if rep > 0:
+                        cleaned_tex += 1
+                    bo = io.BytesIO()
+                    im_clean.save(bo, format="JPEG", quality=jpg_q)
+                    im.close()
+                    if im_clean is not im:
+                        im_clean.close()
+                    encoded_imgs[iuri] = bo.getvalue()
+
+            out_prims = []
+            for vw, uw, ir, iuri in raw_prims:
+                out_prims.append({
+                    "verts": vw,
+                    "uvs": uw,
+                    "indices": ir,
+                    "img_bytes": encoded_imgs[iuri],
+                })
+                tot_tris += len(ir) // 3
+
+            if out_prims:
+                out_bldgs.append({
+                    "name": f"B_{sno}_{folder}",
+                    "cx": cx_m,
+                    "cz": cz_m,
+                    "prims": out_prims,
+                })
+
+        for sp_start, sp_end, sp_keys in spans:
+            chunk_buf = client.fetch_range(sp_start, sp_end)
+            dl_bytes += len(chunk_buf)
+            touched = set()
+            for kk in sp_keys:
+                lh_off, comp_m, comp_sz, _ = entries[kk]
+                rel = lh_off - sp_start
+                ln, lx = struct.unpack_from("<HH", chunk_buf, rel + 26)
+                data = chunk_buf[rel + 30 + ln + lx : rel + 30 + ln + lx + comp_sz]
+                raw = zlib.decompress(data, -15) if comp_m == 8 else data
+                pref = kk.rsplit("/", 1)[0] + "/"
+                if pref in folder_need:
+                    folder_data.setdefault(pref, {})[kk] = raw
+                    touched.add(pref)
+            del chunk_buf
+            for pref in touched:
+                if len(folder_data[pref]) >= len(folder_need[pref]):
+                    fbufs = folder_data.pop(pref)
+                    process_folder(pref, fbufs)
+                    del fbufs
+
+        for pref, fbufs in list(folder_data.items()):
+            process_folder(pref, fbufs)
+        folder_data.clear()
+
+        print(
+            f"  [F1-BLDG {sno}] {len(out_bldgs)} clean CAD buildings, {tot_tris:,} tris, "
+            f"{cleaned_tex} facades de-shadowed ({dl_bytes/1048576:.1f} MB) in {time.time()-ts0:.1f}s",
+            flush=True,
+        )
+        return sno, out_bldgs, tot_tris, cleaned_tex
+    finally:
+        client.close()
+
+
 def main():
     t0 = time.time()
     v3_cache_dir = None
     skip_f2 = "--skip-f2" in sys.argv
+    use_f2 = "--use-f2" in sys.argv
     if "--v3-cache-dir" in sys.argv:
         idx = sys.argv.index("--v3-cache-dir")
         if idx + 1 < len(sys.argv):
@@ -1746,11 +2168,11 @@ def main():
     print(f"    Loaded {len(rpts)} v2.2 route samples & {len(polys_v22)} footprints.", flush=True)
 
     print("2/4 Building v2.2-aligned Open3Dhk TERRAIN(TB) (fixed orthographic UVs) & INFRASTRUCTURE...", flush=True)
+    f1_sheets = query_sheets(F1_QUERY_URL, "Format_glTF", rpts, margin_m=20.0)
     if v3_cache_dir and os.path.isdir(v3_cache_dir):
         all_terrain, all_infra, g_accs = load_v3_cache_reprojected(v3_cache_dir)
         n_sheets = len(g_accs)
     else:
-        f1_sheets = query_sheets(F1_QUERY_URL, "Format_glTF", rpts, margin_m=20.0)
         n_sheets = len(f1_sheets)
         print(f"    Found {n_sheets} core Sha Tin Open3Dhk F1 sheets: {[s[0] for s in f1_sheets]}", flush=True)
         all_terrain, all_infra, g_accs = [], [], []
@@ -1787,9 +2209,38 @@ def main():
     gc.collect()
 
     bldg_chunks, bldg_bytes = [], 0
-    n_bldg, tot_kept, tot_drop, tot_tree_drop = 0, 0, 0, 0
+    n_bldg, tot_kept, tot_drop, tot_tree_drop, tot_deshadowed = 0, 0, 0, 0, 0
 
-    if not skip_f2:
+    if not skip_f2 and not use_f2:
+        print(f"3/4 Fetching Open3Dhk F1 clean individualised CAD buildings across {len(f1_sheets)} sheets (with 3D facade de-shadowing)...", flush=True)
+        all_bldgs = []
+        with ThreadPoolExecutor(max_workers=10) as ex:
+            futs = [
+                ex.submit(
+                    fetch_f1_buildings_for_sheet,
+                    s,
+                    dist_to_route,
+                    dist_beyond_road_edge,
+                    sample_road_ref,
+                    sample_seat_delta,
+                )
+                for s in f1_sheets
+            ]
+            for f in as_completed(futs):
+                _sno, b_list, b_tris, b_clean = f.result()
+                all_bldgs.extend(b_list)
+                tot_kept += b_tris
+                tot_deshadowed += b_clean
+
+        n_bldg = len(all_bldgs)
+        print(
+            f"4/4 Packing {n_bldg} clean watertight F1 CAD buildings ({tot_kept:,} tris; {tot_deshadowed} facades de-shadowed)...",
+            flush=True,
+        )
+        bldg_chunks, bldg_bytes = chunk_and_write(all_bldgs, "open3dhk-v22-bldg", double_sided=True)
+        del all_bldgs
+        gc.collect()
+    elif not skip_f2 and use_f2:
         print("3/4 Planning & fetching Open3Dhk F2 L18/L17 pure building photogrammetry (tree-stripped)...", flush=True)
         f2_sheets = query_sheets(F2_QUERY_URL, "Format_3D_Tiles", rpts, margin_m=25.0)
         by_sheet = {}
@@ -1831,7 +2282,7 @@ def main():
 
     total_mb = round((terrain_bytes + infra_bytes + bldg_bytes) / 1048576.0, 2)
     manifest = {
-        "source": "HK Lands Department Open3Dhk 3D World calibrated to v2.2 Stable Sha Tin Roads",
+        "source": "HK Lands Department Open3Dhk F1 Clean Individualised 3D World calibrated to v2.2 Stable Sha Tin Roads",
         "terrainChunks": terrain_chunks,
         "infraChunks": infra_chunks,
         "buildingChunks": bldg_chunks,
@@ -1842,6 +2293,7 @@ def main():
             "infraStructures": n_infra,
             "buildingTiles": n_bldg,
             "buildingTris": tot_kept,
+            "deshadowedFacades": tot_deshadowed,
             "strippedNonBldgTris": tot_drop,
             "strippedTreeTris": tot_tree_drop,
             "streetTrees": len(street_trees),
@@ -1852,7 +2304,7 @@ def main():
         },
     }
     js_out = (
-        "// Auto-generated by scripts/fetch-open3dhk-v22-world.py (v2.2 Roads + Pure Open3Dhk 3D World)\n"
+        "// Auto-generated by scripts/fetch-open3dhk-v22-world.py (v2.2 Roads + Open3Dhk F1 Clean CAD Buildings)\n"
         "// Attribution: Map from Lands Department, HKSAR Government (Open3Dhk / CSDI).\n"
         f"window.OPEN3DHK_V22_WORLD = {json.dumps(manifest, separators=(',', ':'))};\n"
     )
@@ -1863,7 +2315,7 @@ def main():
         f"SUCCESS: Built v2.2-aligned Open3Dhk Sha Tin 3D World in {time.time() - t0:.1f}s — "
         f"{n_terrain} terrain patches ({manifest['stats']['terrainMB']} MB) + "
         f"{n_infra} 3D infra ({manifest['stats']['infraMB']} MB) + "
-        f"{n_bldg} F2 L18/L17 building tiles ({manifest['stats']['buildingMB']} MB, {tot_kept:,} tris, {tot_tree_drop:,} tree tris stripped) + "
+        f"{n_bldg} clean F1 CAD buildings ({manifest['stats']['buildingMB']} MB, {tot_kept:,} tris, {tot_deshadowed} facades de-shadowed) + "
         f"{len(street_trees)} 3D street trees = {total_mb} MB total offline.",
         flush=True,
     )
