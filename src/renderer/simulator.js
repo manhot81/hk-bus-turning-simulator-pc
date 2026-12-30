@@ -7750,6 +7750,360 @@
         }
       }
 
+      // Official HKSAR TD dTAD Lane-Width Kerb Calibrator (Courses 13 & 14):
+      // Calibrates asphalt edges, synthesized missing kerbs, and slightly older CSDI 1:1000 kerbs/islands
+      // against surveyed government lane dividers & forward arrows so every outer bus lane preserves real HK width (>= 3.15-3.25 m).
+      if (!isSimplified && typeof window !== 'undefined' && window.SHATIN_TD_MARKINGS && window.SHATIN_TD_MARKINGS.whiteLines) {
+        const tdData = window.SHATIN_TD_MARKINGS;
+        const tdCell = 28;
+        const tdDivGrid = new Map();
+        const addTdDivSeg = (x1, z1, x2, z2, style) => {
+          const dx = x2 - x1;
+          const dz = z2 - z1;
+          const len = Math.hypot(dx, dz);
+          if (len < 0.25) return;
+          const seg = [x1, z1, x2, z2, dx / len, dz / len, style];
+          const gx0 = Math.floor(Math.min(x1, x2) / tdCell);
+          const gx1 = Math.floor(Math.max(x1, x2) / tdCell);
+          const gz0 = Math.floor(Math.min(z1, z2) / tdCell);
+          const gz1 = Math.floor(Math.max(z1, z2) / tdCell);
+          for (let gx = gx0; gx <= gx1; gx++) {
+            for (let gz = gz0; gz <= gz1; gz++) {
+              const key = `${gx},${gz}`;
+              let bucket = tdDivGrid.get(key);
+              if (!bucket) { bucket = []; tdDivGrid.set(key, bucket); }
+              bucket.push(seg);
+            }
+          }
+        };
+        const tdWhiteLines = tdData.whiteLines || [];
+        for (let wi = 0; wi < tdWhiteLines.length; wi++) {
+          const st = tdWhiteLines[wi][0];
+          if (st !== 'N' && st !== 'N2' && st !== 'W' && st !== 'B' && st !== 'DW') continue;
+          const pts = tdWhiteLines[wi][1];
+          if (!pts || pts.length < 2) continue;
+          for (let k = 0; k < pts.length - 1; k++) {
+            addTdDivSeg(pts[k][0], pts[k][1], pts[k + 1][0], pts[k + 1][1], st);
+          }
+        }
+
+        const tdArrGrid = new Map();
+        const tdArrows = tdData.arrows || [];
+        const VALID_ARR = { S: 1, L: 1, R: 1, SL: 1, SR: 1, LR: 1, SLR: 1, ML: 1, MR: 1 };
+        for (let ai = 0; ai < tdArrows.length; ai++) {
+          const a = tdArrows[ai];
+          if (!VALID_ARR[a[3]]) continue;
+          const rad = a[2] * (Math.PI / 180.0);
+          const entry = [a[0], a[1], Math.cos(rad), -Math.sin(rad)];
+          const key = `${Math.floor(a[0] / tdCell)},${Math.floor(a[1] / tdCell)}`;
+          let bucket = tdArrGrid.get(key);
+          if (!bucket) { bucket = []; tdArrGrid.set(key, bucket); }
+          bucket.push(entry);
+        }
+
+        const isCustomSvCorner = (x, z) => (
+          (x >= -248 && x <= -168 && z >= -125 && z <= -25) ||
+          (x >= -760 && x <= -720 && z >= -668 && z <= -640) ||
+          (x >= -1610 && x <= -1588 && z >= 240 && z <= 270) ||
+          (x >= -590 && x <= -555 && z >= 455 && z <= 495)
+        );
+
+        const expL = new Float64Array(nLoop);
+        const expR = new Float64Array(nLoop);
+
+        for (let i = 0; i < nLoop; i++) {
+          const s = samples[i];
+          if (s.inJunctionBox || (s.nm || '').includes('迴旋處') || isInsideRoundabout(s.x, s.z, 3.0) || isInsideCutout(s.x, s.z, 0.5) || isCustomSvCorner(s.x, s.z)) {
+            continue;
+          }
+          const cL = s.csdiLeft;
+          const cR = s.csdiRight;
+          const allowDw = ((s.oppLanes || 0) === 0);
+          let rightSearchCap = cR + 0.45;
+          if (allowDw && s.oppMedL !== null) rightSearchCap = Math.min(rightSearchCap, s.oppMedL + 0.35);
+          if (allowDw && s.oppMedR !== null) rightSearchCap = Math.min(rightSearchCap, s.oppMedR - 0.35);
+          if (s.hasRouteOppositePass && Number.isFinite(s.oppCenterDist)) {
+            rightSearchCap = Math.min(rightSearchCap, s.oppCenterDist * 0.50);
+          }
+          const leftSearchCap = cL - 0.45;
+
+          const gx = Math.floor(s.x / tdCell);
+          const gz = Math.floor(s.z / tdCell);
+          let minDivLat = Infinity;
+          let maxDivLat = -Infinity;
+          for (let ox = -1; ox <= 1; ox++) {
+            for (let oz = -1; oz <= 1; oz++) {
+              const segs = tdDivGrid.get(`${gx + ox},${gz + oz}`);
+              if (!segs) continue;
+              for (let k = 0; k < segs.length; k++) {
+                const seg = segs[k];
+                if (seg[6] === 'DW' && !allowDw) continue;
+                const par = Math.abs(seg[4] * s.tx + seg[5] * s.tz);
+                if (par < 0.80) continue;
+                const vx = seg[2] - seg[0];
+                const vz = seg[3] - seg[1];
+                const denom = s.rx * vz - s.rz * vx;
+                if (Math.abs(denom) < 1e-8) continue;
+                const rx = seg[0] - s.x;
+                const rz = seg[1] - s.z;
+                const t = (rx * vz - rz * vx) / denom;
+                if (t < leftSearchCap || t > rightSearchCap) continue;
+                const u = (rx * s.rz - rz * s.rx) / denom;
+                if (u < -0.02 || u > 1.02) continue;
+                if (t < minDivLat) minDivLat = t;
+                if (t > maxDivLat) maxDivLat = t;
+              }
+            }
+          }
+
+          let minArrLat = Infinity;
+          let maxArrLat = -Infinity;
+          for (let ox = -1; ox <= 1; ox++) {
+            for (let oz = -1; oz <= 1; oz++) {
+              const arrs = tdArrGrid.get(`${gx + ox},${gz + oz}`);
+              if (!arrs) continue;
+              for (let k = 0; k < arrs.length; k++) {
+                const a = arrs[k];
+                if (a[2] * s.tx + a[3] * s.tz < 0.80) continue;
+                const dx = a[0] - s.x;
+                const dz = a[1] - s.z;
+                const along = dx * s.tx + dz * s.tz;
+                if (Math.abs(along) > 5.5) continue;
+                const lat = dx * s.rx + dz * s.rz;
+                if (lat < leftSearchCap || lat > rightSearchCap) continue;
+                if (lat < minArrLat) minArrLat = lat;
+                if (lat > maxArrLat) maxArrLat = lat;
+              }
+            }
+          }
+
+          let reqL = cL;
+          if (minDivLat < Infinity) reqL = Math.min(reqL, minDivLat - 3.25);
+          if (minArrLat < Infinity) reqL = Math.min(reqL, minArrLat - 1.75);
+          reqL = Math.max(reqL, cL - 3.8);
+
+          let reqR = cR;
+          if (maxDivLat > -Infinity) reqR = Math.max(reqR, maxDivLat + 3.15);
+          if (maxArrLat > -Infinity) reqR = Math.max(reqR, maxArrLat + 1.75);
+          let maxR = cR + 3.8;
+          if (s.oppAsphL !== null) maxR = Math.min(maxR, s.oppAsphL - 0.55);
+          if (s.oppMedR !== null) maxR = Math.min(maxR, s.oppMedR - 0.45);
+          if (s.hasRouteOppositePass && Number.isFinite(s.oppCenterDist)) {
+            const oppShare = Math.max(0.50, s.halfW / Math.max(2.0, s.halfW + (s.oppHalfW || s.halfW)));
+            const oppClearCap = Math.max(s.oppCenterDist * oppShare - 0.25, s.oppCenterDist - Math.max(4.4, (s.oppHalfW || 3.3) + 0.65));
+            maxR = Math.min(maxR, oppClearCap);
+          }
+          reqR = Math.min(reqR, maxR);
+
+          if (reqL < cL - 0.05) expL[i] = cL - reqL;
+          if (reqR > cR + 0.05) expR[i] = reqR - cR;
+        }
+
+        // Smooth expansion tapers across contiguous road stretches so kerbs widen gently without steps
+        const smoothExp = (arr) => {
+          const tmp = new Float64Array(nLoop);
+          for (let pass = 0; pass < 2; pass++) {
+            for (let i = 0; i < nLoop; i++) {
+              const s = samples[i];
+              if (s.inJunctionBox || (s.nm || '').includes('迴旋處') || isCustomSvCorner(s.x, s.z)) {
+                tmp[i] = 0;
+                continue;
+              }
+              let v = arr[i];
+              const p = (i > 0 && (samples[i - 1].nm || '') === (s.nm || '') && !samples[i - 1].inJunctionBox) ? arr[i - 1] : 0;
+              const n = (i + 1 < nLoop && (samples[i + 1].nm || '') === (s.nm || '') && !samples[i + 1].inJunctionBox) ? arr[i + 1] : 0;
+              // Preserve peak clearance inside narrow zones while feathering entry/exit transitions
+              tmp[i] = Math.max(v, 0.55 * Math.max(p, n));
+            }
+            for (let i = 0; i < nLoop; i++) arr[i] = tmp[i];
+          }
+        };
+        smoothExp(expL);
+        smoothExp(expR);
+
+        // Apply calibrated left/right bounds to samples (respecting right-side median caps)
+        const calibGrid = new Map();
+        const calibCell = 22;
+        for (let i = 0; i < nLoop; i++) {
+          const s = samples[i];
+          let dL = expL[i];
+          let dR = expR[i];
+          if (dR > 0) {
+            let maxR = s.csdiRight + 3.8;
+            if (s.oppAsphL !== null) maxR = Math.min(maxR, s.oppAsphL - 0.55);
+            if (s.oppMedR !== null) maxR = Math.min(maxR, s.oppMedR - 0.45);
+            if (s.hasRouteOppositePass && Number.isFinite(s.oppCenterDist)) {
+              const oppShare = Math.max(0.50, s.halfW / Math.max(2.0, s.halfW + (s.oppHalfW || s.halfW)));
+              const oppClearCap = Math.max(s.oppCenterDist * oppShare - 0.25, s.oppCenterDist - Math.max(4.4, (s.oppHalfW || 3.3) + 0.65));
+              maxR = Math.min(maxR, oppClearCap);
+            }
+            dR = Math.max(0, Math.min(dR, maxR - s.csdiRight));
+          }
+          s.tdExpL = dL;
+          s.tdExpR = dR;
+          s.tdSafeL = s.csdiLeft - dL;
+          s.tdSafeR = s.csdiRight + dR;
+          if (dL > 0.02) {
+            s.csdiLeft = s.tdSafeL;
+            if (s.laneLeft > s.tdSafeL + 0.16) s.laneLeft = s.tdSafeL + 0.16;
+          }
+          if (dR > 0.02) {
+            s.csdiRight = s.tdSafeR;
+            if (s.laneRight < s.tdSafeR - 0.16) s.laneRight = s.tdSafeR - 0.16;
+            if (s.oppMedL !== null && s.oppMedR !== null && s.csdiRight > s.oppMedL) {
+              s.oppMedL = Math.min(s.oppMedR - 0.30, s.csdiRight);
+            }
+          }
+          if (dL > 0.02 || dR > 0.02) {
+            const key = `${Math.floor(s.x / calibCell)},${Math.floor(s.z / calibCell)}`;
+            let bucket = calibGrid.get(key);
+            if (!bucket) { bucket = []; calibGrid.set(key, bucket); }
+            bucket.push(s);
+          }
+        }
+        if (nS > nLoop) {
+          samples[nLoop].csdiLeft = samples[0].csdiLeft;
+          samples[nLoop].csdiRight = samples[0].csdiRight;
+          samples[nLoop].laneLeft = samples[0].laneLeft;
+          samples[nLoop].laneRight = samples[0].laneRight;
+        }
+
+        // Push ONLY intruding older CSDI kerb & island vertices cleanly outside calibrated [tdSafeL, tdSafeR]
+        if (calibGrid.size > 0) {
+          const findCalibSample = (px, pz, maxAlong) => {
+            const gx = Math.floor(px / calibCell);
+            const gz = Math.floor(pz / calibCell);
+            let bestS = null;
+            let bestLat = 0;
+            let bestD2 = Infinity;
+            for (let ox = -1; ox <= 1; ox++) {
+              for (let oz = -1; oz <= 1; oz++) {
+                const bucket = calibGrid.get(`${gx + ox},${gz + oz}`);
+                if (!bucket) continue;
+                for (let k = 0; k < bucket.length; k++) {
+                  const s = bucket[k];
+                  const dx = px - s.x;
+                  const dz = pz - s.z;
+                  const along = dx * s.tx + dz * s.tz;
+                  if (Math.abs(along) > maxAlong) continue;
+                  const lat = dx * s.rx + dz * s.rz;
+                  if (lat <= s.tdSafeL + 0.02 || lat >= s.tdSafeR - 0.02) continue;
+                  const d2 = dx * dx + dz * dz;
+                  if (d2 < bestD2) {
+                    bestD2 = d2;
+                    bestS = s;
+                    bestLat = lat;
+                  }
+                }
+              }
+            }
+            return bestS ? { s: bestS, lat: bestLat } : null;
+          };
+
+          const nearAnyCalib = (px, pz) => {
+            const gx = Math.floor(px / calibCell);
+            const gz = Math.floor(pz / calibCell);
+            for (let ox = -1; ox <= 1; ox++) {
+              for (let oz = -1; oz <= 1; oz++) {
+                if (calibGrid.has(`${gx + ox},${gz + oz}`)) return true;
+              }
+            }
+            return false;
+          };
+
+          const pushVertexIfIntruding = (p) => {
+            if (isCustomSvCorner(p[0], p[1])) return p;
+            const hit = findCalibSample(p[0], p[1], 3.8);
+            if (!hit) return p;
+            const s = hit.s;
+            const lat = hit.lat;
+            const mid = 0.5 * (s.tdSafeL + s.tdSafeR);
+            if (lat < mid && s.tdExpL > 0.02) {
+              const shift = (s.tdSafeL - 0.08) - lat;
+              return [p[0] + s.rx * shift, p[1] + s.rz * shift];
+            }
+            if (lat >= mid && s.tdExpR > 0.02) {
+              const targetR = s.tdSafeR + 0.08;
+              if (s.oppAsphL !== null && targetR >= s.oppAsphL - 0.35) return p;
+              if (s.oppMedR !== null && targetR >= s.oppMedR - 0.30) return p;
+              const shift = targetR - lat;
+              return [p[0] + s.rx * shift, p[1] + s.rz * shift];
+            }
+            return p;
+          };
+
+          // Subdivide long CSDI kerb segments near calibrated stretches so mid-spans never sag into widened outer lanes
+          for (let ci = 0; ci < routeCsdiKerbs.length; ci++) {
+            const ch = routeCsdiKerbs[ci];
+            if (!ch || ch.length < 2) continue;
+            let touched = false;
+            const sub = [ch[0]];
+            for (let k = 0; k < ch.length - 1; k++) {
+              const a = ch[k];
+              const b = ch[k + 1];
+              const segLen = Math.hypot(b[0] - a[0], b[1] - a[1]);
+              if (segLen > 4.5 && nearAnyCalib(0.5 * (a[0] + b[0]), 0.5 * (a[1] + b[1]))) {
+                const steps = Math.ceil(segLen / 3.5);
+                for (let st = 1; st < steps; st++) {
+                  const t = st / steps;
+                  sub.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+                }
+                touched = true;
+              }
+              sub.push(b);
+            }
+            const out = new Array(sub.length);
+            for (let k = 0; k < sub.length; k++) {
+              const np = pushVertexIfIntruding(sub[k]);
+              if (np !== sub[k]) touched = true;
+              out[k] = np;
+            }
+            if (touched) routeCsdiKerbs[ci] = out;
+          }
+
+          // Push intruding CSDI island edges cleanly outside calibrated outer lanes while preserving valid non-collapsed islands
+          for (let ii = 0; ii < routeCsdiIslands.length; ii++) {
+            const ring = routeCsdiIslands[ii];
+            if (!ring || ring.length < 3) continue;
+            if (!nearAnyCalib(ring[0][0], ring[0][1])) continue;
+            let changed = false;
+            const sub = [];
+            for (let k = 0; k < ring.length; k++) {
+              const a = ring[k];
+              const b = ring[(k + 1) % ring.length];
+              sub.push(a);
+              const segLen = Math.hypot(b[0] - a[0], b[1] - a[1]);
+              if (segLen > 4.5) {
+                const steps = Math.ceil(segLen / 3.5);
+                for (let st = 1; st < steps; st++) {
+                  const t = st / steps;
+                  sub.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+                }
+              }
+            }
+            const out = sub.map((p) => {
+              const np = pushVertexIfIntruding(p);
+              if (np !== p) changed = true;
+              return np;
+            });
+            if (changed) {
+              let aOrig = 0, aNew = 0;
+              for (let k = 0; k < ring.length; k++) {
+                const p1 = ring[k], p2 = ring[(k + 1) % ring.length];
+                aOrig += p1[0] * p2[1] - p2[0] * p1[1];
+              }
+              for (let k = 0; k < out.length; k++) {
+                const p1 = out[k], p2 = out[(k + 1) % out.length];
+                aNew += p1[0] * p2[1] - p2[0] * p1[1];
+              }
+              if (aOrig * aNew > 0 && Math.abs(aNew) > 1.5) {
+                routeCsdiIslands[ii] = out;
+              }
+            }
+          }
+        }
+      }
+
       // Single flat non-overlapping concrete urban basin plane (only when Open3Dhk TERRAIN is not bundled)
       if (!useOpen3DhkWorld) {
         const bnd = cfg.bounds || { minX: -2800, maxX: 300, minZ: -900, maxZ: 1500 };

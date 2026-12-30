@@ -350,13 +350,21 @@ def compile_shatin_js(results, dist_to_edge, out_js, mark_line_c_items=None, rst
     arrows = []
     for upd, prio, x, z, kind, ang, len_m in raw_syms:
         dup = False
+        rad = math.radians(ang)
+        fx, fz = math.cos(rad), -math.sin(rad)
+        rx, rz = -fz, fx
         for ox, oz, okind, oang, _ in arrows:
-            dist = math.hypot(x - ox, z - oz)
+            dx, dz = x - ox, z - oz
+            dist = math.hypot(dx, dz)
             if kind in dir_kinds and okind in dir_kinds:
-                if dist < 2.6 and angle_diff_deg(ang, oang) < 55.0:
-                    dup = True
-                    break
-            elif okind == kind and dist < 2.4:
+                if angle_diff_deg(ang, oang) < 48.0:
+                    along = abs(dx * fx + dz * fz)
+                    lat = abs(dx * rx + dz * rz)
+                    # Reject same-lane stacked duplicates (e.g. old 2020 5.8m + new 2024 4.4m arrows 3m apart on Tai Chung Kiu Rd)
+                    if (along < 8.5 and lat < 1.45) or dist < 2.6:
+                        dup = True
+                        break
+            elif okind == kind and dist < 3.6:
                 dup = True
                 break
         if not dup:
