@@ -7750,19 +7750,22 @@
         }
       }
 
-      // Official HKSAR TD dTAD Lane-Width Kerb Calibrator (Courses 13 & 14):
-      // Calibrates asphalt edges, synthesized missing kerbs, and slightly older CSDI 1:1000 kerbs/islands
-      // against surveyed government lane dividers & forward arrows so every outer bus lane preserves real HK width (>= 3.15-3.25 m).
+      // Official HKSAR Real Government Road-Width Kerb Alignment (Courses 13 & 14):
+      // Preserves 100% of genuine LandsD CSDI 1:1000 narrow road widths (including tight 2.65-3.10 m real HK exam lanes)
+      // with ZERO artificial widening. Only fixes genuine map-data gaps/mismatches using 2024 TD dTAD survey coordinates:
+      //  (1) Missing CSDI kerbs (!csdiHitL / !csdiHitR): places road edge at surveyed 2024 TD yellow kerb line (DTAD_RST_ZONE_LINE +/- 0.28 m),
+      //      or local measured TD lane-divider spacing if no yellow line exists (eliminating fake 0.44m synthetic kerb pinches).
+      //  (2) Outdated CSDI kerbs physically crossed by 2024 TD surveyed yellow kerb lines (yLat strictly outside old CSDI kerb)
+      //      or physically impassable (< 1.25 m from a forward painted arrow center): aligns strictly to the exact 2024 surveyed edge.
       if (!isSimplified && typeof window !== 'undefined' && window.SHATIN_TD_MARKINGS && window.SHATIN_TD_MARKINGS.whiteLines) {
         const tdData = window.SHATIN_TD_MARKINGS;
         const tdCell = 28;
-        const tdDivGrid = new Map();
-        const addTdDivSeg = (x1, z1, x2, z2, style) => {
+        const addSegToGrid = (grid, x1, z1, x2, z2, tag) => {
           const dx = x2 - x1;
           const dz = z2 - z1;
           const len = Math.hypot(dx, dz);
           if (len < 0.25) return;
-          const seg = [x1, z1, x2, z2, dx / len, dz / len, style];
+          const seg = [x1, z1, x2, z2, dx / len, dz / len, tag];
           const gx0 = Math.floor(Math.min(x1, x2) / tdCell);
           const gx1 = Math.floor(Math.max(x1, x2) / tdCell);
           const gz0 = Math.floor(Math.min(z1, z2) / tdCell);
@@ -7770,23 +7773,38 @@
           for (let gx = gx0; gx <= gx1; gx++) {
             for (let gz = gz0; gz <= gz1; gz++) {
               const key = `${gx},${gz}`;
-              let bucket = tdDivGrid.get(key);
-              if (!bucket) { bucket = []; tdDivGrid.set(key, bucket); }
+              let bucket = grid.get(key);
+              if (!bucket) { bucket = []; grid.set(key, bucket); }
               bucket.push(seg);
             }
           }
         };
-        const tdWhiteLines = tdData.whiteLines || [];
-        for (let wi = 0; wi < tdWhiteLines.length; wi++) {
-          const st = tdWhiteLines[wi][0];
-          if (st !== 'N' && st !== 'N2' && st !== 'W' && st !== 'B' && st !== 'DW') continue;
-          const pts = tdWhiteLines[wi][1];
+
+        // 1. Official 2024 TD yellow kerbside lines (DTAD_RST_ZONE_LINE: painted ~0.28 m inside actual 2024 kerb)
+        const tdYellowGrid = new Map();
+        const tdYellowLines = tdData.yellowLines || [];
+        for (let yi = 0; yi < tdYellowLines.length; yi++) {
+          const pts = tdYellowLines[yi][1];
           if (!pts || pts.length < 2) continue;
           for (let k = 0; k < pts.length - 1; k++) {
-            addTdDivSeg(pts[k][0], pts[k][1], pts[k + 1][0], pts[k + 1][1], st);
+            addSegToGrid(tdYellowGrid, pts[k][0], pts[k][1], pts[k + 1][0], pts[k + 1][1], tdYellowLines[yi][0]);
           }
         }
 
+        // 2. Official 2024 TD interior lane dividers (ONLY true running-lane dashed dividers N/N2/W — never kerbside S/BAY/B/DW)
+        const tdDivGrid = new Map();
+        const tdWhiteLines = tdData.whiteLines || [];
+        for (let wi = 0; wi < tdWhiteLines.length; wi++) {
+          const st = tdWhiteLines[wi][0];
+          if (st !== 'N' && st !== 'N2' && st !== 'W') continue;
+          const pts = tdWhiteLines[wi][1];
+          if (!pts || pts.length < 2) continue;
+          for (let k = 0; k < pts.length - 1; k++) {
+            addSegToGrid(tdDivGrid, pts[k][0], pts[k][1], pts[k + 1][0], pts[k + 1][1], st);
+          }
+        }
+
+        // 3. Official 2024 TD forward directional arrows (used strictly to catch physically impassable < 1.25 m kerb overlaps)
         const tdArrGrid = new Map();
         const tdArrows = tdData.arrows || [];
         const VALID_ARR = { S: 1, L: 1, R: 1, SL: 1, SR: 1, LR: 1, SLR: 1, ML: 1, MR: 1 };
@@ -7808,6 +7826,38 @@
           (x >= -590 && x <= -555 && z >= 455 && z <= 495)
         );
 
+        const rayParallelSegs = (grid, s, minLat, maxLat, minPar) => {
+          const gx = Math.floor(s.x / tdCell);
+          const gz = Math.floor(s.z / tdCell);
+          const hits = [];
+          for (let ox = -1; ox <= 1; ox++) {
+            for (let oz = -1; oz <= 1; oz++) {
+              const segs = grid.get(`${gx + ox},${gz + oz}`);
+              if (!segs) continue;
+              for (let k = 0; k < segs.length; k++) {
+                const seg = segs[k];
+                if (Math.abs(seg[4] * s.tx + seg[5] * s.tz) < minPar) continue;
+                const vx = seg[2] - seg[0];
+                const vz = seg[3] - seg[1];
+                const denom = s.rx * vz - s.rz * vx;
+                if (Math.abs(denom) < 1e-8) continue;
+                const rx = seg[0] - s.x;
+                const rz = seg[1] - s.z;
+                const t = (rx * vz - rz * vx) / denom;
+                if (t < minLat || t > maxLat) continue;
+                const u = (rx * s.rz - rz * s.rx) / denom;
+                if (u >= -0.02 && u <= 1.02) hits.push(t);
+              }
+            }
+          }
+          hits.sort((a, b) => a - b);
+          const dedup = [];
+          for (let i = 0; i < hits.length; i++) {
+            if (dedup.length === 0 || hits[i] - dedup[dedup.length - 1] > 0.20) dedup.push(hits[i]);
+          }
+          return dedup;
+        };
+
         const expL = new Float64Array(nLoop);
         const expR = new Float64Array(nLoop);
 
@@ -7818,44 +7868,43 @@
           }
           const cL = s.csdiLeft;
           const cR = s.csdiRight;
-          const allowDw = ((s.oppLanes || 0) === 0);
-          let rightSearchCap = cR + 0.45;
-          if (allowDw && s.oppMedL !== null) rightSearchCap = Math.min(rightSearchCap, s.oppMedL + 0.35);
-          if (allowDw && s.oppMedR !== null) rightSearchCap = Math.min(rightSearchCap, s.oppMedR - 0.35);
+          const allowRight = ((s.oppLanes || 0) === 0);
+
+          let maxR = cR + 3.6;
+          if (s.oppAsphL !== null) maxR = Math.min(maxR, s.oppAsphL - 0.55);
+          if (s.oppMedR !== null) maxR = Math.min(maxR, s.oppMedR - 0.45);
           if (s.hasRouteOppositePass && Number.isFinite(s.oppCenterDist)) {
-            rightSearchCap = Math.min(rightSearchCap, s.oppCenterDist * 0.50);
+            const oppShare = Math.max(0.50, s.halfW / Math.max(2.0, s.halfW + (s.oppHalfW || s.halfW)));
+            const oppClearCap = Math.max(s.oppCenterDist * oppShare - 0.25, s.oppCenterDist - Math.max(4.4, (s.oppHalfW || 3.3) + 0.65));
+            maxR = Math.min(maxR, oppClearCap);
           }
+
+          let rightSearchCap = Math.min(cR + 0.45, maxR);
+          if (allowRight && s.oppMedL !== null) rightSearchCap = Math.min(rightSearchCap, s.oppMedL + 0.35);
           const leftSearchCap = cL - 0.45;
 
-          const gx = Math.floor(s.x / tdCell);
-          const gz = Math.floor(s.z / tdCell);
-          let minDivLat = Infinity;
-          let maxDivLat = -Infinity;
-          for (let ox = -1; ox <= 1; ox++) {
-            for (let oz = -1; oz <= 1; oz++) {
-              const segs = tdDivGrid.get(`${gx + ox},${gz + oz}`);
-              if (!segs) continue;
-              for (let k = 0; k < segs.length; k++) {
-                const seg = segs[k];
-                if (seg[6] === 'DW' && !allowDw) continue;
-                const par = Math.abs(seg[4] * s.tx + seg[5] * s.tz);
-                if (par < 0.80) continue;
-                const vx = seg[2] - seg[0];
-                const vz = seg[3] - seg[1];
-                const denom = s.rx * vz - s.rz * vx;
-                if (Math.abs(denom) < 1e-8) continue;
-                const rx = seg[0] - s.x;
-                const rz = seg[1] - s.z;
-                const t = (rx * vz - rz * vx) / denom;
-                if (t < leftSearchCap || t > rightSearchCap) continue;
-                const u = (rx * s.rz - rz * s.rx) / denom;
-                if (u < -0.02 || u > 1.02) continue;
-                if (t < minDivLat) minDivLat = t;
-                if (t > maxDivLat) maxDivLat = t;
-              }
+          // Surveyed interior dashed lane dividers inside this carriageway & local real lane spacing
+          const divs = rayParallelSegs(tdDivGrid, s, leftSearchCap, rightSearchCap, 0.82);
+          let localLaneW = 3.05;
+          if (divs.length >= 2) {
+            const spans = [];
+            for (let k = 1; k < divs.length; k++) {
+              const sp = divs[k] - divs[k - 1];
+              if (sp >= 2.65 && sp <= 4.10) spans.push(sp);
+            }
+            if (spans.length > 0) {
+              spans.sort((a, b) => a - b);
+              localLaneW = Math.max(2.85, Math.min(3.30, spans[Math.floor(spans.length / 2)]));
             }
           }
 
+          // Surveyed 2024 TD yellow kerbside lines strictly outside old/missing kerb (within 3.4m so unrelated streets are ignored)
+          const yHitsL = rayParallelSegs(tdYellowGrid, s, cL - 3.4, cL - 0.08, 0.80);
+          const yHitsR = allowRight ? rayParallelSegs(tdYellowGrid, s, cR + 0.08, Math.min(cR + 3.4, maxR - 0.28), 0.80) : [];
+
+          // Forward directional arrows inside carriageway (only to guard against physically impassable < 1.25 m kerb cuts)
+          const gx = Math.floor(s.x / tdCell);
+          const gz = Math.floor(s.z / tdCell);
           let minArrLat = Infinity;
           let maxArrLat = -Infinity;
           for (let ox = -1; ox <= 1; ox++) {
@@ -7864,11 +7913,10 @@
               if (!arrs) continue;
               for (let k = 0; k < arrs.length; k++) {
                 const a = arrs[k];
-                if (a[2] * s.tx + a[3] * s.tz < 0.80) continue;
+                if (a[2] * s.tx + a[3] * s.tz < 0.82) continue;
                 const dx = a[0] - s.x;
                 const dz = a[1] - s.z;
-                const along = dx * s.tx + dz * s.tz;
-                if (Math.abs(along) > 5.5) continue;
+                if (Math.abs(dx * s.tx + dz * s.tz) > 5.0) continue;
                 const lat = dx * s.rx + dz * s.rz;
                 if (lat < leftSearchCap || lat > rightSearchCap) continue;
                 if (lat < minArrLat) minArrLat = lat;
@@ -7877,21 +7925,47 @@
             }
           }
 
+          // --- LEFT SIDE (pure real data: ZERO widening on valid real CSDI kerbs!) ---
           let reqL = cL;
-          if (minDivLat < Infinity) reqL = Math.min(reqL, minDivLat - 3.25);
-          if (minArrLat < Infinity) reqL = Math.min(reqL, minArrLat - 1.75);
-          reqL = Math.max(reqL, cL - 3.8);
+          // 1. If 2024 government yellow kerb line sits strictly outside old/missing left edge -> exact 2024 kerb = yLat - 0.28 m
+          if (yHitsL.length > 0) {
+            // Take the yellow line closest to the carriageway edge (highest lat < cL - 0.08)
+            const yOutL = yHitsL[yHitsL.length - 1];
+            // Only accept if reasonably adjacent to our leftmost lane (never jump across a green strip to a side street)
+            const refInnerL = divs.length > 0 ? divs[0] : (minArrLat < Infinity ? minArrLat + 1.5 : 0);
+            if (refInnerL - yOutL <= 4.35) {
+              reqL = Math.min(reqL, yOutL - 0.28);
+            }
+          }
+          // 2. If CSDI kerb is MISSING (!csdiHitL), prevent synthetic kerb from cutting into a real TD outer lane
+          if (!s.csdiHitL) {
+            if (divs.length > 0) reqL = Math.min(reqL, divs[0] - localLaneW);
+            if (minArrLat < Infinity) reqL = Math.min(reqL, minArrLat - (localLaneW * 0.5));
+          } else {
+            // Real CSDI kerb exists: NEVER artificially widen valid narrow lanes (>= 2.50 m)!
+            // Only fix physically impassable data glitches where a 2024 painted arrow center is < 1.25 m from old kerb
+            if (minArrLat < Infinity && (minArrLat - reqL) < 1.25) {
+              reqL = Math.min(reqL, minArrLat - 1.45);
+            }
+          }
+          reqL = Math.max(reqL, cL - 3.6);
 
+          // --- RIGHT SIDE (pure real data: ZERO widening on valid real CSDI kerbs!) ---
           let reqR = cR;
-          if (maxDivLat > -Infinity) reqR = Math.max(reqR, maxDivLat + 3.15);
-          if (maxArrLat > -Infinity) reqR = Math.max(reqR, maxArrLat + 1.75);
-          let maxR = cR + 3.8;
-          if (s.oppAsphL !== null) maxR = Math.min(maxR, s.oppAsphL - 0.55);
-          if (s.oppMedR !== null) maxR = Math.min(maxR, s.oppMedR - 0.45);
-          if (s.hasRouteOppositePass && Number.isFinite(s.oppCenterDist)) {
-            const oppShare = Math.max(0.50, s.halfW / Math.max(2.0, s.halfW + (s.oppHalfW || s.halfW)));
-            const oppClearCap = Math.max(s.oppCenterDist * oppShare - 0.25, s.oppCenterDist - Math.max(4.4, (s.oppHalfW || 3.3) + 0.65));
-            maxR = Math.min(maxR, oppClearCap);
+          if (yHitsR.length > 0) {
+            const yOutR = yHitsR[0];
+            const refInnerR = divs.length > 0 ? divs[divs.length - 1] : (maxArrLat > -Infinity ? maxArrLat - 1.5 : 0);
+            if (yOutR - refInnerR <= 4.35) {
+              reqR = Math.max(reqR, yOutR + 0.28);
+            }
+          }
+          if (!s.csdiHitR) {
+            if (divs.length > 0) reqR = Math.max(reqR, divs[divs.length - 1] + localLaneW);
+            if (maxArrLat > -Infinity) reqR = Math.max(reqR, maxArrLat + (localLaneW * 0.5));
+          } else {
+            if (maxArrLat > -Infinity && (reqR - maxArrLat) < 1.25) {
+              reqR = Math.max(reqR, maxArrLat + 1.45);
+            }
           }
           reqR = Math.min(reqR, maxR);
 
@@ -7899,29 +7973,26 @@
           if (reqR > cR + 0.05) expR[i] = reqR - cR;
         }
 
-        // Smooth expansion tapers across contiguous road stretches so kerbs widen gently without steps
+        // Light 1-pass feathering ONLY at entry/exit of real alignment patches so transitions stay smooth without widening neighbors
         const smoothExp = (arr) => {
           const tmp = new Float64Array(nLoop);
-          for (let pass = 0; pass < 2; pass++) {
-            for (let i = 0; i < nLoop; i++) {
-              const s = samples[i];
-              if (s.inJunctionBox || (s.nm || '').includes('迴旋處') || isCustomSvCorner(s.x, s.z)) {
-                tmp[i] = 0;
-                continue;
-              }
-              let v = arr[i];
-              const p = (i > 0 && (samples[i - 1].nm || '') === (s.nm || '') && !samples[i - 1].inJunctionBox) ? arr[i - 1] : 0;
-              const n = (i + 1 < nLoop && (samples[i + 1].nm || '') === (s.nm || '') && !samples[i + 1].inJunctionBox) ? arr[i + 1] : 0;
-              // Preserve peak clearance inside narrow zones while feathering entry/exit transitions
-              tmp[i] = Math.max(v, 0.55 * Math.max(p, n));
+          for (let i = 0; i < nLoop; i++) {
+            const s = samples[i];
+            if (s.inJunctionBox || (s.nm || '').includes('迴旋處') || isCustomSvCorner(s.x, s.z)) {
+              tmp[i] = 0;
+              continue;
             }
-            for (let i = 0; i < nLoop; i++) arr[i] = tmp[i];
+            const v = arr[i];
+            const p = (i > 0 && (samples[i - 1].nm || '') === (s.nm || '') && !samples[i - 1].inJunctionBox) ? arr[i - 1] : 0;
+            const n = (i + 1 < nLoop && (samples[i + 1].nm || '') === (s.nm || '') && !samples[i + 1].inJunctionBox) ? arr[i + 1] : 0;
+            tmp[i] = Math.max(v, 0.45 * Math.max(p, n));
           }
+          for (let i = 0; i < nLoop; i++) arr[i] = tmp[i];
         };
         smoothExp(expL);
         smoothExp(expR);
 
-        // Apply calibrated left/right bounds to samples (respecting right-side median caps)
+        // Apply exact real-data alignment to samples (strictly preserving physical medians & opposite carriageways)
         const calibGrid = new Map();
         const calibCell = 22;
         for (let i = 0; i < nLoop; i++) {
@@ -7929,7 +8000,7 @@
           let dL = expL[i];
           let dR = expR[i];
           if (dR > 0) {
-            let maxR = s.csdiRight + 3.8;
+            let maxR = s.csdiRight + 3.6;
             if (s.oppAsphL !== null) maxR = Math.min(maxR, s.oppAsphL - 0.55);
             if (s.oppMedR !== null) maxR = Math.min(maxR, s.oppMedR - 0.45);
             if (s.hasRouteOppositePass && Number.isFinite(s.oppCenterDist)) {
