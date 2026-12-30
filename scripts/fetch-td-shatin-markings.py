@@ -162,98 +162,169 @@ SYMBOL_MAP = {
     "1028": ("SL", 5.8),
     "1029": ("SLR", 4.5),
     "1030": ("SLR", 5.8),
-    "1118": ("ML", 4.2),
-    "1119": ("MR", 4.2),
+    # Verified HK TPDM Vol 3 lane-merge / deflection arrows:
+    # 1116/1117 = Merge Left (ML); 1118/1119 = Merge Right (MR)
+    "1116": ("ML", 4.2),
+    "1117": ("ML", 4.2),
+    "1118": ("MR", 4.2),
+    "1119": ("MR", 5.4),
     "1115": ("GW", 2.8),
     "1141": ("SLOW", 4.4),
     "1135": ("LOOK_L", 3.0),
     "1136": ("LOOK_R", 3.0),
 }
 
-
-def extract_sly_tck_lane_dividers(mark_line_c_items):
-    """Extract exact surveyed HKSAR TD lane dividers across the Siu Lek Yuen Rd -> Tai Chung Kiu Rd
-    asymmetric lane-taper & split corridor (left bus-lane narrowing 4L->3L, then right-side 3L->4L->5L)."""
-    if not mark_line_c_items:
-        return []
-    js = subprocess.check_output(
-        [
-            "node",
-            "-e",
-            """
-const fs = require('fs'), vm = require('vm');
-const ctx = { window: {} };
-vm.runInNewContext(fs.readFileSync('src/renderer/shatin-osm-routes.js', 'utf8'), ctx);
-const segs = []; let cum = 0;
-for (const w of ctx.window.SHATIN_OSM_ROUTES.laiho) {
-  for (let i = 0; i < w.pts.length - 1; i++) {
-    const a = w.pts[i], b = w.pts[i + 1], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz);
-    if (l > 0.3) { segs.push([a[0], a[1], b[0], b[1], dx / l, dz / l, cum, l]); cum += l; }
-  }
+ARROW_PRIORITY = {
+    "SLR": 6,
+    "SL": 5,
+    "SR": 5,
+    "LR": 5,
+    "L": 4,
+    "R": 4,
+    "ML": 4,
+    "MR": 4,
+    "S": 3,
+    "GW": 2,
+    "SLOW": 2,
+    "LOOK_L": 1,
+    "LOOK_R": 1,
 }
-console.log(JSON.stringify(segs.filter(s => s[6] >= 1510 && s[6] <= 2070)));
-""",
-        ],
-        cwd=REPO_DIR,
-        text=True,
-    )
-    segs = json.loads(js)
 
-    def proj(x, z):
-        best = None
-        bd = 11.5
-        for ax, az, bx, bz, tx, tz, cum, l in segs:
+# Official HK TPDM Vol 3 line types -> compact style codes
+# N=RM1101 (2/4m), N2=RM1102 (2.4/3.6m), W=RM1104/1105 (3.2/1.6m), B=RM1107 (3.8/1.2m wide),
+# G=RM1106 (1.2/1.2m), G2=RM1103 (2/2m), BAY=RM1007 (1/1m bus bay), S=solid white, DW=double white (RM1001/1003)
+WHITE_LINE_C_MAP = {
+    "RM1101": "N",
+    "RM1102": "N2",
+    "RM1103": "G2",
+    "RM1104": "W",
+    "RM1105": "W",
+    "RM1106": "G",
+    "RM1107": "B",
+    "RM1108": "S",
+    "RM1007": "BAY",
+    "RM1003": "DW",
+    "RM1048": "S",
+}
+WHITE_LINE_MAP = {
+    "RM1001": "DW",
+    "RM1109": "S",
+}
+WHITE_PRIORITY = {
+    "DW": 9,
+    "B": 8,
+    "W": 7,
+    "N2": 6,
+    "N": 5,
+    "S": 4,
+    "BAY": 3,
+    "G2": 2,
+    "G": 1,
+}
+YELLOW_LINE_MAP = {
+    "RM1041": "Y2",  # Double yellow 24-hr no stopping
+    "RM1040": "Y1",  # Single yellow restricted-hours no stopping
+    "SOLID": "Y1",
+}
+YELLOW_PRIORITY = {"Y2": 2, "Y1": 1}
+
+
+def poly_length(pts):
+    tot = 0.0
+    for i in range(len(pts) - 1):
+        tot += math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1])
+    return tot
+
+
+def rdp_simplify(pts, eps=0.04):
+    """Ramer-Douglas-Peucker simplification preserving exact geometry within eps meters."""
+    if len(pts) <= 2:
+        return pts
+    ax, az = pts[0]
+    bx, bz = pts[-1]
+    dx, dz = bx - ax, bz - az
+    l2 = dx * dx + dz * dz
+    best_i = -1
+    best_d = -1.0
+    for i in range(1, len(pts) - 1):
+        px, pz = pts[i]
+        if l2 < 1e-8:
+            d = math.hypot(px - ax, pz - az)
+        else:
+            t = max(0.0, min(1.0, ((px - ax) * dx + (pz - az) * dz) / l2))
+            d = math.hypot(px - (ax + t * dx), pz - (az + t * dz))
+        if d > best_d:
+            best_d = d
+            best_i = i
+    if best_d > eps and best_i > 0:
+        left = rdp_simplify(pts[: best_i + 1], eps)
+        right = rdp_simplify(pts[best_i:], eps)
+        return left[:-1] + right
+    return [pts[0], pts[-1]]
+
+
+def dedup_polylines(candidates, cell_m=12.0, tol_m=0.45):
+    """Deduplicate overlapping collinear polylines, preferring higher priority and longer lines."""
+    # candidates: list of (prio, length, style, pts)
+    candidates.sort(key=lambda c: (-c[0], -c[1]))
+    grid = collections.defaultdict(list)
+    kept = []
+
+    def sample_pts(pts, step=2.5):
+        out = []
+        for i in range(len(pts) - 1):
+            ax, az = pts[i]
+            bx, bz = pts[i + 1]
             dx, dz = bx - ax, bz - az
-            t = max(0.0, min(1.0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)))
-            px, pz = ax + t * dx, az + t * dz
-            d = math.hypot(x - px, z - pz)
-            if d < bd:
-                bd = d
-                lat = (x - px) * (-tz) + (z - pz) * tx
-                best = (cum + t * l, lat)
-        return best
+            l = math.hypot(dx, dz)
+            if l < 0.05:
+                continue
+            ux, uz = dx / l, dz / l
+            n = max(1, int(math.ceil(l / step)))
+            for k in range(n):
+                t = (k + 0.5) / n
+                out.append((ax + dx * t, az + dz * t, ux, uz))
+        return out
 
-    style_map = {
-        "RM1101": "N",
-        "RM1102": "N",
-        "RM1104": "W",
-        "RM1105": "W",
-        "RM1107": "B",
-    }
-    dividers = []
-    for a, geoms in mark_line_c_items:
-        if a.get("ELEVATION", "") != "":
+    for prio, length, style, pts in candidates:
+        samps = sample_pts(pts, 2.5)
+        if not samps:
             continue
-        lt = a.get("LINETYPE", "")
-        st = style_map.get(lt)
-        if not st:
+        hits = 0
+        for sx, sz, ux, uz in samps:
+            gx, gz = int(math.floor(sx / cell_m)), int(math.floor(sz / cell_m))
+            matched = False
+            for ix in (gx - 1, gx, gx + 1):
+                for iz in (gz - 1, gz, gz + 1):
+                    for ox, oz, oux, ouz in grid.get((ix, iz), ()):
+                        if (sx - ox) ** 2 + (sz - oz) ** 2 <= tol_m * tol_m:
+                            if abs(ux * oux + uz * ouz) >= 0.88:
+                                matched = True
+                                break
+                    if matched:
+                        break
+                if matched:
+                    break
+            if matched:
+                hits += 1
+        if hits / len(samps) >= 0.72:
             continue
-        for seg in geoms:
-            if len(seg) < 2:
-                continue
-            m0 = proj(seg[0][0], seg[0][1])
-            m1 = proj(seg[-1][0], seg[-1][1])
-            mm = proj(seg[len(seg) // 2][0], seg[len(seg) // 2][1])
-            if not (m0 and m1 and mm):
-                continue
-            d0, d1 = min(m0[0], m1[0]), max(m0[0], m1[0])
-            if d1 - d0 < 3.0:
-                continue
-            min_lat = min(m0[1], m1[1], mm[1])
-            max_lat = max(m0[1], m1[1], mm[1])
-            # Zone A: Siu Lek Yuen Rd WB (d=1520..1698m) — strictly inside forward carriageway
-            in_a = (1518 <= d0 <= 1698 and 1518 <= d1 <= 1698 and -7.5 <= min_lat and max_lat <= 7.8)
-            # Zone B: Tai Chung Kiu Rd SW (d=1710..2056m) — strictly inside forward carriageway
-            in_b = (1710 <= d0 <= 2056 and 1710 <= d1 <= 2056 and -9.0 <= min_lat and max_lat <= 8.2)
-            if in_a or in_b:
-                pts = [[round(p[0], 2), round(p[1], 2)] for p in seg]
-                dividers.append([st, pts])
-    return dividers
+        # Register samples in grid
+        for sx, sz, ux, uz in samps:
+            grid[(int(math.floor(sx / cell_m)), int(math.floor(sz / cell_m)))].append((sx, sz, ux, uz))
+        kept.append([style, [[round(p[0], 2), round(p[1], 2)] for p in pts]])
+    return kept
 
 
-def compile_shatin_js(results, dist_to_edge, out_js, mark_line_c_items=None):
-    """Filter strictly ground-level Sha Tin dTAD markings onto v2.2's road surface and emit compact JS."""
-    # 1. Road symbols (arrows, Give Way triangles, SLOW/慢駛, LOOK LEFT/RIGHT)
+def angle_diff_deg(a, b):
+    d = abs((a - b + 180.0) % 360.0 - 180.0)
+    return d
+
+
+def compile_shatin_js(results, dist_to_edge, out_js, mark_line_c_items=None, rst_items=None):
+    """Filter ground-level Sha Tin dTAD markings onto v2.2's road corridors and emit compact offline JS."""
+    # 1. Official Road Symbols (arrows, Give Way triangles, SLOW/慢駛, LOOK LEFT/RIGHT)
+    # Keep within 16m of either route corridor (exact per-route carriageway + direction filtering runs at render time)
     raw_syms = []
     for a, geoms in results.get("DTAD_RD_MARK_SYM_PT.gml", []):
         if a.get("ELEVATION", "") != "":
@@ -263,24 +334,29 @@ def compile_shatin_js(results, dist_to_edge, out_js, mark_line_c_items=None):
             continue
         kind, len_m = SYMBOL_MAP[rn]
         p = geoms[0][0]
-        # LOOK LEFT/RIGHT sit near kerb edge, so allow up to 0.85m; lane arrows sit strictly on asphalt (<=0.35m)
-        max_d = 0.85 if kind in ("LOOK_L", "LOOK_R", "GW") else 0.35
-        d = dist_to_edge(p[0], p[1], max_d + 0.5)
-        if d > max_d:
+        if dist_to_edge(p[0], p[1], 16.5) > 16.0:
             continue
         try:
             ang = float(a.get("ANGLE", 0) or 0) % 360.0
         except ValueError:
             ang = 0.0
-        raw_syms.append((round(p[0], 2), round(p[1], 2), kind, round(ang, 1), len_m))
+        upd = a.get("LAST_UPD_DATE", "") or ""
+        prio = ARROW_PRIORITY.get(kind, 1)
+        raw_syms.append((upd, prio, round(p[0], 2), round(p[1], 2), kind, round(ang, 1), len_m))
 
-    # Deduplicate same-kind symbols closer than 1.4m
+    # Sort newest update first, then higher arrow specificity (e.g. SR/SLR over plain S)
+    raw_syms.sort(key=lambda r: (r[0], r[1], r[6]), reverse=True)
+    dir_kinds = {"S", "L", "R", "SL", "SR", "LR", "SLR", "ML", "MR"}
     arrows = []
-    for item in raw_syms:
-        x, z, kind, ang, len_m = item
+    for upd, prio, x, z, kind, ang, len_m in raw_syms:
         dup = False
         for ox, oz, okind, oang, _ in arrows:
-            if okind == kind and math.hypot(x - ox, z - oz) < 1.4:
+            dist = math.hypot(x - ox, z - oz)
+            if kind in dir_kinds and okind in dir_kinds:
+                if dist < 2.6 and angle_diff_deg(ang, oang) < 55.0:
+                    dup = True
+                    break
+            elif okind == kind and dist < 2.4:
                 dup = True
                 break
         if not dup:
@@ -294,7 +370,6 @@ def compile_shatin_js(results, dist_to_edge, out_js, mark_line_c_items=None):
         pts = geoms[0]
         if len(pts) < 4:
             continue
-        # Require polygon to intersect or touch v2.2 road surface
         if not any(dist_to_edge(px, pz, 2.5) <= 1.8 for px, pz in pts):
             continue
         ring = [[round(px, 2), round(pz, 2)] for px, pz in pts]
@@ -341,8 +416,66 @@ def compile_shatin_js(results, dist_to_edge, out_js, mark_line_c_items=None):
         if kept_stripes:
             crossings.extend(kept_stripes)
 
-    # 5. Official Surveyed Lane Dividers along Siu Lek Yuen Rd -> Tai Chung Kiu Rd taper/split corridor
-    lane_dividers = extract_sly_tck_lane_dividers(mark_line_c_items or results.get("DTAD_RD_MARK_LINE_C.gml"))
+    # 5. Full-Route Official White Road Markings (DTAD_RD_MARK_LINE_C + DTAD_RD_MARK_LINE)
+    white_cands = []
+    lc_items = mark_line_c_items if mark_line_c_items is not None else results.get("DTAD_RD_MARK_LINE_C.gml", [])
+    for a, geoms in lc_items:
+        if a.get("ELEVATION", "") != "":
+            continue
+        st = WHITE_LINE_C_MAP.get(a.get("LINETYPE", ""))
+        if not st:
+            continue
+        for seg in geoms:
+            if len(seg) < 2:
+                continue
+            L = poly_length(seg)
+            if L < 1.8:
+                continue
+            if not any(dist_to_edge(px, pz, 16.5) <= 16.0 for px, pz in (seg[0], seg[len(seg) // 2], seg[-1])):
+                continue
+            simp = rdp_simplify(seg, 0.04)
+            white_cands.append((WHITE_PRIORITY[st], L, st, simp))
+
+    for a, geoms in results.get("DTAD_RD_MARK_LINE.gml", []):
+        if a.get("ELEVATION", "") != "":
+            continue
+        st = WHITE_LINE_MAP.get(a.get("LINETYPE", ""))
+        if not st:
+            continue
+        for seg in geoms:
+            if len(seg) < 2:
+                continue
+            L = poly_length(seg)
+            if L < 3.0:
+                continue
+            if not any(dist_to_edge(px, pz, 16.5) <= 16.0 for px, pz in (seg[0], seg[len(seg) // 2], seg[-1])):
+                continue
+            simp = rdp_simplify(seg, 0.04)
+            white_cands.append((WHITE_PRIORITY[st], L, st, simp))
+
+    white_lines = dedup_polylines(white_cands, cell_m=12.0, tol_m=0.45)
+
+    # 6. Full-Route Official Yellow No-Stopping Kerbside Lines (DTAD_RST_ZONE_LINE)
+    yellow_cands = []
+    rz_items = rst_items if rst_items is not None else results.get("DTAD_RST_ZONE_LINE.gml", [])
+    for a, geoms in rz_items:
+        if a.get("ELEVATION", "") != "":
+            continue
+        st = YELLOW_LINE_MAP.get(a.get("LINETYPE", ""))
+        if not st:
+            continue
+        for seg in geoms:
+            if len(seg) < 2:
+                continue
+            L = poly_length(seg)
+            if L < 1.8:
+                continue
+            if not any(dist_to_edge(px, pz, 16.5) <= 16.0 for px, pz in (seg[0], seg[len(seg) // 2], seg[-1])):
+                continue
+            simp = rdp_simplify(seg, 0.05)
+            yellow_cands.append((YELLOW_PRIORITY[st], L, st, simp))
+
+    yellow_lines = dedup_polylines(yellow_cands, cell_m=12.0, tol_m=0.45)
 
     payload = {
         "source": "HKSAR Transport Department dTAD (2nd Gen) via DATA.GOV.HK / CSDI",
@@ -350,7 +483,8 @@ def compile_shatin_js(results, dist_to_edge, out_js, mark_line_c_items=None):
         "yboxes": yboxes,
         "tybars": tybars,
         "crossings": crossings,
-        "laneDividers": lane_dividers,
+        "whiteLines": white_lines,
+        "yellowLines": yellow_lines,
     }
     os.makedirs(os.path.dirname(out_js), exist_ok=True)
     with open(out_js, "w", encoding="utf-8") as f:
@@ -360,11 +494,13 @@ def compile_shatin_js(results, dist_to_edge, out_js, mark_line_c_items=None):
         json.dump(payload, f, separators=(",", ":"), ensure_ascii=False)
         f.write(";\n")
     kb = os.path.getsize(out_js) / 1024.0
+    w_counts = collections.Counter(x[0] for x in white_lines)
+    y_counts = collections.Counter(x[0] for x in yellow_lines)
     print(
         f"Wrote {out_js} ({kb:.1f} KB): "
-        f"{len(arrows)} symbols/arrows, {len(yboxes)} yellow boxes, "
-        f"{len(tybars)} transverse yellow bars, {len(crossings)} crossing stripes, "
-        f"{len(lane_dividers)} surveyed SLY->TCK lane dividers.",
+        f"{len(arrows)} symbols/arrows, {len(white_lines)} whiteLines {dict(w_counts)}, "
+        f"{len(yellow_lines)} yellowLines {dict(y_counts)}, "
+        f"{len(yboxes)} yboxes, {len(tybars)} tybars, {len(crossings)} crossing stripes.",
         flush=True,
     )
 
@@ -373,17 +509,21 @@ def main():
     t0 = time.time()
     from_cache = None
     sig_cache = None
+    rst_cache = None
     if "--from-cache" in sys.argv:
         idx = sys.argv.index("--from-cache")
         if idx + 1 < len(sys.argv):
             from_cache = sys.argv[idx + 1]
         if idx + 2 < len(sys.argv) and not sys.argv[idx + 2].startswith("--"):
             sig_cache = sys.argv[idx + 2]
+        if idx + 3 < len(sys.argv) and not sys.argv[idx + 3].startswith("--"):
+            rst_cache = sys.argv[idx + 3]
 
     print("1/3 Loading v2.2 Sha Tin exam routes...", flush=True)
     dist_to_edge = load_v22_route_filter()
 
     mark_line_c = None
+    rst_items = None
     if from_cache and os.path.exists(from_cache):
         print(f"2/3 Loading cached Sha Tin dTAD raw JSON: {from_cache}", flush=True)
         with open(from_cache, "r", encoding="utf-8") as f:
@@ -391,20 +531,25 @@ def main():
         if sig_cache and os.path.exists(sig_cache):
             with open(sig_cache, "r", encoding="utf-8") as f:
                 mark_line_c = json.load(f).get("DTAD_RD_MARK_LINE_C.gml")
+        if rst_cache and os.path.exists(rst_cache):
+            with open(rst_cache, "r", encoding="utf-8") as f:
+                rst_items = json.load(f)
     else:
         print("2/3 Streaming official HK TD dTAD GML road-marking layers...", flush=True)
         results = {}
+        all_files = FILES + ["DTAD_RD_MARK_LINE_C.gml", "DTAD_RST_ZONE_LINE.gml"]
         with ThreadPoolExecutor(max_workers=4) as ex:
-            futs = [ex.submit(stream_gml_shatin, fn, dist_to_edge, 14.0) for fn in FILES + ["DTAD_RD_MARK_LINE_C.gml"]]
+            futs = [ex.submit(stream_gml_shatin, fn, dist_to_edge, 18.0) for fn in all_files]
             for f in as_completed(futs):
                 fn, items = f.result()
                 results[fn] = items
 
     print("3/3 Compiling offline Sha Tin TD markings JS asset...", flush=True)
-    compile_shatin_js(results, dist_to_edge, OUT_JS, mark_line_c)
+    compile_shatin_js(results, dist_to_edge, OUT_JS, mark_line_c, rst_items)
     print(f"Done in {time.time() - t0:.1f}s.", flush=True)
 
 
 if __name__ == "__main__":
     main()
+
 

@@ -7969,6 +7969,10 @@
           extraCurbs.push([c0, c1, c2, c3, c0]);
         };
 
+        const hasTdFullWhite = !!(typeof window !== 'undefined' && window.SHATIN_TD_MARKINGS && window.SHATIN_TD_MARKINGS.whiteLines && window.SHATIN_TD_MARKINGS.whiteLines.length > 0);
+        const hasTdFullYellow = !!(typeof window !== 'undefined' && window.SHATIN_TD_MARKINGS && window.SHATIN_TD_MARKINGS.yellowLines && window.SHATIN_TD_MARKINGS.yellowLines.length > 0);
+        const hasTdSignals = !!(typeof window !== 'undefined' && window.SHATIN_TD_SIGNALS);
+
         // ===== 4. GARDEN RIVERA (河畔花園左轉支路 → 沙田圍路) — shared by 麗豪線 & 新田圍線 =====
         // Tai Chung Kiu Rd continuing SW past the splitter island (strictly west of Garden Rivera kerb)
         addApronQuad([[-1603.5, 232.0], [-1618.5, 226.5], [-1636.0, 266.0], [-1611.0, 269.0]]);
@@ -7981,11 +7985,13 @@
             [-1593.5, 243.6], [-1597.7, 249.7], [-1598.35, 251.6], [-1598.70, 253.8],
             [-1598.50, 255.9], [-1598.00, 258.0], [-1596.5, 260.6], [-1591.4, 266.8]
           ], 0, 7, 3);
-          // Single yellow kerbside line on asphalt (right side of left kerb = +0.26m) & W-beam guardrail behind kerb (-0.52m)
-          addLineAlongPoly(offsetPolyline(grLeftCurve, 0.26), 0.14, yellowMat, 0.028);
+          // Single yellow kerbside line on asphalt (skip when official TD yellow lines loaded) & W-beam guardrail behind kerb (-0.52m)
+          if (!hasTdFullYellow) {
+            addLineAlongPoly(offsetPolyline(grLeftCurve, 0.26), 0.14, yellowMat, 0.028);
+          }
           addWBeamGuardrail(offsetPolyline(grLeftCurve, -0.52));
           // Crisp white stop line across the 1-lane slip road right at NT050 traffic light (skip if official TD RM1011 loaded)
-          if (!(typeof window !== 'undefined' && window.SHATIN_TD_SIGNALS)) {
+          if (!hasTdSignals) {
             addFlatStrip(-1598.6, 251.0, -1603.4, 251.8, 0.34, whiteMat, 0.029);
           }
           // Painted white hatched merge chevron outline on Sha Tin Wai Rd right outside slip-road mouth (Photo 5)
@@ -8024,7 +8030,7 @@
           addHkRefugeBollard(bNear[0], bNear[1], Math.atan2(-yhUx, -yhUz), 'keepLeft');
           const bFar = yhPt(23.8, -2.2);
           addHkRefugeBollard(bFar[0], bFar[1], Math.atan2(yhUx, yhUz), 'yellowShield');
-          // White painted taper lines closing out the far nose of the refuge island into the 3+2 double white divider
+          // White painted taper lines closing out the far nose of the refuge island into the 3+2 divider
           {
             const nL = yhPt(25.0, -2.85);
             const nR = yhPt(25.0, -1.55);
@@ -8036,14 +8042,14 @@
           // ===== 2. 源康街 → 左轉 小瀝源路西行 (1 源康街 · Photo 3) =====
           // Seamless full-junction dark asphalt apron so ZERO concrete gap appears inside the smooth K126[8..13] corner!
           addApronQuad([[-192.5, -106.0], [-161.0, -98.5], [-168.5, -132.0], [-196.0, -130.5]]);
-          // Double yellow lines wrapping smoothly around K126[8..13] left corner
-          if (csdiData.kerbs[126] && csdiData.kerbs[126].length > 13) {
+          // Double yellow lines wrapping smoothly around K126[8..13] left corner (skip when official TD yellow lines loaded)
+          if (!hasTdFullYellow && csdiData.kerbs[126] && csdiData.kerbs[126].length > 13) {
             const yhCorner = smoothSubdivideCorner(csdiData.kerbs[126].slice(8, 14), 0, 5, 4);
             addLineAlongPoly(offsetPolyline(yhCorner, 0.22), 0.11, yellowMat, 0.029);
             addLineAlongPoly(offsetPolyline(yhCorner, 0.40), 0.11, yellowMat, 0.029);
           }
-          // Crisp white stop line across Yuen Hong St 3 outbound lanes before turning left onto Siu Lek Yuen Rd
-          {
+          // Crisp white stop line across Yuen Hong St 3 outbound lanes (skip when official TD RM1011 loaded)
+          if (!hasTdSignals) {
             const sl1 = yhPt(94.5, -10.8);
             const sl2 = yhPt(94.5, -1.3);
             addFlatStrip(sl1[0], sl1[1], sl2[0], sl2[1], 0.36, whiteMat, 0.029);
@@ -8082,7 +8088,7 @@
           addApronQuad([[-728.0, -647.5], [-735.5, -660.0], [-765.0, -660.5], [-757.5, -647.0]]);
           addApronQuad([[-744.0, -668.5], [-774.0, -656.5], [-795.0, -646.5], [-756.0, -646.5]]);
           // Smooth curved dashed white merge line (use exact official TD RM1107/RM1102 lane dividers when loaded)
-          if (!(typeof window !== 'undefined' && window.SHATIN_TD_MARKINGS && window.SHATIN_TD_MARKINGS.laneDividers && window.SHATIN_TD_MARKINGS.laneDividers.length > 0)) {
+          if (!hasTdFullWhite) {
             const mergeCurve = smoothSubdivideCorner([
               [-735.6, -659.4], [-745.0, -659.2], [-756.0, -657.2], [-768.0, -653.4], [-782.0, -646.8], [-796.0, -638.8]
             ], 0, 5, 3);
@@ -8092,12 +8098,14 @@
           }
           // Yellow-striped pedestrian crossing across the 2-lane slip road entry (bottom of Photo 2)
           addYellowPedCrossing([-723.6, -645.8], [-723.3, -655.6], 3.4);
-          // Smooth double yellow lines, red-brick sidewalk, grey steel railing & bus stop shelter along K29[28..38] (Photo 2)
+          // Smooth double yellow lines (skip if official TD yellow lines loaded), red-brick sidewalk, grey steel railing & bus stop shelter along K29[28..38] (Photo 2)
           if (csdiData.kerbs[29] && csdiData.kerbs[29].length > 38) {
             const slipLeft = smoothSubdivideCorner(csdiData.kerbs[29].slice(28, 39), 0, 10, 4);
             // Note: K29[28..38] runs along travel direction, so +off = right side (asphalt), -off = left side (sidewalk)
-            addLineAlongPoly(offsetPolyline(slipLeft, 0.22), 0.11, yellowMat, 0.029);
-            addLineAlongPoly(offsetPolyline(slipLeft, 0.40), 0.11, yellowMat, 0.029);
+            if (!hasTdFullYellow) {
+              addLineAlongPoly(offsetPolyline(slipLeft, 0.22), 0.11, yellowMat, 0.029);
+              addLineAlongPoly(offsetPolyline(slipLeft, 0.40), 0.11, yellowMat, 0.029);
+            }
             const railPoly = smoothSubdivideCorner(csdiData.kerbs[29].slice(28, 36), 0, 7, 2);
             addPedRailing(offsetPolyline(railPoly, -0.55), 0.95);
             // Red-brick sidewalk strip strictly behind kerb K29[29..36]
@@ -8127,11 +8135,13 @@
           // ===== 5. 沙田圍路 → 左轉 銀城街 (Prince of Wales Hospital · Photo 4) =====
           // Seamless full-junction dark asphalt apron covering the rounded K60 corner & crossing mouth
           addApronQuad([[-586.5, 484.0], [-554.0, 494.0], [-555.0, 456.0], [-586.0, 458.0]]);
-          // Smooth double yellow lines & grey steel pedestrian railing hugging K60[15..21] rounded left corner (Photo 4)
+          // Smooth double yellow lines (skip if official TD yellow lines loaded) & grey steel pedestrian railing hugging K60[15..21] rounded left corner (Photo 4)
           if (csdiData.kerbs[60] && csdiData.kerbs[60].length >= 22) {
             const nsCorner = smoothSubdivideCorner(csdiData.kerbs[60].slice(15, 22).concat([[-584.7, 459.2], [-591.2, 449.1]]), 0, 8, 4);
-            addLineAlongPoly(offsetPolyline(nsCorner, 0.22), 0.11, yellowMat, 0.029);
-            addLineAlongPoly(offsetPolyline(nsCorner, 0.40), 0.11, yellowMat, 0.029);
+            if (!hasTdFullYellow) {
+              addLineAlongPoly(offsetPolyline(nsCorner, 0.22), 0.11, yellowMat, 0.029);
+              addLineAlongPoly(offsetPolyline(nsCorner, 0.40), 0.11, yellowMat, 0.029);
+            }
             const nsRailPts = smoothSubdivideCorner(csdiData.kerbs[60].slice(15, 21), 0, 5, 2);
             addPedRailing(offsetPolyline(nsRailPts, -0.55), 0.95);
           }
@@ -8146,8 +8156,10 @@
             const nrz = nux;
             const nsPt = (s, lat) => [nsA[0] + nux * s + nrx * lat, nsA[1] + nuz * s + nrz * lat];
             addYellowPedCrossing(nsPt(15.5, -5.6), nsPt(15.5, 2.5), 3.6);
-            // Crisp white stop line on Sha Tin Wai Rd right before the left-turn corner
-            addFlatStrip(-584.5, 482.5, -571.5, 495.0, 0.36, whiteMat, 0.029);
+            // Crisp white stop line on Sha Tin Wai Rd right before the left-turn corner (skip when official TD NT071 loaded)
+            if (!hasTdSignals) {
+              addFlatStrip(-584.5, 482.5, -571.5, 495.0, 0.36, whiteMat, 0.029);
+            }
           }
         }
       }
@@ -8165,6 +8177,7 @@
             { x: b.x + b.rx * rB, y, z: b.z + b.rz * rB }
           ]);
         };
+        const hasTdFullWhiteOpp = !isSimplified && !!(typeof window !== 'undefined' && window.SHATIN_TD_MARKINGS && window.SHATIN_TD_MARKINGS.whiteLines && window.SHATIN_TD_MARKINGS.whiteLines.length > 0);
         // 1. Opposite carriageway asphalt & dashes (only where the route does NOT already drive the opposite leg)
         let oStart = 0;
         while (oStart < nLoop) {
@@ -8193,7 +8206,7 @@
               const mz = (a.z + b.z) * 0.5;
               if (isInsideCutout(mx, mz, 0)) continue;
               pushBandQuad(oppAsphQuads, a, b, a.oppAsphL, a.oppAsphR, b.oppAsphL, b.oppAsphR, 0.002);
-              if (a.inJunctionBox || b.inJunctionBox) continue;
+              if (hasTdFullWhiteOpp || a.inJunctionBox || b.inJunctionBox) continue;
               if (Math.floor(a.dist / 4.8) % 2 === 0) {
                 const lw = effOppW / oppN;
                 for (let ln = 1; ln < oppN; ln++) {
@@ -8357,53 +8370,56 @@
       addMergedTrisMesh(islandConcreteTris, new THREE.MeshLambertMaterial({ map: getHkPavingConcreteTexture(), color: 0xd8dfe8, side: THREE.DoubleSide }), 3.2);
       addMergedTrisMesh(islandGreenTris, new THREE.MeshLambertMaterial({ color: 0x4d7c0f, side: THREE.DoubleSide }));
 
-      // Paint yellow kerbside lines alongside actual & synthesized kerbs (y=0.026 + polygonOffset -> zero mirror flicker!)
+      // Paint yellow kerbside lines alongside actual & synthesized kerbs (skip when official TD DTAD_RST_ZONE_LINE single/double yellow lines are loaded)
       csdiYellowLinesOut = [];
-      const emitCsdiYellowSide = (isLeft) => {
-        let cur = [];
-        for (let i = 0; i < nS; i++) {
-          const s = samples[i];
-          const hit = isLeft
-            ? (s.csdiHitL || s.synthKerbL)
-            : (s.synthKerbR || (s.csdiHitR && (s.csdiRawR === null || s.csdiRawR <= s.laneRight + 2.5)));
-          const inRb = isInsideRoundabout(s.x, s.z, 0.8) || (s.nm || '').includes('迴旋處');
-          if (hit && !s.inJunctionBox && !inRb && !isInsideCutout(s.x, s.z, -0.5)) {
-            cur.push(s);
-          } else {
-            if (cur.length >= 2) {
-              const rib = buildVariableRibbon(
-                cur,
-                (p) => isLeft ? (p.csdiLeft + 0.24) : (p.csdiRight - 0.34),
-                (p) => isLeft ? (p.csdiLeft + 0.34) : (p.csdiRight - 0.24),
-                0.026,
-                yellowMat
-              );
-              if (rib) roadGroup.add(rib);
-              csdiYellowLinesOut.push(cur.map((p) => {
-                const off = isLeft ? (p.csdiLeft + 0.29) : (p.csdiRight - 0.29);
-                return { x: p.x + p.rx * off, z: p.z + p.rz * off };
-              }));
+      const hasTdFullYellowKerb = !isSimplified && !!(typeof window !== 'undefined' && window.SHATIN_TD_MARKINGS && window.SHATIN_TD_MARKINGS.yellowLines && window.SHATIN_TD_MARKINGS.yellowLines.length > 0);
+      if (!hasTdFullYellowKerb) {
+        const emitCsdiYellowSide = (isLeft) => {
+          let cur = [];
+          for (let i = 0; i < nS; i++) {
+            const s = samples[i];
+            const hit = isLeft
+              ? (s.csdiHitL || s.synthKerbL)
+              : (s.synthKerbR || (s.csdiHitR && (s.csdiRawR === null || s.csdiRawR <= s.laneRight + 2.5)));
+            const inRb = isInsideRoundabout(s.x, s.z, 0.8) || (s.nm || '').includes('迴旋處');
+            if (hit && !s.inJunctionBox && !inRb && !isInsideCutout(s.x, s.z, -0.5)) {
+              cur.push(s);
+            } else {
+              if (cur.length >= 2) {
+                const rib = buildVariableRibbon(
+                  cur,
+                  (p) => isLeft ? (p.csdiLeft + 0.24) : (p.csdiRight - 0.34),
+                  (p) => isLeft ? (p.csdiLeft + 0.34) : (p.csdiRight - 0.24),
+                  0.026,
+                  yellowMat
+                );
+                if (rib) roadGroup.add(rib);
+                csdiYellowLinesOut.push(cur.map((p) => {
+                  const off = isLeft ? (p.csdiLeft + 0.29) : (p.csdiRight - 0.29);
+                  return { x: p.x + p.rx * off, z: p.z + p.rz * off };
+                }));
+              }
+              cur = [];
             }
-            cur = [];
           }
-        }
-        if (cur.length >= 2) {
-          const rib = buildVariableRibbon(
-            cur,
-            (p) => isLeft ? (p.csdiLeft + 0.24) : (p.csdiRight - 0.34),
-            (p) => isLeft ? (p.csdiLeft + 0.34) : (p.csdiRight - 0.24),
-            0.026,
-            yellowMat
-          );
-          if (rib) roadGroup.add(rib);
-          csdiYellowLinesOut.push(cur.map((p) => {
-            const off = isLeft ? (p.csdiLeft + 0.29) : (p.csdiRight - 0.29);
-            return { x: p.x + p.rx * off, z: p.z + p.rz * off };
-          }));
-        }
-      };
-      emitCsdiYellowSide(true);
-      emitCsdiYellowSide(false);
+          if (cur.length >= 2) {
+            const rib = buildVariableRibbon(
+              cur,
+              (p) => isLeft ? (p.csdiLeft + 0.24) : (p.csdiRight - 0.34),
+              (p) => isLeft ? (p.csdiLeft + 0.34) : (p.csdiRight - 0.24),
+              0.026,
+              yellowMat
+            );
+            if (rib) roadGroup.add(rib);
+            csdiYellowLinesOut.push(cur.map((p) => {
+              const off = isLeft ? (p.csdiLeft + 0.29) : (p.csdiRight - 0.29);
+              return { x: p.x + p.rx * off, z: p.z + p.rz * off };
+            }));
+          }
+        };
+        emitCsdiYellowSide(true);
+        emitCsdiYellowSide(false);
+      }
     } else {
       const mainAsphalt = buildVariableRibbon(samples, (s) => -s.halfW, (s) => s.halfW, 0.004, asphaltMat);
       if (mainAsphalt) roadGroup.add(mainAsphalt);
@@ -8568,84 +8584,82 @@
       return lb.l + k * avgW;
     };
 
-    const hasTdLaneDividers = !!(useCsdi && cfg.id === 'laiho' && typeof window !== 'undefined' && window.SHATIN_TD_MARKINGS && window.SHATIN_TD_MARKINGS.laneDividers && window.SHATIN_TD_MARKINGS.laneDividers.length > 0);
-    for (let i = 0; i < nS - 1; i++) {
-      const a = samples[i];
-      const b = samples[i + 1];
-      const mx = (a.x + b.x) / 2;
-      const mz = (a.z + b.z) / 2;
-      const inRbMark = isInsideRoundabout(mx, mz, 0.35) || (a.nm || '').includes('迴旋處') || (b.nm || '').includes('迴旋處');
-      const inTdSurveyedDivZone = hasTdLaneDividers && (
-        (a.dist >= 1522 && a.dist <= 1692) ||
-        (a.dist >= 1712 && a.dist <= 2055)
-      );
-      const inCut = isInsideCutout(mx, mz, 0) || !!(a.inJunctionBox || b.inJunctionBox) || inRbMark || inTdSurveyedDivZone;
-      const yMark = 0.028;
-      const isOpenRight = !!(a.isOpenRightCorner || b.isOpenRightCorner);
-      const isDashOn = isOpenRight
-        ? (Math.floor(a.dist / 2.2) % 2 === 0)
-        : (Math.floor(a.dist / 4.8) % 2 === 0);
-      const sameLaneLayout = (a.nLanes === b.nLanes) && ((a.oppLanes || 0) === (b.oppLanes || 0)) && !a.isTaper && !b.isTaper;
-      const isYuenHongIslandSpan = useCsdi && (a.nm || '').includes('源康街') && (() => {
-        const sPos = (mx - (-248.7)) * 0.6817 + (mz - (-32.5)) * (-0.7316);
-        return (sPos >= 9.0 && sPos <= 29.5) || sPos >= 94.5;
-      })();
+    const useTdFullMarkings = !isSimplified && useCsdi && typeof window !== 'undefined' && !!(window.SHATIN_TD_MARKINGS && window.SHATIN_TD_MARKINGS.whiteLines && window.SHATIN_TD_MARKINGS.whiteLines.length > 0);
+    if (!useTdFullMarkings) {
+      for (let i = 0; i < nS - 1; i++) {
+        const a = samples[i];
+        const b = samples[i + 1];
+        const mx = (a.x + b.x) / 2;
+        const mz = (a.z + b.z) / 2;
+        const inRbMark = isInsideRoundabout(mx, mz, 0.35) || (a.nm || '').includes('迴旋處') || (b.nm || '').includes('迴旋處');
+        const inCut = isInsideCutout(mx, mz, 0) || !!(a.inJunctionBox || b.inJunctionBox) || inRbMark;
+        const yMark = 0.028;
+        const isOpenRight = !!(a.isOpenRightCorner || b.isOpenRightCorner);
+        const isDashOn = isOpenRight
+          ? (Math.floor(a.dist / 2.2) % 2 === 0)
+          : (Math.floor(a.dist / 4.8) % 2 === 0);
+        const sameLaneLayout = (a.nLanes === b.nLanes) && ((a.oppLanes || 0) === (b.oppLanes || 0)) && !a.isTaper && !b.isTaper;
+        const isYuenHongIslandSpan = useCsdi && (a.nm || '').includes('源康街') && (() => {
+          const sPos = (mx - (-248.7)) * 0.6817 + (mz - (-32.5)) * (-0.7316);
+          return (sPos >= 9.0 && sPos <= 29.5) || sPos >= 94.5;
+        })();
 
-      for (let k = 1; k <= 4; k++) {
-        const offA = getDividerOffset(a, k);
-        const offB = getDividerOffset(b, k);
-        const valid = !inCut && sameLaneLayout && offA !== null && offB !== null;
-        const isTwoWayCenter = (a.oppLanes || 0) > 0 && k === (a.fwdLanes || 1);
-        const isCornerDouble = useCsdi
-          ? (a.isCorner && !isOpenRight && a.nLanes <= 2)
-          : (a.isCorner && !isOpenRight);
+        for (let k = 1; k <= 4; k++) {
+          const offA = getDividerOffset(a, k);
+          const offB = getDividerOffset(b, k);
+          const valid = !inCut && sameLaneLayout && offA !== null && offB !== null;
+          const isTwoWayCenter = (a.oppLanes || 0) > 0 && k === (a.fwdLanes || 1);
+          const isCornerDouble = useCsdi
+            ? (a.isCorner && !isOpenRight && a.nLanes <= 2)
+            : (a.isCorner && !isOpenRight);
 
-        if (valid && isTwoWayCenter && isYuenHongIslandSpan) {
-          if (activeDWPolys[k - 1]) {
-            if (activeDWPolys[k - 1].length >= 2) examDoubleWhiteLines.push(activeDWPolys[k - 1]);
-            activeDWPolys[k - 1] = null;
+          if (valid && isTwoWayCenter && isYuenHongIslandSpan) {
+            if (activeDWPolys[k - 1]) {
+              if (activeDWPolys[k - 1].length >= 2) examDoubleWhiteLines.push(activeDWPolys[k - 1]);
+              activeDWPolys[k - 1] = null;
+            }
+            continue;
           }
-          continue;
-        }
 
-        if (valid && (isCornerDouble || isTwoWayCenter)) {
-          pushSegQuad(a, b, offA - 0.11, offB - 0.11, 0.052, yMark);
-          pushSegQuad(a, b, offA + 0.11, offB + 0.11, 0.052, yMark);
-          if (!activeDWPolys[k - 1]) {
-            activeDWPolys[k - 1] = [{ x: a.x + a.rx * offA, z: a.z + a.rz * offA }];
-          }
-          activeDWPolys[k - 1].push({ x: b.x + b.rx * offB, z: b.z + b.rz * offB });
-        } else {
-          if (activeDWPolys[k - 1]) {
-            if (activeDWPolys[k - 1].length >= 2) examDoubleWhiteLines.push(activeDWPolys[k - 1]);
-            activeDWPolys[k - 1] = null;
-          }
-          if (valid && isDashOn) {
-            pushSegQuad(a, b, offA, offB, 0.070, yMark);
+          if (valid && (isCornerDouble || isTwoWayCenter)) {
+            pushSegQuad(a, b, offA - 0.11, offB - 0.11, 0.052, yMark);
+            pushSegQuad(a, b, offA + 0.11, offB + 0.11, 0.052, yMark);
+            if (!activeDWPolys[k - 1]) {
+              activeDWPolys[k - 1] = [{ x: a.x + a.rx * offA, z: a.z + a.rz * offA }];
+            }
+            activeDWPolys[k - 1].push({ x: b.x + b.rx * offB, z: b.z + b.rz * offB });
+          } else {
+            if (activeDWPolys[k - 1]) {
+              if (activeDWPolys[k - 1].length >= 2) examDoubleWhiteLines.push(activeDWPolys[k - 1]);
+              activeDWPolys[k - 1] = null;
+            }
+            if (valid && isDashOn) {
+              pushSegQuad(a, b, offA, offB, 0.070, yMark);
+            }
           }
         }
-      }
 
-      // Straight HK dashed white bus-bay / lay-by edge line separating Lane 1 from a recessed left bus stop bay
-      if (
-        useCsdi &&
-        !inCut &&
-        sameLaneLayout &&
-        a.csdiHitL &&
-        b.csdiHitL &&
-        (a.laneLeft - a.csdiLeft) >= 1.35 &&
-        (b.laneLeft - b.csdiLeft) >= 1.35 &&
-        (Math.floor(a.dist / 2.4) % 2 === 0)
-      ) {
-        pushSegQuad(a, b, a.laneLeft, b.laneLeft, 0.068, yMark);
+        // Straight HK dashed white bus-bay / lay-by edge line separating Lane 1 from a recessed left bus stop bay
+        if (
+          useCsdi &&
+          !inCut &&
+          sameLaneLayout &&
+          a.csdiHitL &&
+          b.csdiHitL &&
+          (a.laneLeft - a.csdiLeft) >= 1.35 &&
+          (b.laneLeft - b.csdiLeft) >= 1.35 &&
+          (Math.floor(a.dist / 2.4) % 2 === 0)
+        ) {
+          pushSegQuad(a, b, a.laneLeft, b.laneLeft, 0.068, yMark);
+        }
       }
+      for (let k = 0; k < 4; k++) {
+        if (activeDWPolys[k] && activeDWPolys[k].length >= 2) examDoubleWhiteLines.push(activeDWPolys[k]);
+      }
+      addMergedQuadsMesh(whiteMarkingQuads, whiteMat);
     }
-    for (let k = 0; k < 4; k++) {
-      if (activeDWPolys[k] && activeDWPolys[k].length >= 2) examDoubleWhiteLines.push(activeDWPolys[k]);
-    }
-    addMergedQuadsMesh(whiteMarkingQuads, whiteMat);
 
-    // 9. Exact Per-Way OSM Painted Lane Direction Arrows (or Dual-Lane Corner Turn Arrows in 2-Lane Practice Mode!)
+    // 9. Dual-Lane Corner Turn Arrows (2-Lane Practice Mode only; full exam routes use 100% official HKSAR TD dTAD arrows!)
     if (isSimplified) {
       let ai = 0;
       while (ai < nLoop) {
@@ -8681,7 +8695,7 @@
           }
         }
       }
-    } else {
+    } else if (!useTdFullMarkings) {
       const waySampleBuckets = {};
       for (let i = 0; i < nLoop; i++) {
         const s = samples[i];
@@ -8689,18 +8703,6 @@
         if (!waySampleBuckets[s.wayIdx]) waySampleBuckets[s.wayIdx] = [];
         waySampleBuckets[s.wayIdx].push(s);
       }
-      const tdMarkings = (!isSimplified && typeof window !== 'undefined' && window.SHATIN_TD_MARKINGS) ? window.SHATIN_TD_MARKINGS : null;
-      const hasTdArrowNear = (px, pz, rad) => {
-        if (!tdMarkings || !tdMarkings.arrows) return false;
-        const r2 = rad * rad;
-        const arr = tdMarkings.arrows;
-        for (let i = 0; i < arr.length; i++) {
-          const dx = arr[i][0] - px;
-          const dz = arr[i][1] - pz;
-          if (dx * dx + dz * dz <= r2) return true;
-        }
-        return false;
-      };
       for (let wi = 0; wi < waySpans.length; wi++) {
         const sp = waySpans[wi];
         const bucket = waySampleBuckets[wi];
@@ -8725,8 +8727,6 @@
               : (lb.l + (ln + 0.5) * effLaneW);
             const ax = best.x + best.rx * off;
             const az = best.z + best.rz * off;
-            // Prefer exact HKSAR Transport Department dTAD arrows whenever present nearby
-            if (hasTdArrowNear(ax, az, 22.0)) continue;
             let kind = 'S';
             if (!isOncoming && parsedArrows && parsedArrows.length > 0) {
               kind = parsedArrows[Math.min(parsedArrows.length - 1, ln)] || 'S';
@@ -8741,9 +8741,17 @@
       }
     }
 
-    // 9b. Attach Official HKSAR Transport Department dTAD Road Markings (Turn Arrows, Give-Way Triangles, SLOW/慢駛, Yellow Boxes, Transverse Bars & Crossings)
+    // 9b. Attach 100% Official HKSAR Transport Department dTAD Road Markings
+    //     (Full-Route Lane Lines, Double-White Lines, Bus Bays, Single/Double Yellow Lines, Turn Arrows, Give-Way Triangles, SLOW/慢駛, Yellow Boxes & Crossings)
     if (!isSimplified && typeof window !== 'undefined' && window.ShatinTdMarkingsRenderer && window.SHATIN_TD_MARKINGS) {
-      window.ShatinTdMarkingsRenderer.attach(roadGroup, renderer, cfg, { distToThisRoute });
+      window.ShatinTdMarkingsRenderer.attach(roadGroup, renderer, cfg, {
+        distToThisRoute,
+        samples,
+        isInsideRoundabout,
+        isInsideCutout,
+        examDoubleWhiteLines,
+        csdiYellowLinesOut
+      });
     }
 
     // 10. Open Crossroads HK Yellow Box Junctions (黃格 — skip synthetic square where official TD polygon exists)

@@ -300,6 +300,232 @@
     return false;
   }
 
+  function pushTwinStripQuad(posArr, x0, z0, x1, z1, sepHalf, lineHalfW, y) {
+    const dx = x1 - x0;
+    const dz = z1 - z0;
+    const l = Math.hypot(dx, dz);
+    if (l < 0.05) return;
+    const nx = -dz / l;
+    const nz = dx / l;
+    pushStripQuad(posArr, x0 - nx * sepHalf, z0 - nz * sepHalf, x1 - nx * sepHalf, z1 - nz * sepHalf, lineHalfW, y);
+    pushStripQuad(posArr, x0 + nx * sepHalf, z0 + nz * sepHalf, x1 + nx * sepHalf, z1 + nz * sepHalf, lineHalfW, y);
+  }
+
+  function buildAsphaltClassifier(samples, isInsideRoundabout, isInsideCutout) {
+    if (!samples || samples.length === 0) return null;
+    const cell = 24.0;
+    const grid = new Map();
+    for (let i = 0; i < samples.length; i++) {
+      const s = samples[i];
+      const gx = Math.floor(s.x / cell);
+      const gz = Math.floor(s.z / cell);
+      const k = gx + ',' + gz;
+      let arr = grid.get(k);
+      if (!arr) { arr = []; grid.set(k, arr); }
+      arr.push(s);
+    }
+
+    // Two-way split offset helper (matches simulator.js getYuenHongLaneSplit / fwdLanes ratio)
+    const getTwoWaySplitLat = (s) => {
+      const l = (s.laneLeft !== undefined) ? s.laneLeft : s.csdiLeft;
+      const r = (s.laneRight !== undefined) ? s.laneRight : s.csdiRight;
+      if ((s.nm || '').includes('源康街') && (s.fwdLanes || 0) === 3 && (s.oppLanes || 0) === 2) {
+        const w = Math.max(2.8, r - l);
+        const islandW = Math.min(1.40, Math.max(0.60, w - 15.6));
+        const fwdSpan = Math.max(8.7, (w - islandW) * (3 / 5));
+        return l + fwdSpan + islandW * 0.5;
+      }
+      const fwd = s.fwdLanes || 1;
+      const tot = Math.max(2, s.nLanes || (fwd + (s.oppLanes || 1)));
+      return l + (r - l) * (fwd / tot);
+    };
+
+    // Classify a point against THIS route's exact rendered asphalt.
+    // Returns null if outside rendered asphalt, or { zone: 'fwd'|'opp'|'rb', sample, lat, inFwdHalf, inOppHalf, dotMatch }
+    const classify = (x, z, dx, dz, mode) => {
+      // mode: 'arrow' | 'white' | 'yellow' | 'look'
+      const gx = Math.floor(x / cell);
+      const gz = Math.floor(z / cell);
+      const hasDir = (dx !== null && dz !== null);
+
+      let bestFwd = null;
+      let bestOpp = null;
+      let bestFwdDist = Infinity;
+      let bestOppDist = Infinity;
+
+      for (let ix = gx - 1; ix <= gx + 1; ix++) {
+        for (let iz = gz - 1; iz <= gz + 1; iz++) {
+          const bucket = grid.get(ix + ',' + iz);
+          if (!bucket) continue;
+          for (let bi = 0; bi < bucket.length; bi++) {
+            const s = bucket[bi];
+            const vx = x - s.x;
+            const vz = z - s.z;
+            const along = vx * s.tx + vz * s.tz;
+            if (Math.abs(along) > 5.5) continue;
+            const lat = vx * s.rx + vz * s.rz;
+
+            // 1. Check forward carriageway [csdiLeft, csdiRight]
+            const cL = (s.csdiLeft !== undefined) ? s.csdiLeft : -s.halfW;
+            const cR = (s.csdiRight !== undefined) ? s.csdiRight : s.halfW;
+            const padL = mode === 'yellow' ? 0.55 : (mode === 'look' ? 1.15 : (mode === 'white' ? 0.02 : -0.10));
+            const padR = padL;
+            if (lat >= cL - padL && lat <= cR + padR) {
+              // Yellow kerbside no-stopping lines MUST hug the kerb (never cut across mid-lane where a kerb was shifted!)
+              if (mode === 'yellow' && Math.min(Math.abs(lat - cL), Math.abs(lat - cR)) > 1.15) continue;
+              let dirOk = true;
+              if (mode === 'arrow' && hasDir) {
+                const dot = dx * s.tx + dz * s.tz;
+                if ((s.oppLanes || 0) > 0) {
+                  const split = getTwoWaySplitLat(s);
+                  if (lat < split - 0.55) dirOk = (dot >= 0.42);
+                  else if (lat > split + 0.55) dirOk = (dot <= -0.42);
+                  else dirOk = (Math.abs(dot) >= 0.42);
+                } else {
+                  dirOk = (dot >= 0.42);
+                }
+              }
+              const d2 = along * along + Math.max(0, cL - lat, lat - cR) * 20;
+              if (dirOk && d2 < bestFwdDist) {
+                bestFwdDist = d2;
+                bestFwd = { zone: 'fwd', s, lat, cL, cR };
+              }
+            }
+
+            // 2. Check rendered opposite carriageway [oppAsphL, oppAsphR] (if drawn by simulator.js)
+            if (s.oppAsphL !== null && s.oppAsphL !== undefined && s.oppAsphR !== null && s.oppAsphR !== undefined) {
+              const oL = s.oppAsphL;
+              const oR = s.oppAsphR;
+              const oPad = mode === 'yellow' ? 0.55 : (mode === 'look' ? 1.15 : (mode === 'white' ? 0.02 : -0.10));
+              if (lat >= oL - oPad && lat <= oR + oPad) {
+                if (mode === 'yellow' && Math.min(Math.abs(lat - oL), Math.abs(lat - oR)) > 1.15) continue;
+                let dirOk = true;
+                if (mode === 'arrow' && hasDir) {
+                  const dotOpp = dx * (-s.tx) + dz * (-s.tz);
+                  dirOk = (dotOpp >= 0.42);
+                }
+                const d2 = along * along + Math.max(0, oL - lat, lat - oR) * 20;
+                if (dirOk && d2 < bestOppDist) {
+                  bestOppDist = d2;
+                  bestOpp = { zone: 'opp', s, lat, cL: oL, cR: oR };
+                }
+              }
+            }
+          }
+        }
+      }
+
+      if (bestFwd) return bestFwd;
+      if (bestOpp) return bestOpp;
+
+      // 3. Roundabout apron fallback (roundabout curves have wide circular asphalt; yellow lines never go on roundabout)
+      if (mode !== 'yellow' && typeof isInsideRoundabout === 'function' && isInsideRoundabout(x, z, 2.2)) {
+        return { zone: 'rb', s: null, lat: 0, cL: -10, cR: 10 };
+      }
+      // 4. Open crossroads apron (white junction guide lines only, not yellow lines or stray side arrows)
+      if (mode === 'white' && typeof isInsideCutout === 'function' && isInsideCutout(x, z, 1.5)) {
+        return { zone: 'jct', s: null, lat: 0, cL: -10, cR: 10 };
+      }
+      return null;
+    };
+
+    return { classify };
+  }
+
+  // Subdivide a polyline so no segment exceeds maxStep meters, then clip to contiguous runs on asphalt.
+  // For yellow kerbside lines, gently clamp vertices inside [cL + 0.22, cR - 0.22] if they graze a 3D kerbstone.
+  function clipPolylineToAsphalt(pts, classifier, mode) {
+    if (!pts || pts.length < 2) return [];
+    if (!classifier) return [pts];
+    const maxStep = 2.6;
+    const dense = [pts[0]];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i], b = pts[i + 1];
+      const dx = b[0] - a[0], dz = b[1] - a[1];
+      const l = Math.hypot(dx, dz);
+      if (l < 0.04) continue;
+      const n = Math.max(1, Math.ceil(l / maxStep));
+      for (let k = 1; k <= n; k++) {
+        const t = k / n;
+        dense.push([a[0] + dx * t, a[1] + dz * t]);
+      }
+    }
+    const runs = [];
+    let cur = [];
+    let curZone = null;
+    for (let i = 0; i < dense.length; i++) {
+      const p = dense[i];
+      const hit = classifier.classify(p[0], p[1], null, null, mode);
+      if (hit) {
+        let px = p[0], pz = p[1];
+        // Keep yellow kerbside lines cleanly visible on the asphalt side of the 0.16m-wide 3D kerbstone
+        if (mode === 'yellow' && hit.s) {
+          const minLat = hit.cL + 0.24;
+          const maxLat = hit.cR - 0.24;
+          if (minLat < maxLat) {
+            if (hit.lat < minLat) {
+              const shift = minLat - hit.lat;
+              px += hit.s.rx * shift;
+              pz += hit.s.rz * shift;
+            } else if (hit.lat > maxLat) {
+              const shift = hit.lat - maxLat;
+              px -= hit.s.rx * shift;
+              pz -= hit.s.rz * shift;
+            }
+          }
+        }
+        if (cur.length > 0 && curZone !== null && hit.zone !== curZone && hit.zone !== 'rb' && curZone !== 'rb') {
+          if (cur.length >= 2) runs.push({ pts: cur, zone: curZone });
+          cur = [[px, pz]];
+          curZone = hit.zone;
+        } else {
+          cur.push([px, pz]);
+          if (curZone === null) curZone = hit.zone;
+        }
+      } else {
+        if (cur.length >= 2) runs.push({ pts: cur, zone: curZone });
+        cur = [];
+        curZone = null;
+      }
+    }
+    if (cur.length >= 2) runs.push({ pts: cur, zone: curZone });
+    return runs;
+  }
+
+  function pushDashedPolyline(posArr, pts, dashLen, gapLen, halfW, y) {
+    const pitch = dashLen + gapLen;
+    let cum = 0;
+    for (let k = 0; k < pts.length - 1; k++) {
+      const ax = pts[k][0], az = pts[k][1];
+      const bx = pts[k + 1][0], bz = pts[k + 1][1];
+      const dx = bx - ax, dz = bz - az;
+      const segLen = Math.hypot(dx, dz);
+      if (segLen < 0.05) continue;
+      const ux = dx / segLen, uz = dz / segLen;
+      let localS = 0;
+      let guard = 0;
+      while (localS < segLen - 0.02 && ++guard < 2000) {
+        const phase = ((cum + localS) % pitch + pitch) % pitch;
+        if (phase < dashLen - 1e-4) {
+          const take = Math.min(segLen - localS, dashLen - phase);
+          if (take > 0.10) {
+            pushStripQuad(
+              posArr,
+              ax + ux * localS, az + uz * localS,
+              ax + ux * (localS + take), az + uz * (localS + take),
+              halfW, y
+            );
+          }
+          localS += Math.max(0.05, take);
+        } else {
+          const skip = Math.min(segLen - localS, pitch - phase);
+          localS += Math.max(0.05, skip);
+        }
+      }
+      cum += segLen;
+    }
+  }
+
   function attach(roadGroup, renderer, cfg, opts) {
     const data = (typeof window !== 'undefined' && window.SHATIN_TD_MARKINGS) ? window.SHATIN_TD_MARKINGS : null;
     if (!data || !roadGroup) return;
@@ -309,11 +535,15 @@
       if (!distFn) return true;
       return distFn(x, z, maxD + 5) <= maxD;
     };
+    const classifier = (opts && opts.samples)
+      ? buildAsphaltClassifier(opts.samples, opts.isInsideRoundabout, opts.isInsideCutout)
+      : null;
 
     const tdGroup = new THREE.Group();
     tdGroup.name = 'shatin-td-markings';
 
     // 1. Official HKSAR TD Turn Arrows, Give Way Triangles, SLOW/慢駛 & LOOK LEFT/RIGHT
+    //    Strictly filtered to THIS route's exact rendered asphalt & matching traffic direction!
     const arrows = data.arrows || [];
     const widthByKind = {
       S: 1.42,
@@ -346,6 +576,15 @@
       const lenM = a[4] || 4.2;
       if (!isNearRoute(x, z, 24.0)) continue;
 
+      if (classifier) {
+        const isLook = (kind === 'LOOK_L' || kind === 'LOOK_R');
+        const rad = angDeg * (Math.PI / 180.0);
+        const adx = Math.cos(rad);
+        const adz = -Math.sin(rad);
+        const hit = classifier.classify(x, z, isLook ? null : adx, isLook ? null : adz, isLook ? 'look' : 'arrow');
+        if (!hit) continue;
+      }
+
       const w = widthByKind[kind] || 1.55;
       const mat = getSymbolMaterial(kind, renderer);
       const mesh = new THREE.Mesh(getPlaneGeo(w, lenM), mat);
@@ -358,7 +597,7 @@
     }
 
     // 2. Official Yellow Box Junctions (exact surveyed polygons + clipped crisscross lattice),
-    //    Transverse Yellow Speed-Reduction Bars & Official Yellow-Striped Pedestrian Crossings
+    //    Transverse Yellow Speed-Reduction Bars, Official Yellow-Striped Crossings & Official Yellow No-Stopping Lines
     const yellowTris = [];
     const yboxFillTris = [];
 
@@ -372,17 +611,14 @@
       cx /= ring.length; cz /= ring.length;
       if (!isNearRoute(cx, cz, 38.0)) continue;
 
-      // Subtle translucent yellow wash inside the surveyed polygon
       pushPolyFan(yboxFillTris, ring, 0.017);
 
-      // Crisp 0.22m yellow perimeter outline
       for (let k = 0; k < ring.length; k++) {
         const p0 = ring[k];
         const p1 = ring[(k + 1) % ring.length];
         pushStripQuad(yellowTris, p0[0], p0[1], p1[0], p1[1], 0.11, 0.023);
       }
 
-      // Clipped diagonal crisscross lattice along official ANGLE1 & ANGLE2 (2.6m spacing)
       const angles = [yb.a1 != null ? yb.a1 : 45, yb.a2 != null ? yb.a2 : 135];
       const pitch = 2.65;
       for (let ai = 0; ai < angles.length; ai++) {
@@ -431,6 +667,32 @@
       pushPolyFan(yellowTris, ring, 0.029);
     }
 
+    // 5. Full-Route Official Yellow No-Stopping Kerbside Lines (DTAD_RST_ZONE_LINE: RM1041 double / RM1040 single)
+    const yellowLines = data.yellowLines || [];
+    const yellowScoringOut = (opts && Array.isArray(opts.csdiYellowLinesOut)) ? opts.csdiYellowLinesOut : null;
+    for (let yi = 0; yi < yellowLines.length; yi++) {
+      const style = yellowLines[yi][0];
+      const rawPts = yellowLines[yi][1];
+      if (!rawPts || rawPts.length < 2) continue;
+      if (!isNearRoute(rawPts[0][0], rawPts[0][1], 28.0) && !isNearRoute(rawPts[rawPts.length - 1][0], rawPts[rawPts.length - 1][1], 28.0)) continue;
+
+      const runs = clipPolylineToAsphalt(rawPts, classifier, 'yellow');
+      for (let ri = 0; ri < runs.length; ri++) {
+        const runPts = runs[ri].pts;
+        const zone = runs[ri].zone;
+        for (let k = 0; k < runPts.length - 1; k++) {
+          if (style === 'Y2') {
+            pushTwinStripQuad(yellowTris, runPts[k][0], runPts[k][1], runPts[k + 1][0], runPts[k + 1][1], 0.095, 0.048, 0.027);
+          } else {
+            pushStripQuad(yellowTris, runPts[k][0], runPts[k][1], runPts[k + 1][0], runPts[k + 1][1], 0.056, 0.027);
+          }
+        }
+        if (yellowScoringOut && zone === 'fwd' && runPts.length >= 2) {
+          yellowScoringOut.push(runPts.map((p) => ({ x: p[0], z: p[1] })));
+        }
+      }
+    }
+
     if (yboxFillTris.length >= 9) {
       const fillGeo = new THREE.BufferGeometry();
       fillGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(yboxFillTris), 3));
@@ -461,50 +723,48 @@
       tdGroup.add(new THREE.Mesh(yGeo, yMat));
     }
 
-    // 5. Official Surveyed HK TPDM Dashed Lane Dividers along Siu Lek Yuen Rd -> Tai Chung Kiu Rd
-    //    (exact left bus-lane 4L->3L narrowing + right-side 3L->4L->5L lane splits!)
+    // 6. Full-Route Official HKSAR TD White Road Lines (DTAD_RD_MARK_LINE_C + DTAD_RD_MARK_LINE)
+    //    Replaces ALL procedural white lane dividers, double-white lines & bus-bay lines on BOTH exam routes!
     const whiteLineTris = [];
-    const laneDivs = (cfg && cfg.id === 'laiho' && data.laneDividers) ? data.laneDividers : [];
-    for (let di = 0; di < laneDivs.length; di++) {
-      const style = laneDivs[di][0];
-      const pts = laneDivs[di][1];
-      if (!pts || pts.length < 2) continue;
-      // HK TPDM Vol 3 dash/gap patterns: 'B' (RM1107 bus-lane/taper), 'W' (RM1104 warning), 'N' (RM1101/1102 lane)
-      const dashLen = style === 'B' ? 3.8 : (style === 'W' ? 3.2 : 2.4);
-      const gapLen = style === 'B' ? 1.2 : (style === 'W' ? 1.6 : 3.6);
-      const halfW = style === 'B' ? 0.095 : 0.072;
-      const pitch = dashLen + gapLen;
+    const dwOut = (opts && Array.isArray(opts.examDoubleWhiteLines)) ? opts.examDoubleWhiteLines : null;
+    const whiteLines = data.whiteLines || data.laneDividers || [];
 
-      // Walk cumulative arc-length along polyline so dashes flow smoothly around curves
-      let cum = 0;
-      for (let k = 0; k < pts.length - 1; k++) {
-        const ax = pts[k][0], az = pts[k][1];
-        const bx = pts[k + 1][0], bz = pts[k + 1][1];
-        const dx = bx - ax, dz = bz - az;
-        const segLen = Math.hypot(dx, dz);
-        if (segLen < 0.05) continue;
-        const ux = dx / segLen, uz = dz / segLen;
-        let localS = 0;
-        let guard = 0;
-        while (localS < segLen - 0.02 && ++guard < 2000) {
-          const phase = ((cum + localS) % pitch + pitch) % pitch;
-          if (phase < dashLen - 1e-4) {
-            const take = Math.min(segLen - localS, dashLen - phase);
-            if (take > 0.10) {
-              pushStripQuad(
-                whiteLineTris,
-                ax + ux * localS, az + uz * localS,
-                ax + ux * (localS + take), az + uz * (localS + take),
-                halfW, 0.029
-              );
-            }
-            localS += Math.max(0.05, take);
-          } else {
-            const skip = Math.min(segLen - localS, pitch - phase);
-            localS += Math.max(0.05, skip);
+    // HK TPDM Vol 3 dash/gap patterns: [dashM, gapM, halfWidthM] (null dash = solid)
+    const WHITE_PATTERNS = {
+      N:   [2.0, 4.0, 0.070],  // RM1101 urban lane divider
+      N2:  [2.4, 3.6, 0.072],  // RM1102 arterial lane divider
+      W:   [3.2, 1.6, 0.072],  // RM1104/1105 junction-approach warning
+      B:   [3.8, 1.2, 0.092],  // RM1107 bus-lane / lane-drop thick dash
+      G2:  [2.0, 2.0, 0.070],  // RM1103 short center/lane dash
+      G:   [1.2, 1.2, 0.068],  // RM1106 turning guide / continuity dash
+      BAY: [1.0, 1.0, 0.068]   // RM1007 bus-bay / lay-by dashed outline
+    };
+
+    for (let wi = 0; wi < whiteLines.length; wi++) {
+      const style = whiteLines[wi][0];
+      const rawPts = whiteLines[wi][1];
+      if (!rawPts || rawPts.length < 2) continue;
+      if (!isNearRoute(rawPts[0][0], rawPts[0][1], 28.0) && !isNearRoute(rawPts[rawPts.length - 1][0], rawPts[rawPts.length - 1][1], 28.0)) continue;
+
+      const runs = clipPolylineToAsphalt(rawPts, classifier, 'white');
+      for (let ri = 0; ri < runs.length; ri++) {
+        const runPts = runs[ri].pts;
+        const zone = runs[ri].zone;
+        if (style === 'DW') {
+          for (let k = 0; k < runPts.length - 1; k++) {
+            pushTwinStripQuad(whiteLineTris, runPts[k][0], runPts[k][1], runPts[k + 1][0], runPts[k + 1][1], 0.105, 0.050, 0.029);
           }
+          if (dwOut && zone === 'fwd' && runPts.length >= 2) {
+            dwOut.push(runPts.map((p) => ({ x: p[0], z: p[1] })));
+          }
+        } else if (style === 'S') {
+          for (let k = 0; k < runPts.length - 1; k++) {
+            pushStripQuad(whiteLineTris, runPts[k][0], runPts[k][1], runPts[k + 1][0], runPts[k + 1][1], 0.075, 0.029);
+          }
+        } else {
+          const pat = WHITE_PATTERNS[style] || WHITE_PATTERNS.N;
+          pushDashedPolyline(whiteLineTris, runPts, pat[0], pat[1], pat[2], 0.029);
         }
-        cum += segLen;
       }
     }
 
@@ -529,3 +789,4 @@
     attach: attach
   };
 })();
+
