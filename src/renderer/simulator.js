@@ -7927,14 +7927,15 @@
 
           // --- LEFT SIDE (pure real data: ZERO widening on valid real CSDI kerbs!) ---
           let reqL = cL;
-          // 1. If 2024 government yellow kerb line sits strictly outside old/missing left edge -> exact 2024 kerb = yLat - 0.28 m
+          // 1. If 2024 government yellow kerb line sits strictly outside old/missing left edge -> exact 2024 kerb = yLat - 0.50 m
+          //    (TD 1:1000 cartographic DTAD_RST_ZONE_LINE sits median 0.55 m inward from LandsD B1000 kerbs)
           if (yHitsL.length > 0) {
             // Take the yellow line closest to the carriageway edge (highest lat < cL - 0.08)
             const yOutL = yHitsL[yHitsL.length - 1];
             // Only accept if reasonably adjacent to our leftmost lane (never jump across a green strip to a side street)
             const refInnerL = divs.length > 0 ? divs[0] : (minArrLat < Infinity ? minArrLat + 1.5 : 0);
             if (refInnerL - yOutL <= 4.35) {
-              reqL = Math.min(reqL, yOutL - 0.28);
+              reqL = Math.min(reqL, yOutL - 0.50);
             }
           }
           // 2. If CSDI kerb is MISSING (!csdiHitL), prevent synthetic kerb from cutting into a real TD outer lane
@@ -7956,7 +7957,7 @@
             const yOutR = yHitsR[0];
             const refInnerR = divs.length > 0 ? divs[divs.length - 1] : (maxArrLat > -Infinity ? maxArrLat - 1.5 : 0);
             if (yOutR - refInnerR <= 4.35) {
-              reqR = Math.max(reqR, yOutR + 0.28);
+              reqR = Math.max(reqR, yOutR + 0.50);
             }
           }
           if (!s.csdiHitR) {
@@ -9541,9 +9542,9 @@
     const hkLensGeo = new THREE.CircleGeometry(0.134, 18);
     const hkLitLensGeo = new THREE.CircleGeometry(0.138, 18);
     const hkBloomGeo = new THREE.PlaneGeometry(0.64, 0.64);
-    // Authentic HK deep curved horseshoe sun hood (CylinderGeometry rotated along +Z)
+    // Authentic HK deep curved horseshoe sun hood (rotateX(-PI/2) maps cylinder +Z arc to +Y TOP, protruding +Z forward)
     const hkCurvedVisorGeo = new THREE.CylinderGeometry(0.152, 0.152, 0.25, 14, 1, true, -Math.PI * 0.56, Math.PI * 1.12);
-    hkCurvedVisorGeo.rotateX(Math.PI / 2);
+    hkCurvedVisorGeo.rotateX(-Math.PI / 2);
     const hkPushBoxGeo = new THREE.BoxGeometry(0.14, 0.22, 0.11);
     const hkIdPlateGeo = new THREE.BoxGeometry(0.13, 0.16, 0.02);
 
@@ -9641,9 +9642,9 @@
         g.add(bloom);
         lamp.halos.push(bloom);
 
-        // Deep curved HK horseshoe sun visor hood wrapping cleanly over the top & sides of the lens
+        // Deep curved HK horseshoe sun visor hood wrapping cleanly over the TOP & upper sides of the lens
         const visor = new THREE.Mesh(hkCurvedVisorGeo, hkVisorMat);
-        visor.position.set(0, lamp.y + 0.008, 0.48);
+        visor.position.set(0, lamp.y, 0.485);
         g.add(visor);
       });
 

@@ -371,8 +371,17 @@
             const padL = mode === 'yellow' ? 0.55 : (mode === 'look' ? 1.15 : (mode === 'white' ? 0.02 : -0.10));
             const padR = padL;
             if (lat >= cL - padL && lat <= cR + padR) {
-              // Yellow kerbside no-stopping lines MUST hug the kerb (never cut across mid-lane where a kerb was shifted!)
-              if (mode === 'yellow' && Math.min(Math.abs(lat - cL), Math.abs(lat - cR)) > 1.15) continue;
+              if (mode === 'yellow') {
+                const distL = Math.abs(lat - cL);
+                const distR = Math.abs(lat - cR);
+                const nearLeft = distL <= distR;
+                const dEdge = nearLeft ? distL : distR;
+                // Yellow kerbside no-stopping lines MUST belong to an actual kerbside (within 1.15 m of edge;
+                // skip open un-kerbed junction mouths so lines never float in mid-intersection!)
+                if (dEdge > 1.15) continue;
+                if (s.inJunctionBox && !(nearLeft ? s.csdiHitL : s.csdiHitR)) continue;
+                if (hasDir && Math.abs(dx * s.tx + dz * s.tz) < 0.45 && dEdge > 0.50) continue;
+              }
               let dirOk = true;
               if (mode === 'arrow' && hasDir) {
                 const dot = dx * s.tx + dz * s.tz;
@@ -398,7 +407,12 @@
               const oR = s.oppAsphR;
               const oPad = mode === 'yellow' ? 0.55 : (mode === 'look' ? 1.15 : (mode === 'white' ? 0.02 : -0.10));
               if (lat >= oL - oPad && lat <= oR + oPad) {
-                if (mode === 'yellow' && Math.min(Math.abs(lat - oL), Math.abs(lat - oR)) > 1.15) continue;
+                if (mode === 'yellow') {
+                  const dEdgeOpp = Math.min(Math.abs(lat - oL), Math.abs(lat - oR));
+                  if (dEdgeOpp > 1.15) continue;
+                  if (s.inJunctionBox) continue;
+                  if (hasDir && Math.abs(dx * s.tx + dz * s.tz) < 0.45 && dEdgeOpp > 0.50) continue;
+                }
                 let dirOk = true;
                 if (mode === 'arrow' && hasDir) {
                   const dotOpp = dx * (-s.tx) + dz * (-s.tz);
@@ -433,8 +447,10 @@
   }
 
   // Subdivide a polyline so no segment exceeds maxStep meters, then clip to contiguous runs on asphalt.
-  // For yellow kerbside lines, gently clamp vertices inside [cL + 0.22, cR - 0.22] if they graze a 3D kerbstone.
-  function clipPolylineToAsphalt(pts, classifier, mode) {
+  // For official TD yellow kerbside lines (DTAD_RST_ZONE_LINE, which TD drafts cartographically ~0.55m inward
+  // on 1:1000 Traffic Aids Drawings), snap road-parallel segments tightly onto the actual HK kerb face per
+  // TPDM Vol 3 RM1040/RM1041 (~0.14-0.18m clear of the granite kerb) while preserving exact start/end & Y1/Y2 type.
+  function clipPolylineToAsphalt(pts, classifier, mode, style) {
     if (!pts || pts.length < 2) return [];
     if (!classifier) return [pts];
     const maxStep = 2.6;
@@ -453,39 +469,72 @@
     const runs = [];
     let cur = [];
     let curZone = null;
+    let curSide = null;
     for (let i = 0; i < dense.length; i++) {
       const p = dense[i];
-      const hit = classifier.classify(p[0], p[1], null, null, mode);
+      let sdx = null, sdz = null;
+      if (mode === 'yellow' && dense.length >= 2) {
+        const pPrev = dense[Math.max(0, i - 1)];
+        const pNext = dense[Math.min(dense.length - 1, i + 1)];
+        const tx = pNext[0] - pPrev[0], tz = pNext[1] - pPrev[1];
+        const tl = Math.hypot(tx, tz);
+        if (tl > 0.05) { sdx = tx / tl; sdz = tz / tl; }
+      }
+      const hit = classifier.classify(p[0], p[1], sdx, sdz, mode);
       if (hit) {
         let px = p[0], pz = p[1];
-        // Keep yellow kerbside lines cleanly visible on the asphalt side of the 0.16m-wide 3D kerbstone
+        let sideTag = null;
         if (mode === 'yellow' && hit.s) {
-          const minLat = hit.cL + 0.24;
-          const maxLat = hit.cR - 0.24;
-          if (minLat < maxLat) {
-            if (hit.lat < minLat) {
-              const shift = minLat - hit.lat;
-              px += hit.s.rx * shift;
-              pz += hit.s.rz * shift;
-            } else if (hit.lat > maxLat) {
-              const shift = hit.lat - maxLat;
-              px -= hit.s.rx * shift;
-              pz -= hit.s.rz * shift;
+          const distL = Math.abs(hit.lat - hit.cL);
+          const distR = Math.abs(hit.lat - hit.cR);
+          const isLeft = distL <= distR;
+          sideTag = isLeft ? 'L' : 'R';
+          const isDouble = (style === 'Y2');
+          // Real CSDI kerbstone centerline sits at cL + 0.12 (inner face cL + 0.20);
+          // synthesized kerb centerline sits at cL - 0.06 (inner face cL + 0.02).
+          const hasRealKerb = (hit.zone === 'opp') ? true : (isLeft ? !!hit.s.csdiHitL : !!hit.s.csdiHitR);
+          const kerbOffset = hasRealKerb ? (isDouble ? 0.38 : 0.32) : (isDouble ? 0.26 : 0.20);
+          const targetLat = isLeft ? (hit.cL + kerbOffset) : (hit.cR - kerbOffset);
+          const alignDot = (sdx !== null) ? Math.abs(sdx * hit.s.tx + sdz * hit.s.tz) : 1.0;
+          if (alignDot >= 0.55) {
+            // Snap road-parallel cartographic TD yellow line cleanly onto the real HK kerb face
+            const shift = targetLat - hit.lat;
+            px += hit.s.rx * shift;
+            pz += hit.s.rz * shift;
+          } else {
+            // Turning corner yellow line: only keep strictly inside kerb face without forcing parallel projection
+            const minLat = hit.cL + (hasRealKerb ? 0.28 : 0.18);
+            const maxLat = hit.cR - (hasRealKerb ? 0.28 : 0.18);
+            if (minLat < maxLat) {
+              if (hit.lat < minLat) {
+                const shift = minLat - hit.lat;
+                px += hit.s.rx * shift;
+                pz += hit.s.rz * shift;
+              } else if (hit.lat > maxLat) {
+                const shift = hit.lat - maxLat;
+                px -= hit.s.rx * shift;
+                pz -= hit.s.rz * shift;
+              }
             }
           }
         }
-        if (cur.length > 0 && curZone !== null && hit.zone !== curZone && hit.zone !== 'rb' && curZone !== 'rb') {
+        const jumpTooBig = (cur.length > 0 && Math.hypot(px - cur[cur.length - 1][0], pz - cur[cur.length - 1][1]) > 4.5);
+        const sideSwitched = (mode === 'yellow' && curSide !== null && sideTag !== null && sideTag !== curSide);
+        if (cur.length > 0 && (jumpTooBig || sideSwitched || (curZone !== null && hit.zone !== curZone && hit.zone !== 'rb' && curZone !== 'rb'))) {
           if (cur.length >= 2) runs.push({ pts: cur, zone: curZone });
           cur = [[px, pz]];
           curZone = hit.zone;
+          curSide = sideTag;
         } else {
           cur.push([px, pz]);
           if (curZone === null) curZone = hit.zone;
+          if (curSide === null) curSide = sideTag;
         }
       } else {
         if (cur.length >= 2) runs.push({ pts: cur, zone: curZone });
         cur = [];
         curZone = null;
+        curSide = null;
       }
     }
     if (cur.length >= 2) runs.push({ pts: cur, zone: curZone });
@@ -676,7 +725,7 @@
       if (!rawPts || rawPts.length < 2) continue;
       if (!isNearRoute(rawPts[0][0], rawPts[0][1], 28.0) && !isNearRoute(rawPts[rawPts.length - 1][0], rawPts[rawPts.length - 1][1], 28.0)) continue;
 
-      const runs = clipPolylineToAsphalt(rawPts, classifier, 'yellow');
+      const runs = clipPolylineToAsphalt(rawPts, classifier, 'yellow', style);
       for (let ri = 0; ri < runs.length; ri++) {
         const runPts = runs[ri].pts;
         const zone = runs[ri].zone;
