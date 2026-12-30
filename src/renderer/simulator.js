@@ -3798,25 +3798,197 @@
     roadGroup.add(signBoard);
   }
 
-  let cachedKerbStoneMat = null;
-  function getKerbStoneMaterial() {
-    if (cachedKerbStoneMat) return cachedKerbStoneMat;
+  let cachedHkAsphaltTex = null;
+  function getHkAsphaltTexture() {
+    if (cachedHkAsphaltTex) return cachedHkAsphaltTex;
+    const size = 512;
     const c = document.createElement('canvas');
-    c.width = 64;
-    c.height = 128;
+    c.width = size;
+    c.height = size;
     const ctx = c.getContext('2d');
-    ctx.fillStyle = '#64748b';
-    ctx.fillRect(0, 0, 64, 64);
-    ctx.fillStyle = '#475569';
-    ctx.fillRect(0, 64, 64, 64);
-    ctx.fillStyle = '#334155';
-    ctx.fillRect(0, 62, 64, 3);
-    ctx.fillRect(0, 125, 64, 3);
+    const img = ctx.createImageData(size, size);
+    const d = img.data;
+
+    // Deterministic fast PRNG for crisp tileable Hong Kong hot-rolled dark charcoal asphalt
+    let seed = 20260417;
+    const rand = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+
+    // Low-frequency tileable 2D periodic mottling (weathered tarmac & subtle rubber-wear tone)
+    const TAU = Math.PI * 2;
+    for (let y = 0; y < size; y++) {
+      const ny = (y / size) * TAU;
+      const sy1 = Math.sin(ny);
+      const cy1 = Math.cos(ny);
+      const sy2 = Math.sin(ny * 2 + 1.1);
+      const sy3 = Math.sin(ny * 3 - 0.7);
+      for (let x = 0; x < size; x++) {
+        const nx = (x / size) * TAU;
+        const mottle =
+          Math.sin(nx + 0.4) * sy1 * 4.5 +
+          Math.cos(nx * 2 - 0.8) * cy1 * 3.5 +
+          Math.sin(nx * 3 + sy2) * 2.5 +
+          Math.cos(nx * 2 + sy3) * 2.0;
+
+        // Crushed granite mineral aggregate micro-grain (high-frequency tactile tarmac feel)
+        const r1 = rand();
+        let grain = (r1 - 0.5) * 20;
+        if (r1 > 0.945) grain += 18;      // bright quartz/granite speck
+        else if (r1 < 0.055) grain -= 14; // dark basalt/bitumen pit
+
+        // Authentic HK dark charcoal tarmac (#313740 average, balanced for daylight + mirror readability)
+        const baseR = 49 + mottle + grain;
+        const baseG = 54 + mottle + grain;
+        const baseB = 62 + mottle + grain * 1.03;
+        const idx = (y * size + x) * 4;
+        d[idx] = Math.max(22, Math.min(110, baseR)) | 0;
+        d[idx + 1] = Math.max(25, Math.min(116, baseG)) | 0;
+        d[idx + 2] = Math.max(30, Math.min(126, baseB)) | 0;
+        d[idx + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+
+    // Subtle weathered aggregate micro-pitting & light bituminous sealant texture (seamless wrapped)
+    ctx.fillStyle = 'rgba(20, 23, 28, 0.16)';
+    for (let i = 0; i < 240; i++) {
+      const px = rand() * size;
+      const py = rand() * size;
+      const rad = 1.2 + rand() * 3.2;
+      ctx.beginPath();
+      ctx.arc(px, py, rad, 0, TAU);
+      ctx.fill();
+    }
+    ctx.fillStyle = 'rgba(145, 154, 168, 0.12)';
+    for (let i = 0; i < 180; i++) {
+      const px = rand() * size;
+      const py = rand() * size;
+      const rad = 0.8 + rand() * 2.0;
+      ctx.beginPath();
+      ctx.arc(px, py, rad, 0, TAU);
+      ctx.fill();
+    }
+
     const tex = new THREE.CanvasTexture(c);
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    if (typeof renderer !== 'undefined' && renderer && renderer.capabilities) {
+      tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    }
     tex.needsUpdate = true;
-    cachedKerbStoneMat = new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide });
+    cachedHkAsphaltTex = tex;
+    return cachedHkAsphaltTex;
+  }
+
+  let cachedHkGraniteKerbTex = null;
+  function getHkGraniteKerbTexture() {
+    if (cachedHkGraniteKerbTex) return cachedHkGraniteKerbTex;
+    const w = 256;
+    const h = 128;
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext('2d');
+    const img = ctx.createImageData(w, h);
+    const d = img.data;
+    let seed = 88421;
+    const rand = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    for (let y = 0; y < h; y++) {
+      // Slight weathering gradient from gutter bottom to weathered granite top
+      const shade = 0.84 + 0.18 * (1 - y / h);
+      for (let x = 0; x < w; x++) {
+        const g = (rand() - 0.5) * 26;
+        const r = Math.max(90, Math.min(220, (176 + g) * shade));
+        const gr = Math.max(92, Math.min(222, (180 + g) * shade));
+        const b = Math.max(96, Math.min(226, (185 + g) * shade));
+        const idx = (y * w + x) * 4;
+        d[idx] = r | 0;
+        d[idx + 1] = gr | 0;
+        d[idx + 2] = b | 0;
+        d[idx + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    // Authentic HK precast concrete/granite kerbstone 1m block expansion joints
+    ctx.fillStyle = 'rgba(38, 44, 54, 0.52)';
+    ctx.fillRect(0, 0, 4, h);
+    ctx.fillRect(128, 0, 3, h);
+    ctx.fillStyle = 'rgba(235, 240, 248, 0.25)';
+    ctx.fillRect(4, 0, 2, h);
+    ctx.fillRect(131, 0, 2, h);
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    if (typeof renderer !== 'undefined' && renderer && renderer.capabilities) {
+      tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    }
+    tex.needsUpdate = true;
+    cachedHkGraniteKerbTex = tex;
+    return cachedHkGraniteKerbTex;
+  }
+
+  let cachedHkPavingTex = null;
+  function getHkPavingConcreteTexture() {
+    if (cachedHkPavingTex) return cachedHkPavingTex;
+    const size = 256;
+    const c = document.createElement('canvas');
+    c.width = size;
+    c.height = size;
+    const ctx = c.getContext('2d');
+    const img = ctx.createImageData(size, size);
+    const d = img.data;
+    let seed = 44719;
+    const rand = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    for (let i = 0; i < size * size; i++) {
+      const g = (rand() - 0.5) * 18;
+      const idx = i * 4;
+      d[idx] = Math.max(100, Math.min(195, 152 + g)) | 0;
+      d[idx + 1] = Math.max(104, Math.min(198, 156 + g)) | 0;
+      d[idx + 2] = Math.max(108, Math.min(204, 162 + g)) | 0;
+      d[idx + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+    // HK concrete footway / traffic island paving slab grid
+    ctx.strokeStyle = 'rgba(55, 65, 81, 0.34)';
+    ctx.lineWidth = 2;
+    for (let p = 0; p <= size; p += 64) {
+      ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, size); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, p); ctx.lineTo(size, p); ctx.stroke();
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    if (typeof renderer !== 'undefined' && renderer && renderer.capabilities) {
+      tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    }
+    tex.needsUpdate = true;
+    cachedHkPavingTex = tex;
+    return cachedHkPavingTex;
+  }
+
+  let cachedKerbStoneMat = null;
+  function getKerbStoneMaterial() {
+    if (cachedKerbStoneMat) return cachedKerbStoneMat;
+    cachedKerbStoneMat = new THREE.MeshLambertMaterial({
+      map: getHkGraniteKerbTexture(),
+      color: 0xd8dee6,
+      side: THREE.DoubleSide
+    });
     return cachedKerbStoneMat;
   }
 
@@ -5842,9 +6014,10 @@
     const osmWays = (window.SHATIN_OSM_ROUTES && window.SHATIN_OSM_ROUTES[cfg.osmRouteId || cfg.id]) || [];
     const curbH = useCsdi ? 0.15 : 0.20;
 
-    const asphaltMat = new THREE.MeshLambertMaterial({ color: 0x334155, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
-    const whiteMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-    const yellowMat = new THREE.MeshBasicMaterial({ color: 0xfacc15, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const hkAsphaltTex = getHkAsphaltTexture();
+    const asphaltMat = new THREE.MeshLambertMaterial({ map: hkAsphaltTex, color: 0xffffff, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+    const whiteMat = new THREE.MeshBasicMaterial({ color: 0xeef2f6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const yellowMat = new THREE.MeshBasicMaterial({ color: 0xf0bc18, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     const poleMat = new THREE.MeshLambertMaterial({ color: 0x475569 });
     const darkMat = new THREE.MeshLambertMaterial({ color: 0x0f172a });
 
@@ -6627,23 +6800,34 @@
       return false;
     };
 
-    // 7. Variable-width asphalt ribbon & batched quad builder
-    const buildVariableRibbon = (pts, offFnA, offFnB, baseY, mat) => {
+    // 7. Variable-width asphalt ribbon & batched quad builder (with world-space UVs for seamless HK asphalt grain)
+    const buildVariableRibbon = (pts, offFnA, offFnB, baseY, mat, uvTileM) => {
       const n = pts.length;
       if (n < 2) return null;
+      const tile = uvTileM || 7.5;
       const pos = new Float32Array(n * 2 * 3);
+      const uvs = new Float32Array(n * 2 * 2);
       const idx = [];
       for (let i = 0; i < n; i++) {
         const s = pts[i];
         const sA = offFnA(s);
         const sB = offFnB(s);
         const base = i * 6;
-        pos[base] = s.x + s.rx * sA;
+        const x0 = s.x + s.rx * sA;
+        const z0 = s.z + s.rz * sA;
+        const x1 = s.x + s.rx * sB;
+        const z1 = s.z + s.rz * sB;
+        pos[base] = x0;
         pos[base + 1] = baseY;
-        pos[base + 2] = s.z + s.rz * sA;
-        pos[base + 3] = s.x + s.rx * sB;
+        pos[base + 2] = z0;
+        pos[base + 3] = x1;
         pos[base + 4] = baseY;
-        pos[base + 5] = s.z + s.rz * sB;
+        pos[base + 5] = z1;
+        const ub = i * 4;
+        uvs[ub] = x0 / tile;
+        uvs[ub + 1] = z0 / tile;
+        uvs[ub + 2] = x1 / tile;
+        uvs[ub + 3] = z1 / tile;
         if (i < n - 1) {
           const v0 = i * 2;
           const v1 = v0 + 1;
@@ -6654,28 +6838,52 @@
       }
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
       geo.setIndex(idx);
       geo.computeVertexNormals();
       return new THREE.Mesh(geo, mat);
     };
 
-    const addMergedQuadsMesh = (quads, mat) => {
+    const addMergedQuadsMesh = (quads, mat, uvMode) => {
       if (!quads || quads.length === 0) return;
       const pos = new Float32Array(quads.length * 4 * 3);
+      const uvs = new Float32Array(quads.length * 4 * 2);
       const idx = [];
+      const tile = 7.5;
       for (let q = 0; q < quads.length; q++) {
         const item = quads[q];
         const base = q * 12;
+        const ub = q * 8;
+        if (uvMode === 'kerbSide') {
+          const len = Math.hypot(item[2].x - item[0].x, item[2].z - item[0].z) / 1.8;
+          const vA = item[0].y > item[1].y ? 1 : 0;
+          const vB = 1 - vA;
+          uvs[ub] = 0; uvs[ub + 1] = vA;
+          uvs[ub + 2] = 0; uvs[ub + 3] = vB;
+          uvs[ub + 4] = len; uvs[ub + 5] = vA;
+          uvs[ub + 6] = len; uvs[ub + 7] = vB;
+        } else if (uvMode === 'kerbTop') {
+          const len = Math.hypot(item[2].x - item[0].x, item[2].z - item[0].z) / 1.8;
+          uvs[ub] = 0; uvs[ub + 1] = 0;
+          uvs[ub + 2] = 0; uvs[ub + 3] = 0.25;
+          uvs[ub + 4] = len; uvs[ub + 5] = 0;
+          uvs[ub + 6] = len; uvs[ub + 7] = 0.25;
+        }
         for (let v = 0; v < 4; v++) {
           pos[base + v * 3] = item[v].x;
           pos[base + v * 3 + 1] = item[v].y;
           pos[base + v * 3 + 2] = item[v].z;
+          if (!uvMode) {
+            uvs[ub + v * 2] = item[v].x / tile;
+            uvs[ub + v * 2 + 1] = item[v].z / tile;
+          }
         }
         const v0 = q * 4;
         idx.push(v0, v0 + 1, v0 + 2, v0 + 1, v0 + 3, v0 + 2);
       }
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
       geo.setIndex(idx);
       geo.computeVertexNormals();
       roadGroup.add(new THREE.Mesh(geo, mat));
@@ -6750,10 +6958,18 @@
       return tris;
     };
 
-    const addMergedTrisMesh = (triCoords, mat) => {
+    const addMergedTrisMesh = (triCoords, mat, uvTileM) => {
       if (!triCoords || triCoords.length < 9) return null;
+      const tile = uvTileM || 3.2;
+      const nVerts = triCoords.length / 3;
+      const uvs = new Float32Array(nVerts * 2);
+      for (let i = 0; i < nVerts; i++) {
+        uvs[i * 2] = triCoords[i * 3] / tile;
+        uvs[i * 2 + 1] = triCoords[i * 3 + 2] / tile;
+      }
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(triCoords), 3));
+      geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
       geo.computeVertexNormals();
       const mesh = new THREE.Mesh(geo, mat);
       roadGroup.add(mesh);
@@ -7559,10 +7775,10 @@
       // 4) 河畔花園左轉支路 → 沙田圍路 (bridged smooth left kerb, W-beam guardrail, white stop line & merge chevron island)
       // 5) 沙田圍路 → 銀城街 (smooth K60 corner, double yellow lines, railing, yellow crossing & stop line)
       if (cfg.id === 'laiho' || cfg.id === 'suntinwai') {
-        const apronMat = new THREE.MeshLambertMaterial({ color: 0x1e293b, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 });
-        const islandTopMat = new THREE.MeshLambertMaterial({ color: 0xcbd5e1 });
-        const islandSideMat = new THREE.MeshLambertMaterial({ color: 0x64748b });
-        const tactileYellowMat = new THREE.MeshLambertMaterial({ color: 0xfacc15 });
+        const apronMat = new THREE.MeshLambertMaterial({ map: hkAsphaltTex, color: 0xffffff, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 });
+        const islandTopMat = new THREE.MeshLambertMaterial({ map: getHkPavingConcreteTexture(), color: 0xe2e8f0 });
+        const islandSideMat = new THREE.MeshLambertMaterial({ map: getHkGraniteKerbTexture(), color: 0xb8c2cf });
+        const tactileYellowMat = new THREE.MeshLambertMaterial({ color: 0xf0bc18 });
         const railSteelMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
         const brickWalkMat = new THREE.MeshLambertMaterial({ color: 0x9f4a3c, side: THREE.DoubleSide });
         const bollardAmberMat = new THREE.MeshLambertMaterial({ color: 0xd97706 });
@@ -7572,12 +7788,18 @@
         const bollardBlueMat = new THREE.MeshBasicMaterial({ color: 0x1d4ed8 });
 
         const addApronQuad = (pts, mat = apronMat, y = 0.001) => {
+          const tile = 7.5;
           const pos = new Float32Array([
             pts[0][0], y, pts[0][1], pts[1][0], y, pts[1][1], pts[2][0], y, pts[2][1],
             pts[0][0], y, pts[0][1], pts[2][0], y, pts[2][1], pts[3][0], y, pts[3][1]
           ]);
+          const uvs = new Float32Array([
+            pts[0][0] / tile, pts[0][1] / tile, pts[1][0] / tile, pts[1][1] / tile, pts[2][0] / tile, pts[2][1] / tile,
+            pts[0][0] / tile, pts[0][1] / tile, pts[2][0] / tile, pts[2][1] / tile, pts[3][0] / tile, pts[3][1] / tile
+          ]);
           const geo = new THREE.BufferGeometry();
           geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+          geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
           geo.computeVertexNormals();
           roadGroup.add(new THREE.Mesh(geo, mat));
         };
@@ -8127,9 +8349,10 @@
         synthMissingKerbSide(false);
       }
 
-      addMergedQuadsMesh(kerbTopQuads, new THREE.MeshLambertMaterial({ color: 0xcbd5e1, side: THREE.DoubleSide }));
-      addMergedQuadsMesh(kerbSideQuads, new THREE.MeshLambertMaterial({ color: 0x64748b, side: THREE.DoubleSide }));
-      addMergedTrisMesh(islandConcreteTris, new THREE.MeshLambertMaterial({ color: 0x94a3b8, side: THREE.DoubleSide }));
+      const hkKerbTex = getHkGraniteKerbTexture();
+      addMergedQuadsMesh(kerbTopQuads, new THREE.MeshLambertMaterial({ map: hkKerbTex, color: 0xe6ebf2, side: THREE.DoubleSide }), 'kerbTop');
+      addMergedQuadsMesh(kerbSideQuads, new THREE.MeshLambertMaterial({ map: hkKerbTex, color: 0xadb6c4, side: THREE.DoubleSide }), 'kerbSide');
+      addMergedTrisMesh(islandConcreteTris, new THREE.MeshLambertMaterial({ map: getHkPavingConcreteTexture(), color: 0xd8dfe8, side: THREE.DoubleSide }), 3.2);
       addMergedTrisMesh(islandGreenTris, new THREE.MeshLambertMaterial({ color: 0x4d7c0f, side: THREE.DoubleSide }));
 
       // Paint yellow kerbside lines alongside actual & synthesized kerbs (y=0.026 + polygonOffset -> zero mirror flicker!)
@@ -8459,6 +8682,18 @@
         if (!waySampleBuckets[s.wayIdx]) waySampleBuckets[s.wayIdx] = [];
         waySampleBuckets[s.wayIdx].push(s);
       }
+      const tdMarkings = (!isSimplified && typeof window !== 'undefined' && window.SHATIN_TD_MARKINGS) ? window.SHATIN_TD_MARKINGS : null;
+      const hasTdArrowNear = (px, pz, rad) => {
+        if (!tdMarkings || !tdMarkings.arrows) return false;
+        const r2 = rad * rad;
+        const arr = tdMarkings.arrows;
+        for (let i = 0; i < arr.length; i++) {
+          const dx = arr[i][0] - px;
+          const dz = arr[i][1] - pz;
+          if (dx * dx + dz * dz <= r2) return true;
+        }
+        return false;
+      };
       for (let wi = 0; wi < waySpans.length; wi++) {
         const sp = waySpans[wi];
         const bucket = waySampleBuckets[wi];
@@ -8481,6 +8716,10 @@
             const off = yhSplit
               ? (isOncoming ? (yhSplit.islandR + (ln - fwdCount + 0.5) * yhSplit.oppW) : (yhSplit.l + (ln + 0.5) * yhSplit.fwdW))
               : (lb.l + (ln + 0.5) * effLaneW);
+            const ax = best.x + best.rx * off;
+            const az = best.z + best.rz * off;
+            // Prefer exact HKSAR Transport Department dTAD arrows whenever present nearby
+            if (hasTdArrowNear(ax, az, 22.0)) continue;
             let kind = 'S';
             if (!isOncoming && parsedArrows && parsedArrows.length > 0) {
               kind = parsedArrows[Math.min(parsedArrows.length - 1, ln)] || 'S';
@@ -8488,38 +8727,56 @@
             const arrowMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.42, 3.9), getLaneArrowMaterial(kind));
             arrowMesh.rotation.x = -Math.PI / 2;
             arrowMesh.rotation.z = -(best.h + Math.PI / 2) + (isOncoming ? Math.PI : 0);
-            arrowMesh.position.set(best.x + best.rx * off, 0.032, best.z + best.rz * off);
+            arrowMesh.position.set(ax, 0.032, az);
             roadGroup.add(arrowMesh);
           }
         });
       }
     }
 
-    // 10. Open Crossroads HK Yellow Box Junctions (黃格)
+    // 9b. Attach Official HKSAR Transport Department dTAD Road Markings (Turn Arrows, Give-Way Triangles, SLOW/慢駛, Yellow Boxes, Transverse Bars & Crossings)
+    if (!isSimplified && typeof window !== 'undefined' && window.ShatinTdMarkingsRenderer && window.SHATIN_TD_MARKINGS) {
+      window.ShatinTdMarkingsRenderer.attach(roadGroup, renderer, cfg, { distToThisRoute });
+    }
+
+    // 10. Open Crossroads HK Yellow Box Junctions (黃格 — skip synthetic square where official TD polygon exists)
+    const tdYboxes = (!isSimplified && typeof window !== 'undefined' && window.SHATIN_TD_MARKINGS && window.SHATIN_TD_MARKINGS.yboxes) || [];
+    const hasTdYboxNear = (px, pz, rad) => {
+      for (let i = 0; i < tdYboxes.length; i++) {
+        const ring = tdYboxes[i].p;
+        if (!ring || !ring.length) continue;
+        let cx = 0, cz = 0;
+        for (let k = 0; k < ring.length; k++) { cx += ring[k][0]; cz += ring[k][1]; }
+        cx /= ring.length; cz /= ring.length;
+        if (Math.hypot(cx - px, cz - pz) <= rad) return true;
+      }
+      return false;
+    };
     cutouts.forEach((jc) => {
+      if (hasTdYboxNear(jc.x, jc.z, 34.0)) return;
       const boxHalf = Math.max(6.0, jc.half - 2.0);
       const boxFill = new THREE.Mesh(
         new THREE.PlaneGeometry(boxHalf * 2, boxHalf * 2),
-        new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.22 })
+        new THREE.MeshBasicMaterial({ color: 0xf0bc18, transparent: true, opacity: 0.14, depthWrite: false })
       );
       boxFill.rotation.x = -Math.PI / 2;
       boxFill.position.set(jc.x, 0.015, jc.z);
       roadGroup.add(boxFill);
       [-boxHalf + 0.14, boxHalf - 0.14].forEach((off) => {
-        const hBar = new THREE.Mesh(new THREE.PlaneGeometry(boxHalf * 2, 0.18), yellowMat);
+        const hBar = new THREE.Mesh(new THREE.PlaneGeometry(boxHalf * 2, 0.20), yellowMat);
         hBar.rotation.x = -Math.PI / 2;
-        hBar.position.set(jc.x, 0.016, jc.z + off);
+        hBar.position.set(jc.x, 0.017, jc.z + off);
         roadGroup.add(hBar);
-        const vBar = new THREE.Mesh(new THREE.PlaneGeometry(0.18, boxHalf * 2), yellowMat);
+        const vBar = new THREE.Mesh(new THREE.PlaneGeometry(0.20, boxHalf * 2), yellowMat);
         vBar.rotation.x = -Math.PI / 2;
-        vBar.position.set(jc.x + off, 0.016, jc.z);
+        vBar.position.set(jc.x + off, 0.017, jc.z);
         roadGroup.add(vBar);
       });
       [-Math.PI / 4, Math.PI / 4].forEach((ang) => {
         const dBar = new THREE.Mesh(new THREE.PlaneGeometry(boxHalf * 2.75, 0.16), yellowMat);
         dBar.rotation.x = -Math.PI / 2;
         dBar.rotation.z = ang;
-        dBar.position.set(jc.x, 0.016, jc.z);
+        dBar.position.set(jc.x, 0.017, jc.z);
         roadGroup.add(dBar);
       });
     });
@@ -8531,9 +8788,19 @@
       const rbLaneW = rb.laneW || 3.55;
       const outerR = ringR + rbLaneW;
 
+      const rbGeo = new THREE.RingGeometry(rb.r - 0.1, outerR, 56);
+      // Map RingGeometry UVs directly to world-space (x/7.5, z/7.5) so HK asphalt grain matches approach roads seamlessly
+      const rbPosAttr = rbGeo.attributes.position;
+      const rbUvAttr = rbGeo.attributes.uv;
+      for (let vi = 0; vi < rbPosAttr.count; vi++) {
+        const wx = rb.x + rbPosAttr.getX(vi);
+        const wz = rb.z - rbPosAttr.getY(vi);
+        rbUvAttr.setXY(vi, wx / 7.5, wz / 7.5);
+      }
+      rbUvAttr.needsUpdate = true;
       const rbApron = new THREE.Mesh(
-        new THREE.RingGeometry(rb.r - 0.1, outerR, 56),
-        new THREE.MeshLambertMaterial({ color: 0x334155, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })
+        rbGeo,
+        new THREE.MeshLambertMaterial({ map: hkAsphaltTex, color: 0xffffff, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })
       );
       rbApron.rotation.x = -Math.PI / 2;
       rbApron.position.set(rb.x, 0.005, rb.z);
