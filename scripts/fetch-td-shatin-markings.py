@@ -203,11 +203,13 @@ WHITE_LINE_C_MAP = {
     "RM1107": "B",
     "RM1108": "S",
     "RM1007": "BAY",
+    "RM1002": "DW",
     "RM1003": "DW",
     "RM1048": "S",
 }
 WHITE_LINE_MAP = {
     "RM1001": "DW",
+    "RM1163": "DW",  # Continuous + broken double white centerline
     "RM1109": "S",
 }
 WHITE_PRIORITY = {

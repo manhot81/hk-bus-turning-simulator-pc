@@ -8590,6 +8590,98 @@
             }
           }
         }
+
+        // ===== 6. 插桅杆街 (Chap Wai Kon St · 第一城站) Official HKSAR TD Central Reservation Barrier (309.5m) =====
+        // Shared across BOTH 麗豪線 & 新田圍線! Official DTAD_RAILING_LINE surveyed coordinates (1000305 HCAIL2 + 1000304 CRAIL1):
+        // Physical narrow raised concrete central divider + HK steel central reservation railing + Keep-Left bollards
+        // separating 2->3 forward lanes from 2 opposite lanes all the way from Ngan Shing St to Siu Lek Yuen Rd!
+        {
+          const cwkCenterPts = [
+            [-565.53, -34.57],
+            [-559.22, -41.05],
+            [-513.61, -87.82],
+            [-399.44, -204.14],
+            [-366.48, -237.21],
+            [-348.52, -255.27]
+          ];
+          const plinthHalfW = 0.24;
+          const plinthH = 0.20;
+          const leftEdgePts = offsetPolyline(cwkCenterPts, -plinthHalfW);
+          const rightEdgePts = offsetPolyline(cwkCenterPts, plinthHalfW);
+          const cwkTopQuads = [];
+          const cwkSideQuads = [];
+          for (let k = 0; k < cwkCenterPts.length - 1; k++) {
+            const l0 = leftEdgePts[k], l1 = leftEdgePts[k + 1];
+            const r0 = rightEdgePts[k], r1 = rightEdgePts[k + 1];
+            cwkTopQuads.push([
+              { x: l0[0], y: plinthH, z: l0[1] },
+              { x: r0[0], y: plinthH, z: r0[1] },
+              { x: l1[0], y: plinthH, z: l1[1] },
+              { x: r1[0], y: plinthH, z: r1[1] }
+            ]);
+            cwkSideQuads.push([
+              { x: l0[0], y: 0, z: l0[1] },
+              { x: l0[0], y: plinthH, z: l0[1] },
+              { x: l1[0], y: 0, z: l1[1] },
+              { x: l1[0], y: plinthH, z: l1[1] }
+            ]);
+            cwkSideQuads.push([
+              { x: r0[0], y: plinthH, z: r0[1] },
+              { x: r0[0], y: 0, z: r0[1] },
+              { x: r1[0], y: plinthH, z: r1[1] },
+              { x: r1[0], y: 0, z: r1[1] }
+            ]);
+          }
+          addMergedQuadsMesh(cwkTopQuads, islandTopMat);
+          addMergedQuadsMesh(cwkSideQuads, islandSideMat);
+
+          // Solid white median edge markings flanking both sides of the central divider plinth
+          addLineAlongPoly(offsetPolyline(cwkCenterPts, -(plinthHalfW + 0.16)), 0.12, whiteMat, 0.028);
+          addLineAlongPoly(offsetPolyline(cwkCenterPts, plinthHalfW + 0.16), 0.12, whiteMat, 0.028);
+
+          // Authentic HK silver-grey steel central reservation railing (CRAIL1/HCAIL2) along the plinth centerline
+          const denseRail = [];
+          for (let k = 0; k < cwkCenterPts.length - 1; k++) {
+            const a = cwkCenterPts[k], b = cwkCenterPts[k + 1];
+            const segLen = Math.hypot(b[0] - a[0], b[1] - a[1]);
+            const steps = Math.max(1, Math.round(segLen / 3.0));
+            for (let st = 0; st < steps; st++) {
+              const t = st / steps;
+              denseRail.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+            }
+          }
+          denseRail.push(cwkCenterPts[cwkCenterPts.length - 1]);
+          for (let k = 0; k < cwkCenterPts.length - 1; k++) {
+            const a = cwkCenterPts[k], b = cwkCenterPts[k + 1];
+            const segL = Math.hypot(b[0] - a[0], b[1] - a[1]);
+            if (segL < 0.25) continue;
+            const ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
+            [0.98, 0.62].forEach((ry) => {
+              const bar = new THREE.Mesh(new THREE.BoxGeometry(segL + 0.04, 0.055, 0.055), railSteelMat);
+              bar.position.set((a[0] + b[0]) / 2, ry, (a[1] + b[1]) / 2);
+              bar.rotation.y = -ang;
+              roadGroup.add(bar);
+            });
+          }
+          const postGeo = new THREE.CylinderGeometry(0.032, 0.035, 0.82, 6);
+          for (let k = 0; k < denseRail.length; k++) {
+            const p = denseRail[k];
+            const post = new THREE.Mesh(postGeo, railSteelMat);
+            post.position.set(p[0], plinthH + 0.41, p[1]);
+            roadGroup.add(post);
+          }
+
+          // HK Keep-Left illuminated island bollards at both ends of the central divider
+          const cwkYawFwd = Math.atan2(-(cwkCenterPts[1][0] - cwkCenterPts[0][0]), -(cwkCenterPts[1][1] - cwkCenterPts[0][1]));
+          addHkRefugeBollard(cwkCenterPts[0][0], cwkCenterPts[0][1], cwkYawFwd, 'keepLeft');
+          const lastIdx = cwkCenterPts.length - 1;
+          const cwkYawBack = Math.atan2(cwkCenterPts[lastIdx][0] - cwkCenterPts[lastIdx - 1][0], cwkCenterPts[lastIdx][1] - cwkCenterPts[lastIdx - 1][1]);
+          addHkRefugeBollard(cwkCenterPts[lastIdx][0], cwkCenterPts[lastIdx][1], cwkYawBack, 'keepLeft');
+
+          // Register both faces of the physical central divider in extraCurbs for live mirror clearance & curb-hit scoring
+          extraCurbs.push(leftEdgePts.map((p) => ({ x: p[0], z: p[1] })));
+          extraCurbs.push(rightEdgePts.map((p) => ({ x: p[0], z: p[1] })));
+        }
       }
 
       // Opposite carriageway asphalt, raised central median cap & dashed white lane dividers on divided dual carriageways
