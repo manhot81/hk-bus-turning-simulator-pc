@@ -5800,7 +5800,7 @@
         { match: '源順圍', nextTurn: '↱ 過巴士廠真實90°左彎後右轉 源康街 · Bus Depot Bend → Right → Yuen Hong St', tip: '雙向2+2 (左邊2條前行線 · 3.3m/線)：右邊雙白線對面為對頭車！收慢過九巴沙田車廠彎位後右轉源康街' },
         { match: '源康街', nextTurn: '↰ 燈位左轉 小瀝源路西行 (3線接駁) · Left → Siu Lek Yuen Rd W', tip: '雙向3+2 (3前行線 + 安全島 + 對行2線)：過安全島保持左邊3條前行線，燈位左轉入小瀝源路西行3線大道' },
         { match: '小瀝源路', nextTurn: '↰ 第一城4線路口 (雙左轉線) 入2線左轉支路 → 大涌橋路 · 2L Slip Rd → Tai Chung Kiu Rd', tip: '3線→4線單程 (左 | 左 | 直/右 | 右)：經沙田第一城，靠最左線駛入2線左轉支路' },
-        { match: '小瀝源路左轉支路', nextTurn: '↰ 順暢匯入 大涌橋路南行 (4線接駁) · Merge → Tai Chung Kiu Rd (4L)', tip: '2線左轉支路 (3.55m/線)：留意右方匯入車輛，匯入大涌橋路4線→5線→3線大道' },
+        { match: '小瀝源路左轉支路', nextTurn: '↰ 順暢匯入 大涌橋路南行（左邊巴士線收窄成3線 → 右線分出第4線）· Merge → Tai Chung Kiu Rd', tip: '2線左轉支路 (3.55m/線)：轉出大涌橋路後左邊巴士線先收窄成3線 (直/左 | 直 | 直/右)，再於右線分出第4線 (右轉)' },
         { match: '大涌橋路', nextTurn: '↰ 經麗豪酒店、河畔花園5線路口入1線左轉支路 → 沙田圍路 · 1L Slip Rd → Sha Tin Wai Rd', tip: '4→5→3→4→5線大道 (左 | 直 | 直 | 右 | 右)：沿城門河畔保持左線，入最左1線支路' },
         { match: '大涌橋路左轉支路', nextTurn: '↰ 匯入 沙田圍路東行 (3線接駁) · Merge → Sha Tin Wai Rd E (3L)', tip: '1線左轉支路 (4.2m闊彎道)：收慢車速留意左尾轆內輪差，平穩匯入沙田圍路3線' },
         { match: '沙田圍路', nextTurn: '↰ 過威院彎位 (2→3→4→5線 · 雙左轉線) 左轉 銀城街* · Left → Ngan Shing St', tip: '真實OSM線數 (3→4→3→2線大彎→3→4→5線 左|左|直|直|右)：威院燈位靠左轉入銀城街*' },
@@ -8081,8 +8081,8 @@
           // Wide seamless open-merge asphalt apron bridging the 8m merge zone between Slip Rd and Tai Chung Kiu Rd main lanes (K18/I55)
           addApronQuad([[-728.0, -647.5], [-735.5, -660.0], [-765.0, -660.5], [-757.5, -647.0]]);
           addApronQuad([[-744.0, -668.5], [-774.0, -656.5], [-795.0, -646.5], [-756.0, -646.5]]);
-          // Smooth curved dashed white merge line from I55 nose separating Slip Rd Lane 2 from Tai Chung Kiu Rd Lanes 3 & 4 (Photo 2)
-          {
+          // Smooth curved dashed white merge line (use exact official TD RM1107/RM1102 lane dividers when loaded)
+          if (!(typeof window !== 'undefined' && window.SHATIN_TD_MARKINGS && window.SHATIN_TD_MARKINGS.laneDividers && window.SHATIN_TD_MARKINGS.laneDividers.length > 0)) {
             const mergeCurve = smoothSubdivideCorner([
               [-735.6, -659.4], [-745.0, -659.2], [-756.0, -657.2], [-768.0, -653.4], [-782.0, -646.8], [-796.0, -638.8]
             ], 0, 5, 3);
@@ -8568,13 +8568,18 @@
       return lb.l + k * avgW;
     };
 
+    const hasTdLaneDividers = !!(useCsdi && cfg.id === 'laiho' && typeof window !== 'undefined' && window.SHATIN_TD_MARKINGS && window.SHATIN_TD_MARKINGS.laneDividers && window.SHATIN_TD_MARKINGS.laneDividers.length > 0);
     for (let i = 0; i < nS - 1; i++) {
       const a = samples[i];
       const b = samples[i + 1];
       const mx = (a.x + b.x) / 2;
       const mz = (a.z + b.z) / 2;
       const inRbMark = isInsideRoundabout(mx, mz, 0.35) || (a.nm || '').includes('迴旋處') || (b.nm || '').includes('迴旋處');
-      const inCut = isInsideCutout(mx, mz, 0) || !!(a.inJunctionBox || b.inJunctionBox) || inRbMark;
+      const inTdSurveyedDivZone = hasTdLaneDividers && (
+        (a.dist >= 1522 && a.dist <= 1692) ||
+        (a.dist >= 1712 && a.dist <= 2055)
+      );
+      const inCut = isInsideCutout(mx, mz, 0) || !!(a.inJunctionBox || b.inJunctionBox) || inRbMark || inTdSurveyedDivZone;
       const yMark = 0.028;
       const isOpenRight = !!(a.isOpenRightCorner || b.isOpenRightCorner);
       const isDashOn = isOpenRight

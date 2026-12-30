@@ -171,7 +171,87 @@ SYMBOL_MAP = {
 }
 
 
-def compile_shatin_js(results, dist_to_edge, out_js):
+def extract_sly_tck_lane_dividers(mark_line_c_items):
+    """Extract exact surveyed HKSAR TD lane dividers across the Siu Lek Yuen Rd -> Tai Chung Kiu Rd
+    asymmetric lane-taper & split corridor (left bus-lane narrowing 4L->3L, then right-side 3L->4L->5L)."""
+    if not mark_line_c_items:
+        return []
+    js = subprocess.check_output(
+        [
+            "node",
+            "-e",
+            """
+const fs = require('fs'), vm = require('vm');
+const ctx = { window: {} };
+vm.runInNewContext(fs.readFileSync('src/renderer/shatin-osm-routes.js', 'utf8'), ctx);
+const segs = []; let cum = 0;
+for (const w of ctx.window.SHATIN_OSM_ROUTES.laiho) {
+  for (let i = 0; i < w.pts.length - 1; i++) {
+    const a = w.pts[i], b = w.pts[i + 1], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz);
+    if (l > 0.3) { segs.push([a[0], a[1], b[0], b[1], dx / l, dz / l, cum, l]); cum += l; }
+  }
+}
+console.log(JSON.stringify(segs.filter(s => s[6] >= 1510 && s[6] <= 2070)));
+""",
+        ],
+        cwd=REPO_DIR,
+        text=True,
+    )
+    segs = json.loads(js)
+
+    def proj(x, z):
+        best = None
+        bd = 11.5
+        for ax, az, bx, bz, tx, tz, cum, l in segs:
+            dx, dz = bx - ax, bz - az
+            t = max(0.0, min(1.0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)))
+            px, pz = ax + t * dx, az + t * dz
+            d = math.hypot(x - px, z - pz)
+            if d < bd:
+                bd = d
+                lat = (x - px) * (-tz) + (z - pz) * tx
+                best = (cum + t * l, lat)
+        return best
+
+    style_map = {
+        "RM1101": "N",
+        "RM1102": "N",
+        "RM1104": "W",
+        "RM1105": "W",
+        "RM1107": "B",
+    }
+    dividers = []
+    for a, geoms in mark_line_c_items:
+        if a.get("ELEVATION", "") != "":
+            continue
+        lt = a.get("LINETYPE", "")
+        st = style_map.get(lt)
+        if not st:
+            continue
+        for seg in geoms:
+            if len(seg) < 2:
+                continue
+            m0 = proj(seg[0][0], seg[0][1])
+            m1 = proj(seg[-1][0], seg[-1][1])
+            mm = proj(seg[len(seg) // 2][0], seg[len(seg) // 2][1])
+            if not (m0 and m1 and mm):
+                continue
+            d0, d1 = min(m0[0], m1[0]), max(m0[0], m1[0])
+            if d1 - d0 < 3.0:
+                continue
+            min_lat = min(m0[1], m1[1], mm[1])
+            max_lat = max(m0[1], m1[1], mm[1])
+            # Zone A: Siu Lek Yuen Rd WB (d=1520..1698m) — strictly inside forward carriageway
+            in_a = (1518 <= d0 <= 1698 and 1518 <= d1 <= 1698 and -7.5 <= min_lat and max_lat <= 7.8)
+            # Zone B: Tai Chung Kiu Rd SW (d=1710..2056m) — strictly inside forward carriageway
+            in_b = (1710 <= d0 <= 2056 and 1710 <= d1 <= 2056 and -9.0 <= min_lat and max_lat <= 8.2)
+            if in_a or in_b:
+                pts = [[round(p[0], 2), round(p[1], 2)] for p in seg]
+                dividers.append([st, pts])
+    return dividers
+
+
+def compile_shatin_js(results, dist_to_edge, out_js, mark_line_c_items=None):
     """Filter strictly ground-level Sha Tin dTAD markings onto v2.2's road surface and emit compact JS."""
     # 1. Road symbols (arrows, Give Way triangles, SLOW/慢駛, LOOK LEFT/RIGHT)
     raw_syms = []
@@ -261,12 +341,16 @@ def compile_shatin_js(results, dist_to_edge, out_js):
         if kept_stripes:
             crossings.extend(kept_stripes)
 
+    # 5. Official Surveyed Lane Dividers along Siu Lek Yuen Rd -> Tai Chung Kiu Rd taper/split corridor
+    lane_dividers = extract_sly_tck_lane_dividers(mark_line_c_items or results.get("DTAD_RD_MARK_LINE_C.gml"))
+
     payload = {
         "source": "HKSAR Transport Department dTAD (2nd Gen) via DATA.GOV.HK / CSDI",
         "arrows": arrows,
         "yboxes": yboxes,
         "tybars": tybars,
         "crossings": crossings,
+        "laneDividers": lane_dividers,
     }
     os.makedirs(os.path.dirname(out_js), exist_ok=True)
     with open(out_js, "w", encoding="utf-8") as f:
@@ -279,7 +363,8 @@ def compile_shatin_js(results, dist_to_edge, out_js):
     print(
         f"Wrote {out_js} ({kb:.1f} KB): "
         f"{len(arrows)} symbols/arrows, {len(yboxes)} yellow boxes, "
-        f"{len(tybars)} transverse yellow bars, {len(crossings)} crossing stripes.",
+        f"{len(tybars)} transverse yellow bars, {len(crossings)} crossing stripes, "
+        f"{len(lane_dividers)} surveyed SLY->TCK lane dividers.",
         flush=True,
     )
 
@@ -287,29 +372,36 @@ def compile_shatin_js(results, dist_to_edge, out_js):
 def main():
     t0 = time.time()
     from_cache = None
+    sig_cache = None
     if "--from-cache" in sys.argv:
         idx = sys.argv.index("--from-cache")
         if idx + 1 < len(sys.argv):
             from_cache = sys.argv[idx + 1]
+        if idx + 2 < len(sys.argv) and not sys.argv[idx + 2].startswith("--"):
+            sig_cache = sys.argv[idx + 2]
 
     print("1/3 Loading v2.2 Sha Tin exam routes...", flush=True)
     dist_to_edge = load_v22_route_filter()
 
+    mark_line_c = None
     if from_cache and os.path.exists(from_cache):
         print(f"2/3 Loading cached Sha Tin dTAD raw JSON: {from_cache}", flush=True)
         with open(from_cache, "r", encoding="utf-8") as f:
             results = json.load(f)
+        if sig_cache and os.path.exists(sig_cache):
+            with open(sig_cache, "r", encoding="utf-8") as f:
+                mark_line_c = json.load(f).get("DTAD_RD_MARK_LINE_C.gml")
     else:
-        print("2/3 Streaming 7 official HK TD dTAD GML road-marking layers...", flush=True)
+        print("2/3 Streaming official HK TD dTAD GML road-marking layers...", flush=True)
         results = {}
         with ThreadPoolExecutor(max_workers=4) as ex:
-            futs = [ex.submit(stream_gml_shatin, fn, dist_to_edge, 14.0) for fn in FILES]
+            futs = [ex.submit(stream_gml_shatin, fn, dist_to_edge, 14.0) for fn in FILES + ["DTAD_RD_MARK_LINE_C.gml"]]
             for f in as_completed(futs):
                 fn, items = f.result()
                 results[fn] = items
 
     print("3/3 Compiling offline Sha Tin TD markings JS asset...", flush=True)
-    compile_shatin_js(results, dist_to_edge, OUT_JS)
+    compile_shatin_js(results, dist_to_edge, OUT_JS, mark_line_c)
     print(f"Done in {time.time() - t0:.1f}s.", flush=True)
 
 

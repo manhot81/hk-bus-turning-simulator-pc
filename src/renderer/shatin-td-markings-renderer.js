@@ -461,6 +461,67 @@
       tdGroup.add(new THREE.Mesh(yGeo, yMat));
     }
 
+    // 5. Official Surveyed HK TPDM Dashed Lane Dividers along Siu Lek Yuen Rd -> Tai Chung Kiu Rd
+    //    (exact left bus-lane 4L->3L narrowing + right-side 3L->4L->5L lane splits!)
+    const whiteLineTris = [];
+    const laneDivs = (cfg && cfg.id === 'laiho' && data.laneDividers) ? data.laneDividers : [];
+    for (let di = 0; di < laneDivs.length; di++) {
+      const style = laneDivs[di][0];
+      const pts = laneDivs[di][1];
+      if (!pts || pts.length < 2) continue;
+      // HK TPDM Vol 3 dash/gap patterns: 'B' (RM1107 bus-lane/taper), 'W' (RM1104 warning), 'N' (RM1101/1102 lane)
+      const dashLen = style === 'B' ? 3.8 : (style === 'W' ? 3.2 : 2.4);
+      const gapLen = style === 'B' ? 1.2 : (style === 'W' ? 1.6 : 3.6);
+      const halfW = style === 'B' ? 0.095 : 0.072;
+      const pitch = dashLen + gapLen;
+
+      // Walk cumulative arc-length along polyline so dashes flow smoothly around curves
+      let cum = 0;
+      for (let k = 0; k < pts.length - 1; k++) {
+        const ax = pts[k][0], az = pts[k][1];
+        const bx = pts[k + 1][0], bz = pts[k + 1][1];
+        const dx = bx - ax, dz = bz - az;
+        const segLen = Math.hypot(dx, dz);
+        if (segLen < 0.05) continue;
+        const ux = dx / segLen, uz = dz / segLen;
+        let localS = 0;
+        let guard = 0;
+        while (localS < segLen - 0.02 && ++guard < 2000) {
+          const phase = ((cum + localS) % pitch + pitch) % pitch;
+          if (phase < dashLen - 1e-4) {
+            const take = Math.min(segLen - localS, dashLen - phase);
+            if (take > 0.10) {
+              pushStripQuad(
+                whiteLineTris,
+                ax + ux * localS, az + uz * localS,
+                ax + ux * (localS + take), az + uz * (localS + take),
+                halfW, 0.029
+              );
+            }
+            localS += Math.max(0.05, take);
+          } else {
+            const skip = Math.min(segLen - localS, pitch - phase);
+            localS += Math.max(0.05, skip);
+          }
+        }
+        cum += segLen;
+      }
+    }
+
+    if (whiteLineTris.length >= 9) {
+      const wGeo = new THREE.BufferGeometry();
+      wGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(whiteLineTris), 3));
+      wGeo.computeVertexNormals();
+      const wMat = new THREE.MeshBasicMaterial({
+        color: 0xeef2f6,
+        side: THREE.DoubleSide,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2
+      });
+      tdGroup.add(new THREE.Mesh(wGeo, wMat));
+    }
+
     roadGroup.add(tdGroup);
   }
 
