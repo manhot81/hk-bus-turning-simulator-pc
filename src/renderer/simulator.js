@@ -3588,7 +3588,7 @@
   }
 
   function samplePathAtDist(path, dist) {
-    if (!path || path.length < 2) return { x: 0, z: 0, heading: 0 };
+    if (!path || path.length < 2) return { x: 0, z: 0, heading: 0, turnInd: 0 };
     const total = path[path.length - 1].cumLen || 1;
     let d = dist % total;
     if (d < 0) d += total;
@@ -3607,7 +3607,8 @@
     return {
       x: a.x + (b.x - a.x) * t,
       z: a.z + (b.z - a.z) * t,
-      heading: Math.atan2(b.z - a.z, b.x - a.x)
+      heading: Math.atan2(b.z - a.z, b.x - a.x),
+      turnInd: a.turnInd || 0
     };
   }
 
@@ -3618,7 +3619,7 @@
     let acc = 0;
     for (let i = 0; i < rawPts.length; i++) {
       if (i > 0) acc += Math.hypot(rawPts[i].x - rawPts[i - 1].x, rawPts[i].z - rawPts[i - 1].z);
-      path.push({ x: rawPts[i].x, z: rawPts[i].z, cumLen: acc });
+      path.push({ x: rawPts[i].x, z: rawPts[i].z, cumLen: acc, turnInd: rawPts[i].turnInd || 0 });
     }
     const totalLen = acc;
     if (totalLen < 5) return;
@@ -4390,6 +4391,9 @@
         car.mesh.rotation.y = -car.heading;
 
         // 7. Live Brake Lights & Blinking Left/Right Amber Turn Signals
+        if (!car.busStops || car.busStopState === 'cruising') {
+          car.indState = pose.turnInd || 0;
+        }
         if (car.brakeMat) {
           const brakeLit = (car.accel < -0.55) || (car.v < 0.35 && (car.stoppedAtRed || forceHold || obsGap < 4.5));
           car.brakeMat.color.setHex(brakeLit ? 0xff2222 : 0x7f1d1d);
@@ -11377,6 +11381,51 @@
         return centers;
       };
 
+      // Build spatial grid of official HKSAR TD directional turn arrows (S, L, R, SL, SR, LR, SLR)
+      const arrowGrid = new Map();
+      const validDirArrow = { S: 1, L: 1, R: 1, SL: 1, SR: 1, LR: 1, SLR: 1 };
+      if (tdMark && tdMark.arrows && tdMark.arrows.length > 0) {
+        for (let ai = 0; ai < tdMark.arrows.length; ai++) {
+          const a = tdMark.arrows[ai];
+          const kind = a[2];
+          if (!validDirArrow[kind]) continue;
+          const ax = a[0];
+          const az = a[1];
+          const rad = a[3] * (Math.PI / 180.0);
+          const item = { x: ax, z: az, kind, adx: Math.cos(rad), adz: -Math.sin(rad) };
+          const key = `${Math.floor(ax / CELL)},${Math.floor(az / CELL)}`;
+          let bucket = arrowGrid.get(key);
+          if (!bucket) { bucket = []; arrowGrid.set(key, bucket); }
+          bucket.push(item);
+        }
+      }
+
+      const queryLaneArrows = (s, laneObj, alongTol) => {
+        if (!laneObj || arrowGrid.size === 0) return [];
+        const cx0 = Math.floor(s.x / CELL);
+        const cz0 = Math.floor(s.z / CELL);
+        const hits = [];
+        for (let dxC = -1; dxC <= 1; dxC++) {
+          for (let dzC = -1; dzC <= 1; dzC++) {
+            const bucket = arrowGrid.get(`${cx0 + dxC},${cz0 + dzC}`);
+            if (!bucket) continue;
+            for (let bi = 0; bi < bucket.length; bi++) {
+              const a = bucket[bi];
+              if (a.adx * s.tx + a.adz * s.tz < 0.72) continue;
+              const dx = a.x - s.x;
+              const dz = a.z - s.z;
+              const al = dx * s.tx + dz * s.tz;
+              if (Math.abs(al) > alongTol) continue;
+              const lat = dx * s.rx + dz * s.rz;
+              if (lat >= laneObj.l - 0.55 && lat <= laneObj.r + 0.55) {
+                hits.push(a.kind);
+              }
+            }
+          }
+        }
+        return hits;
+      };
+
       // Solve exact TD-snapped lateral lane centers at every sample along the route
       const l1Off = new Float64Array(nS);
       const l1HasTd = new Uint8Array(nS);
@@ -11385,6 +11434,7 @@
       const l3Off = new Array(nS).fill(null);
       const oppOff = new Array(nS).fill(null);
       const sampleDivLats = new Array(nS);
+      const sampleFwdLanes = new Array(nS);
 
       for (let i = 0; i < nS; i++) {
         const s = samples[i];
@@ -11449,6 +11499,7 @@
 
         const fwdDivs = divHits.filter((h) => h.lat > fwdLeft + 1.8 && h.lat < fwdRight - 1.8);
         const fwdLanes = partitionLanes(fwdLeft, fwdRight, fwdDivs);
+        sampleFwdLanes[i] = fwdLanes;
 
         // Fallback Lane 1 offset if TD geometry is missing
         const fallbackL1 = Math.max(cL + 1.38, Math.min(fwdRight - 1.25, lb.l + Math.min(effW * 0.5, 1.75)));
@@ -11479,6 +11530,26 @@
           }
         }
       }
+
+      // Enforce straight-only TD arrow compliance on Lane 2 & Lane 3 stretches:
+      // never drive straight through a mandatory turn-only (L / R / LR) lane!
+      const stripTurnOnlyFromStraight = (offArr, laneIdx) => {
+        const block = new Uint8Array(nS);
+        for (let i = 0; i < nS; i++) {
+          if (offArr[i] === null) continue;
+          const fls = sampleFwdLanes[i];
+          if (!fls || fls.length <= laneIdx) continue;
+          const arrs = queryLaneArrows(samples[i], fls[laneIdx], 10.0);
+          if (arrs.length > 0 && !arrs.some((k) => k.includes('S'))) {
+            for (let k = Math.max(0, i - 2); k <= Math.min(nS - 1, i + 2); k++) block[k] = 1;
+          }
+        }
+        for (let i = 0; i < nS; i++) {
+          if (block[i]) offArr[i] = null;
+        }
+      };
+      stripTurnOnlyFromStraight(l2Off, 1);
+      stripTurnOnlyFromStraight(l3Off, 2);
 
       // Smoothly interpolate Lane 1 across short junction/dash gaps, then apply gentle 2-pass filter + anti-straddle guard
       let lastTdIdx = -1;
@@ -11521,25 +11592,254 @@
         }
       }
 
-      // Build full closed-loop Lane 1 path with anti-fold corner protection & cumulative distance table
+      // =========================================================================
+      // TD-Arrow-Compliant Junction Turning & Lane-Selection Planner for Route Flow
+      // Ensures AI vehicles move into the legally allowed turning lane BEFORE every
+      // right turn (with blinking RIGHT indicator), turn cleanly on a smooth Bezier
+      // arc, and bypass straight-through LEFT-ONLY (L) lanes legally via Lane 2!
+      // =========================================================================
+      const routeOff = Float64Array.from(l1Off);
+      const routeInd = new Int8Array(nS);
+      const routeInTurnZone = new Uint8Array(nS);
+      const bezierOverrides = new Array(nS).fill(null);
+
+      const getSafeLaneCenter = (idx, lnIdx) => {
+        const s = samples[idx];
+        const cL = (s.csdiLeft !== undefined) ? s.csdiLeft : -s.halfW;
+        const fR = l1FwdRight[idx];
+        const fls = sampleFwdLanes[idx];
+        if (fls && fls.length > 0) {
+          const chosen = fls[Math.max(0, Math.min(lnIdx, fls.length - 1))];
+          return Math.max(cL + 1.38, Math.min(fR - 1.25, chosen.c));
+        }
+        return l1Off[idx];
+      };
+
+      const smoothstep = (u) => {
+        const c = Math.max(0, Math.min(1, u));
+        return c * c * (3 - 2 * c);
+      };
+
+      const leftTurnDists = [];
+      const rightTurnJunctions = [];
+
+      for (let jIdx = 2; jIdx < nS - 2; jIdx++) {
+        if (samples[jIdx].nm === samples[jIdx - 1].nm) continue;
+        const prevNm = samples[jIdx - 1].nm || '';
+        const nextNm = samples[jIdx].nm || '';
+        if (prevNm.includes('迴旋處') || nextNm.includes('迴旋處')) continue;
+
+        const s0 = samples[Math.max(0, jIdx - 7)];
+        const s1 = samples[Math.min(nS - 1, jIdx + 7)];
+        const h0 = Math.atan2(s0.tz, s0.tx);
+        const h1 = Math.atan2(s1.tz, s1.tx);
+        let dh = h1 - h0;
+        while (dh > Math.PI) dh -= Math.PI * 2;
+        while (dh < -Math.PI) dh += Math.PI * 2;
+        const dhDeg = dh * (180 / Math.PI);
+        const dJ = samples[jIdx].dist;
+
+        if (dhDeg < -22) {
+          // Legal LEFT TURN from Lane 1 (L / SL) with blinking LEFT indicator
+          leftTurnDists.push(dJ);
+          for (let k = Math.max(0, jIdx - 16); k <= Math.min(nS - 1, jIdx + 5); k++) {
+            const dk = samples[k].dist;
+            if (dk >= dJ - 52 && dk <= dJ + 14) {
+              routeInd[k] = -1;
+            }
+          }
+        } else if (dhDeg > 22) {
+          // RIGHT TURN: identify the legally allowed right-turn lane from official TD ground arrows!
+          const laneRVotes = [0, 0, 0, 0, 0];
+          let maxFl = 1;
+          for (let k = Math.max(0, jIdx - 16); k <= jIdx - 2; k++) {
+            const sk = samples[k];
+            if (sk.inJunctionBox || sk.isCorner) continue;
+            const fls = sampleFwdLanes[k] || [];
+            if (fls.length > maxFl) maxFl = fls.length;
+            for (let ln = 0; ln < fls.length && ln < laneRVotes.length; ln++) {
+              const arrs = queryLaneArrows(sk, fls[ln], 8.0);
+              if (arrs.some((a) => a.includes('R'))) laneRVotes[ln] += 1;
+            }
+          }
+          // Pick leftmost legally allowed right-turn lane (HK bus/exam rule); NEVER turn right from L1 on multi-lane!
+          let targetLn = -1;
+          for (let ln = 0; ln < laneRVotes.length; ln++) {
+            if (laneRVotes[ln] > 0) { targetLn = ln; break; }
+          }
+          if (targetLn < 0 && maxFl >= 2) {
+            // Fallback when TD arrows aren't painted (e.g. Chap Wai Kon dual right turn -> L2; Tai Chung Kiu -> rightmost)
+            targetLn = (prevNm.includes('插桅杆街') && maxFl >= 3) ? 1 : (maxFl - 1);
+          }
+          if (targetLn >= 1) {
+            // Determine matching exit lane on the new road (L2 if multi-lane, else L1)
+            let exitFl = 1;
+            for (let k = jIdx + 3; k <= Math.min(nS - 1, jIdx + 10); k++) {
+              const fls = sampleFwdLanes[k] || [];
+              if (fls.length > exitFl) exitFl = fls.length;
+            }
+            const exitLn = (exitFl >= 2 && targetLn >= 1) ? 1 : 0;
+
+            // Find clean pre-junction stop-line index (before junction mouth kerb/barrier flares) and post-junction exit index
+            let jStart = Math.max(1, jIdx - 2);
+            while (jStart > Math.max(2, jIdx - 11) && (
+              samples[jStart].inJunctionBox ||
+              samples[jStart].isCorner ||
+              Math.abs((samples[jStart].csdiLeft || 0) - (samples[jStart - 1].csdiLeft || 0)) > 1.0 ||
+              Math.abs(l1FwdRight[jStart] - l1FwdRight[jStart - 1]) > 1.6
+            )) jStart--;
+            let jEnd = Math.min(nS - 2, jIdx + 2);
+            while (jEnd < Math.min(nS - 3, jIdx + 10) && (
+              samples[jEnd].inJunctionBox ||
+              samples[jEnd].isCorner ||
+              Math.abs((samples[jEnd].csdiLeft || 0) - (samples[jEnd + 1].csdiLeft || 0)) > 1.2
+            )) jEnd++;
+
+            const dStart = samples[jStart].dist;
+            const dEnd = samples[jEnd].dist;
+
+            // 1. Pre-turn smooth lane change (dStart - 88m -> dStart - 38m) + hold in legal right-turn lane all the way past the 60m ground arrows to the stop line
+            for (let k = Math.max(0, jStart - 38); k <= jStart; k++) {
+              const dk = samples[k].dist;
+              if (dk < dStart - 92) continue;
+              const u = smoothstep((dk - (dStart - 88)) / 50.0);
+              const targetC = getSafeLaneCenter(k, targetLn);
+              routeOff[k] = routeOff[k] + (targetC - routeOff[k]) * u;
+              routeInd[k] = 1;
+              routeInTurnZone[k] = 1;
+            }
+
+            // 2. Post-turn matching exit lane + smooth return to Lane 1 (dEnd + 16m -> dEnd + 58m)
+            for (let k = jEnd; k <= Math.min(nS - 1, jEnd + 24); k++) {
+              const dk = samples[k].dist;
+              if (dk > dEnd + 60) break;
+              if (exitLn >= 1) {
+                const u = smoothstep((dk - (dEnd + 16)) / 42.0);
+                const exitC = getSafeLaneCenter(k, exitLn);
+                routeOff[k] = exitC + (l1Off[k] - exitC) * u;
+                if (dk >= dEnd + 14 && dk <= dEnd + 52) routeInd[k] = -1;
+              }
+              if (dk <= dEnd + 12) routeInd[k] = 1;
+              routeInTurnZone[k] = 1;
+            }
+
+            for (let k = jStart; k <= jEnd; k++) {
+              routeInd[k] = 1;
+              routeInTurnZone[k] = 1;
+            }
+
+            rightTurnJunctions.push({ jStart, jEnd });
+          } else {
+            for (let k = Math.max(0, jIdx - 14); k <= Math.min(nS - 1, jIdx + 5); k++) {
+              const dk = samples[k].dist;
+              if (dk >= dJ - 48 && dk <= dJ + 14) routeInd[k] = 1;
+            }
+          }
+        }
+      }
+
+      // Bypass straight-through LEFT-ONLY (L) lane traps on Lane 1 (e.g. Che Kung Miu -> Tai Chung Kiu, Siu Lek Yuen Rd)
+      const l1Trap = new Uint8Array(nS);
+      for (let i = 0; i < nS; i++) {
+        if (routeInTurnZone[i] || samples[i].inJunctionBox || samples[i].isCorner) continue;
+        const di = samples[i].dist;
+        // If we are genuinely approaching a LEFT turn within 85m, L1's 'L' arrow IS legal!
+        let nearLeftTurn = false;
+        for (let li = 0; li < leftTurnDists.length; li++) {
+          const dd = leftTurnDists[li] - di;
+          if (dd >= -8 && dd <= 88) { nearLeftTurn = true; break; }
+        }
+        if (nearLeftTurn) continue;
+        const fls = sampleFwdLanes[i] || [];
+        if (fls.length < 2) continue;
+        const arr1 = queryLaneArrows(samples[i], fls[0], 9.0);
+        if (arr1.length > 0 && !arr1.some((a) => a.includes('S'))) {
+          l1Trap[i] = 1;
+        }
+      }
+      // Group contiguous L-only traps and smoothly bypass via Lane 2 (S)
+      let tIdx = 0;
+      while (tIdx < nS) {
+        if (!l1Trap[tIdx]) { tIdx++; continue; }
+        let tEnd = tIdx;
+        while (tEnd + 1 < nS && (l1Trap[tEnd + 1] || (tEnd + 4 < nS && l1Trap[tEnd + 4]))) tEnd++;
+        const dA = samples[tIdx].dist;
+        const dB = samples[tEnd].dist;
+        for (let k = Math.max(0, tIdx - 14); k <= Math.min(nS - 1, tEnd + 18); k++) {
+          if (routeInTurnZone[k]) continue;
+          const dk = samples[k].dist;
+          let blend = 0;
+          if (dk >= dA - 42 && dk < dA - 6) {
+            blend = smoothstep((dk - (dA - 42)) / 36.0);
+            if (routeInd[k] === 0) routeInd[k] = 1;
+          } else if (dk >= dA - 6 && dk <= dB + 16) {
+            blend = 1.0;
+          } else if (dk > dB + 16 && dk <= dB + 52) {
+            blend = 1.0 - smoothstep((dk - (dB + 16)) / 36.0);
+            if (routeInd[k] === 0) routeInd[k] = -1;
+          }
+          if (blend > 0.01) {
+            const c2 = getSafeLaneCenter(k, 1);
+            routeOff[k] = routeOff[k] + (c2 - routeOff[k]) * blend;
+            routeInTurnZone[k] = 1;
+          }
+        }
+        tIdx = tEnd + 1;
+      }
+
+      // Compute smooth Quadratic Bezier junction arcs for every right turn (from legal R-lane stop line -> exit lane)
+      for (let ri = 0; ri < rightTurnJunctions.length; ri++) {
+        const { jStart, jEnd } = rightTurnJunctions[ri];
+        if (jEnd - jStart < 2) continue;
+        const sA = samples[jStart];
+        const sB = samples[jEnd];
+        const p0x = sA.x + sA.rx * routeOff[jStart];
+        const p0z = sA.z + sA.rz * routeOff[jStart];
+        const p2x = sB.x + sB.rx * routeOff[jEnd];
+        const p2z = sB.z + sB.rz * routeOff[jEnd];
+        // Ray intersection of approach tangent (sA.t) and exit reverse tangent (-sB.t)
+        const cross = sA.tx * sB.tz - sA.tz * sB.tx;
+        let p1x = 0.5 * (p0x + p2x);
+        let p1z = 0.5 * (p0z + p2z);
+        if (Math.abs(cross) > 0.25) {
+          const tHit = ((p2x - p0x) * sB.tz - (p2z - p0z) * sB.tx) / cross;
+          const chord = Math.hypot(p2x - p0x, p2z - p0z);
+          if (tHit > 1.5 && tHit < chord * 1.15) {
+            p1x = p0x + sA.tx * tHit;
+            p1z = p0z + sA.tz * tHit;
+          }
+        }
+        for (let k = jStart + 1; k < jEnd; k++) {
+          const u = (k - jStart) / (jEnd - jStart);
+          const om = 1 - u;
+          bezierOverrides[k] = {
+            x: om * om * p0x + 2 * om * u * p1x + u * u * p2x,
+            z: om * om * p0z + 2 * om * u * p1z + u * u * p2z
+          };
+        }
+      }
+
+      // Build full closed-loop route path (with legal right-turn lane shifts, Bezier arcs & turn indicators)
       const lane1Pts = [];
       const lane1SampleD = new Float64Array(nS);
       let l1Acc = 0;
       for (let i = 0; i < nS; i++) {
         const s = samples[i];
-        let px = s.x + s.rx * l1Off[i];
-        let pz = s.z + s.rz * l1Off[i];
-        if (i > 0) {
+        let px = bezierOverrides[i] ? bezierOverrides[i].x : (s.x + s.rx * routeOff[i]);
+        let pz = bezierOverrides[i] ? bezierOverrides[i].z : (s.z + s.rz * routeOff[i]);
+        if (i > 0 && !bezierOverrides[i]) {
           const prev = lane1Pts[i - 1];
           const fwdDot = (px - prev.x) * s.tx + (pz - prev.z) * s.tz;
           if (fwdDot < 0.15) {
             // Prevent inner-corner offset folding on tight turns
-            px = 0.5 * (prev.x + s.x + s.rx * (l1Off[i] * 0.4));
-            pz = 0.5 * (prev.z + s.z + s.rz * (l1Off[i] * 0.4));
+            px = 0.5 * (prev.x + s.x + s.rx * (routeOff[i] * 0.4));
+            pz = 0.5 * (prev.z + s.z + s.rz * (routeOff[i] * 0.4));
           }
-          l1Acc += Math.hypot(px - prev.x, pz - prev.z);
         }
-        lane1Pts.push({ x: px, z: pz });
+        if (i > 0) {
+          l1Acc += Math.hypot(px - lane1Pts[i - 1].x, pz - lane1Pts[i - 1].z);
+        }
+        lane1Pts.push({ x: px, z: pz, turnInd: routeInd[i] });
         lane1SampleD[i] = l1Acc;
       }
       const lane1TotalLen = l1Acc;
@@ -11620,7 +11920,7 @@
         let lastStopD = -999;
         for (let i = 10; i < nS - 10; i += 2) {
           const s = samples[i];
-          if (s.inJunctionBox || s.isCorner || (s.nm || '').includes('迴旋處') || (s.nm || '').includes('支路')) continue;
+          if (s.inJunctionBox || s.isCorner || routeInTurnZone[i] || (s.nm || '').includes('迴旋處') || (s.nm || '').includes('支路')) continue;
           if ((s.fwdLanes || s.nLanes || 2) < 2) continue;
           const curD = lane1SampleD[i];
           if (curD - lastStopD < 135.0) continue;
