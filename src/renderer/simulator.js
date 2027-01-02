@@ -7196,19 +7196,16 @@
         // (replaced below by the complete exact LandsD B1000 central median polygons 1108688552 & 1108688533)
         if (ci === 146 || ci === 188 || ci === 231 || ci === 232 || ci === 233) continue;
         // Targeted 1:1000 CSDI kerb refinements for clean HK bus lane clearances & smooth turn fillets:
-        // - Sha Kok Estate (沙角邨): K34[15..16] juts 2.8m into 4->5L Lane 1; K34[7..14] smooth left-turn slip road fillet; K33 juts into 4L NE Lane 1
+        // - Sha Kok Estate (沙角邨): keep pure real K34[13..17] (matches 2024 TD Y54/Y56 4L->5L flare) & smooth K34[7..13] slip road fillet; K33 juts into 4L NE Lane 1
         // - Tai Chung Kiu Rd (大涌橋路): K29[42..45] juts 3.6m into 4L Lane 1; K29[28..38] smooth left-turn slip road; K32[8] pinches 5L NB approach
         // - Yuen Hong St -> Siu Lek Yuen Rd (源康街→小瀝源路): K126[8..13] dense C1-smooth rounded left corner
         // - Garden Rivera (河畔花園): bridge K0[13]..K35[6] using exact 2024 TD Y97 arc (+0.48m east to real kerb face)
-        // - Sha Tin Wai Rd -> Ngan Shing St (沙田圍路→銀城街): smooth K60[15..21] corner & extend seamlessly along hospital hoarding
+        // - Sha Tin Wai Rd -> Ngan Shing St (沙田圍路→銀城街): smooth K60[15..21] corner & extend along hospital hoarding; extend K66 along 2024 TD Y144 & hospital bus bay
         // - Che Kung Miu -> Sha Tin Tau Rd left turn (車公廟路→沙田頭路): exact 2024 TD kerb curve derived from Y180/Y197/Y22/Y96/Y129 (+0.55m outward)
+        // - Che Kung Miu -> Tai Chung Kiu Rd (車公廟路→大涌橋路): replace outdated pre-widening K228 with exact 2024 TD Y117 corner kerb (+0.52m NW/SW)
+        // - Sha Tin Tau Rd NB -> Che Kung Miu Rd (沙田頭路北行→車公廟路): align K242 north end & left corner to exact 2024 TD Y0/Y104 (+0.52m SW/W)
         if (ci === 34 && ch.length > 16) {
-          ch = ch.map((p, idx) => {
-            if (idx === 15) return [-1584.7, 309.0];
-            if (idx === 16) return [-1573.4, 316.2];
-            return p;
-          });
-          ch = smoothSubdivideCorner(ch, 7, 15, 4);
+          ch = smoothSubdivideCorner(ch, 7, 13, 4);
         } else if (ci === 33) {
           ch = ch.map((p) => [p[0] - 1.15, p[1] - 1.05]);
         } else if (ci === 29 && ch.length > 45) {
@@ -7238,6 +7235,12 @@
             [-584.7, 459.2], [-591.2, 449.1], [-608.1, 424.3], [-630.8, 391.3], [-653.5, 358.4], [-673.4, 329.6]
           ]);
           ch = smoothSubdivideCorner(ch, 15, 23, 4);
+        } else if (ci === 66 && ch.length >= 9) {
+          // Extend Ngan Shing St SW corner kerb K66[8] along exact 2024 TD Y144 (+0.50m SW) & Prince of Wales Hospital bus bay (W96/W69 -> Y223)
+          ch = ch.concat([
+            [-764.54, 202.06], [-754.41, 216.55], [-749.04, 224.14],
+            [-717.33, 270.51], [-711.20, 277.60], [-697.00, 293.40], [-695.60, 298.00]
+          ]);
         } else if (ci === 32 && ch.length > 8) {
           ch = ch.map((p, idx) => (idx === 8 ? [-1699.6, 316.2] : p));
         } else if (ci === 225 && ch.length >= 14) {
@@ -7252,6 +7255,27 @@
             [-2464.10, 1167.42], [-2451.61, 1180.11]
           ]);
           ch = smoothSubdivideCorner(ch, 13, 22, 3);
+        } else if (ci === 228) {
+          // Replace outdated pre-widening K228 (which cut 4m across 5L Che Kung Miu -> Tai Chung Kiu left-turn lanes)
+          // with exact 2024 TD Y117[22..39] (+0.52m NW/SW outward) corner kerb tapering smoothly to Y64[3]
+          ch = [
+            [-2312.25, 844.21], [-2299.15, 861.79], [-2295.78, 866.45], [-2293.25, 870.39],
+            [-2290.69, 874.64], [-2284.49, 884.34], [-2283.24, 886.62], [-2282.67, 888.35],
+            [-2282.17, 890.75], [-2282.23, 893.04], [-2282.58, 895.32], [-2283.23, 897.52],
+            [-2284.15, 899.62], [-2285.36, 901.58], [-2286.79, 903.37], [-2288.43, 904.92],
+            [-2299.38, 911.69], [-2311.55, 918.81], [-2323.50, 926.20], [-2334.30, 933.60]
+          ];
+          ch = smoothSubdivideCorner(ch, 5, 16, 2);
+        } else if (ci === 242 && ch.length >= 4) {
+          // Align Sha Tin Tau Rd NB 4L left kerb & NW corner to exact 2024 TD Y0[29..43] + Y104 (+0.52m SW/W outward)
+          const rest = ch.slice(1).map((p, idx) => (idx === 0 ? [-2547.60, 1026.80] : p));
+          ch = [
+            [-2563.71, 980.68], [-2553.34, 982.78], [-2552.00, 983.11], [-2550.72, 983.59],
+            [-2549.32, 984.34], [-2548.20, 985.14], [-2547.05, 986.23], [-2546.17, 987.30],
+            [-2545.42, 988.46], [-2544.83, 989.71], [-2544.52, 990.82], [-2544.19, 992.78],
+            [-2544.12, 994.90], [-2544.20, 995.91], [-2544.59, 998.28], [-2545.46, 1005.92]
+          ].concat(rest);
+          ch = smoothSubdivideCorner(ch, 1, 15, 2);
         }
         const mid = ch[Math.floor(ch.length / 2)];
         if (distToThisRoute(mid[0], mid[1], 62) > 60 && distToThisRoute(ch[0][0], ch[0][1], 62) > 60 && distToThisRoute(ch[ch.length - 1][0], ch[ch.length - 1][1], 62) > 60) {
@@ -7446,6 +7470,7 @@
         const minSpanR = Math.max(1.6, s.halfW * 0.36);
         const minSpan = minSpanR;
         const maxTight = s.halfW + 9.0;
+        const maxTightR = (s.nm || '').includes('牛皮沙街') ? 22.0 : maxTight;
         const openExp = s.isCorner ? 3.2 : 3.6;
         if (dL >= minSpanL && dL <= maxTight) {
           s.csdiLeft = -(dL + 0.12);
@@ -7460,11 +7485,11 @@
           s.csdiHitL = false;
           s.csdiRawL = null;
         }
-        if (dR >= minSpanR && dR <= maxTight) {
+        if (dR >= minSpanR && dR <= maxTightR) {
           s.csdiRight = dR + 0.12;
           s.csdiHitR = true;
           s.csdiRawR = dR;
-        } else if (dR > maxTight) {
+        } else if (dR > maxTightR) {
           s.csdiRight = s.halfW + openExp;
           s.csdiHitR = false;
           s.csdiRawR = null;
@@ -7830,7 +7855,8 @@
             s.csdiHitL = false;
             s.csdiLeft = s.laneLeft - 0.16;
           }
-          if (!s.csdiHitR || s.csdiRight > s.laneRight + 4.6) {
+          const maxRightPad = (s.nm || '').includes('牛皮沙街') ? 14.0 : 4.6;
+          if (!s.csdiHitR || s.csdiRight > s.laneRight + maxRightPad) {
             s.csdiHitR = false;
             s.csdiRight = s.laneRight + 0.16;
           }
@@ -8980,7 +9006,7 @@
           while (i < nLoop) {
             const s = samples[i];
             const nearRb = isInsideRoundabout(s.x, s.z, 3.0) || (s.nm || '').includes('迴旋處');
-            const isOpenMergeSlip = !isLeft && (s.nm || '').includes('小瀝源路左轉支路');
+            const isOpenMergeSlip = !isLeft && ((s.nm || '').includes('小瀝源路左轉支路') || (s.nm || '').includes('牛皮沙街'));
             const isMissing = isLeft
               ? (!s.csdiHitL && !s.inJunctionBox && !nearRb)
               : (!s.csdiHitR && !s.inJunctionBox && !s.narrowRightMedian && !s.hasRouteOppositePass && !nearRb && !isOpenMergeSlip);
@@ -8989,7 +9015,7 @@
             while (j < nLoop) {
               const sj = samples[j];
               const nearRbJ = isInsideRoundabout(sj.x, sj.z, 3.0) || (sj.nm || '').includes('迴旋處');
-              const isOpenMergeSlipJ = !isLeft && (sj.nm || '').includes('小瀝源路左轉支路');
+              const isOpenMergeSlipJ = !isLeft && ((sj.nm || '').includes('小瀝源路左轉支路') || (sj.nm || '').includes('牛皮沙街'));
               const m = isLeft
                 ? (!sj.csdiHitL && !sj.inJunctionBox && !nearRbJ)
                 : (!sj.csdiHitR && !sj.inJunctionBox && !sj.narrowRightMedian && !sj.hasRouteOppositePass && !nearRbJ && !isOpenMergeSlipJ);
