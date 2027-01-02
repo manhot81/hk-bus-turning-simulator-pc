@@ -3689,13 +3689,16 @@
   // Push any AI vehicle clear of the player's bus right after spawn, reset, or checkpoint jump
   function clearTrafficOverlapNearBus() {
     if (!trafficCars || trafficCars.length === 0) return;
+    const busC = getBusCenter();
     for (let i = 0; i < trafficCars.length; i++) {
       const car = trafficCars[i];
       if (!car.path) continue;
-      const dist = Math.hypot(car.x - busState.x, car.z - busState.z);
-      const minClear = car.halfLen + BUS.length * 0.5 + 14.0;
-      if (dist < minClear) {
+      const minClear = (car.halfLen || 2.2) + BUS.length * 0.5 + 16.0;
+      let tries = 0;
+      while (Math.hypot(car.x - busC.x, car.z - busC.z) < minClear && tries < 5) {
+        tries += 1;
         car.d = (car.d + 36.0) % car.totalLen;
+        if (car.d < 0) car.d += car.totalLen;
         const pose = samplePathAtDist(car.path, car.d);
         car.x = pose.x;
         car.z = pose.z;
@@ -3705,6 +3708,7 @@
         car.targetStop = null;
         car.indState = 0;
         car.v = car.vMax * 0.55;
+        car.mesh.visible = true;
         car.mesh.position.set(car.x, 0, car.z);
         car.mesh.rotation.y = -car.heading;
       }
@@ -3925,14 +3929,34 @@
     const modeSpdScale = (mode === 'heavy') ? 0.90 : (mode === 'light') ? 1.04 : 1.0;
     const blinkOn = (Math.floor(Date.now() / 380) % 2 === 0);
 
+    const busC = getBusCenter();
     const bfX = Math.cos(busState.heading);
     const bfZ = Math.sin(busState.heading);
+    const pHW = BUS.halfWidth;
+    // Exact 9-point player vehicle perimeter + center for reliable AI awareness even during diagonal turns
+    const playerEnvPts = [
+      localToWorld(-pHW, BUS.zFront),
+      localToWorld(0, BUS.zFront),
+      localToWorld(pHW, BUS.zFront),
+      localToWorld(-pHW, 0),
+      busC,
+      localToWorld(pHW, 0),
+      localToWorld(-pHW, BUS.zRear),
+      localToWorld(0, BUS.zRear),
+      localToWorld(pHW, BUS.zRear)
+    ];
+    // Slightly inset perimeter points for fair OBB collision scoring
+    const hitHW = Math.max(0.5, pHW - 0.14);
     const spanCheckPts = [
-      localToWorld(0, BUS.zFront + 0.25),
-      localToWorld(0, BUS.zFront * 0.5),
-      localToWorld(0, 0),
-      localToWorld(0, BUS.zRear * 0.5),
-      localToWorld(0, BUS.zRear - 0.25)
+      localToWorld(-hitHW, BUS.zFront + 0.18),
+      localToWorld(0, BUS.zFront + 0.18),
+      localToWorld(hitHW, BUS.zFront + 0.18),
+      localToWorld(-hitHW, 0),
+      busC,
+      localToWorld(hitHW, 0),
+      localToWorld(-hitHW, BUS.zRear - 0.18),
+      localToWorld(0, BUS.zRear - 0.18),
+      localToWorld(hitHW, BUS.zRear - 0.18)
     ];
 
     const signals = roadData && roadData.trafficSignals;
@@ -3956,6 +3980,39 @@
     for (let i = 0; i < nCars; i++) {
       const car = trafficCars[i];
       if (car.path) {
+        // Handle non-looping stretches waiting to respawn cleanly when start of stretch is clear
+        if (car.waitingRespawn) {
+          const p0 = car.path[0];
+          let startBlocked = Math.hypot(busC.x - p0.x, busC.z - p0.z) < (car.halfLen + BUS.length * 0.5 + 16.0);
+          if (!startBlocked) {
+            for (let k = 0; k < nCars; k++) {
+              if (k === i) continue;
+              const o = trafficCars[k];
+              if (o.waitingRespawn) continue;
+              if (Math.hypot(o.x - p0.x, o.z - p0.z) < (car.halfLen + (o.halfLen || 2.2) + 12.0)) {
+                startBlocked = true;
+                break;
+              }
+            }
+          }
+          if (!startBlocked) {
+            car.waitingRespawn = false;
+            car.d = 0;
+            const pose0 = samplePathAtDist(car.path, 0);
+            car.x = pose0.x;
+            car.z = pose0.z;
+            car.heading = pose0.heading;
+            car.latOffset = 0;
+            car.v = (car.vMax || car.speed || 9.0) * 0.45;
+            car.mesh.visible = true;
+            car.mesh.position.set(car.x, 0, car.z);
+            car.mesh.rotation.y = -car.heading;
+          } else {
+            car.mesh.visible = false;
+            continue;
+          }
+        }
+
         const cfX = Math.cos(car.heading || 0);
         const cfZ = Math.sin(car.heading || 0);
         const crX = -cfZ;
@@ -3964,7 +4021,8 @@
         let vDes = baseVMax;
 
         // 1. Curve speed lookahead so AI buses & cars corner smoothly at authentic speeds
-        const lookPose = samplePathAtDist(car.path, car.d + (car.isBus ? 16.0 : 12.0));
+        const lookDist = car.isBus ? 16.0 : 12.0;
+        const lookPose = samplePathAtDist(car.path, car.closedLoop ? (car.d + lookDist) : Math.min(car.totalLen - 0.5, car.d + lookDist));
         const turnAng = Math.abs(wrapAngleDiff(lookPose.heading - car.heading));
         if (turnAng > 0.14) {
           const minTurnSpd = car.isBus ? 4.2 : 5.0;
@@ -3976,6 +4034,8 @@
         let obsIsRed = false;
         let obsIsStop = false;
         let obsIsYield = false;
+        let obsIsPlayer = false;
+        let obsIsCar = false;
         const considerObs = (gap, spd, kind) => {
           if (gap < obsGap) {
             obsGap = gap;
@@ -3983,6 +4043,8 @@
             obsIsRed = (kind === 'red');
             obsIsStop = (kind === 'stop');
             obsIsYield = (kind === 'yield');
+            obsIsPlayer = (kind === 'player');
+            obsIsCar = (kind === 'car' || kind === 'player' || kind === 'yield');
           }
         };
 
@@ -4055,19 +4117,26 @@
             car.pullOutWait += stepDt;
             // Right-mirror check: yield if player bus or approaching Lane 1/2 traffic is alongside right flank
             let flankBlocked = false;
-            const pdx = busState.x - car.x;
-            const pdz = busState.z - car.z;
-            if (pdx * pdx + pdz * pdz < 400) {
+            let playerFlankBlocked = false;
+            const pdx = busC.x - car.x;
+            const pdz = busC.z - car.z;
+            if (pdx * pdx + pdz * pdz < 529) {
               const pAlong = pdx * cfX + pdz * cfZ;
               const pLat = pdx * crX + pdz * crZ;
-              if (pAlong > -16.0 && pAlong < 9.5 && pLat > -1.2 && pLat < 4.5 && busState.speed > 0.6) {
+              const busOverlapSpan = car.halfLen + BUS.length * 0.5 + 2.0;
+              if (pLat > -1.4 && pLat < 4.8 && (
+                (pAlong > -18.0 && pAlong < 11.0 && Math.abs(busState.speed) > 0.35) ||
+                (Math.abs(pAlong) < busOverlapSpan)
+              )) {
                 flankBlocked = true;
+                playerFlankBlocked = true;
               }
             }
             if (!flankBlocked) {
               for (let k = 0; k < nCars; k++) {
                 if (k === i) continue;
                 const o = trafficCars[k];
+                if (o.waitingRespawn) continue;
                 const odx = o.x - car.x;
                 const odz = o.z - car.z;
                 if (odx * odx + odz * odz > 324) continue;
@@ -4079,7 +4148,7 @@
                 }
               }
             }
-            if (car.dwellTimer <= 0 && (!flankBlocked || car.pullOutWait > 5.0)) {
+            if (car.dwellTimer <= 0 && !playerFlankBlocked && (!flankBlocked || car.pullOutWait > 5.0)) {
               car.busStopState = 'pulling_out';
               car.pullOutDist = 0;
               forceHold = false;
@@ -4138,6 +4207,7 @@
           for (let k = 0; k < nCars; k++) {
             if (k === i) continue;
             const o = trafficCars[k];
+            if (o.waitingRespawn) continue;
             const dx = o.x - car.x;
             const dz = o.z - car.z;
             const d2 = dx * dx + dz * dz;
@@ -4159,27 +4229,65 @@
             }
           }
 
-          // 5. Player Bus Awareness (AI smoothly queues behind your bus or yields in junctions)
-          const pdx = busState.x - car.x;
-          const pdz = busState.z - car.z;
-          if (pdx * pdx + pdz * pdz < 2500) {
-            const along = pdx * cfX + pdz * cfZ;
-            if (along > 0.3) {
-              const lat = pdx * crX + pdz * crZ;
-              const pDot = cfX * bfX + cfZ * bfZ;
-              const sinP = Math.sqrt(Math.max(0, 1 - pDot * pDot));
-              const pExt = Math.abs(pDot) * (BUS.length * 0.5) + sinP * BUS.halfWidth;
-              const pLatW = Math.abs(pDot) * BUS.halfWidth + sinP * (BUS.length * 0.5);
-              if (Math.abs(lat) < (car.halfW + pLatW + 0.50)) {
-                const gap = along - car.halfLen - pExt - 0.75;
-                const pSpdAlong = Math.max(0, busState.speed * pDot);
-                considerObs(gap, pSpdAlong, pDot > 0.65 ? 'car' : 'yield');
+          // 5. Player Bus Awareness (exact 9-point envelope + curved path lookahead so AI NEVER passes through!)
+          const pdx = busC.x - car.x;
+          const pdz = busC.z - car.z;
+          const pDistSq = pdx * pdx + pdz * pdz;
+          if (pDistSq < 3025) { // within 55m
+            const pDot = cfX * bfX + cfZ * bfZ;
+            const pSpdAlong = Math.max(0, busState.speed * pDot);
+            let minPlayerGap = Infinity;
+
+            // (a) Straight-ahead corridor across ALL 9 player body points (front/mid/rear x left/center/right)
+            const latTol = car.halfW + 0.62;
+            for (let pi = 0; pi < playerEnvPts.length; pi++) {
+              const pt = playerEnvPts[pi];
+              const ex = pt.x - car.x;
+              const ez = pt.z - car.z;
+              const along = ex * cfX + ez * cfZ;
+              if (along <= -car.halfLen * 0.25) continue;
+              const lat = ex * crX + ez * crZ;
+              if (Math.abs(lat) < latTol) {
+                const ptGap = along - car.halfLen - 0.65;
+                if (ptGap < minPlayerGap) minPlayerGap = ptGap;
               }
+            }
+
+            // (b) Curved-path lookahead (catches player bus stopped/turning just around a corner or in roundabout!)
+            const maxProbe = Math.min(28.0, car.halfLen + Math.max(12.0, car.v * 2.2));
+            for (let probeD = 4.0; probeD <= maxProbe; probeD += 4.0) {
+              if (!car.closedLoop && car.d + probeD >= car.totalLen) break;
+              const lp = samplePathAtDist(car.path, car.d + probeD);
+              const lRightX = -Math.sin(lp.heading);
+              const lRightZ = Math.cos(lp.heading);
+              const lpx = lp.x + lRightX * (car.latOffset || 0);
+              const lpz = lp.z + lRightZ * (car.latOffset || 0);
+              const probeRad = car.halfW + 0.72;
+              const probeRadSq = probeRad * probeRad;
+              let hitProbe = false;
+              for (let pi = 0; pi < playerEnvPts.length; pi++) {
+                const pt = playerEnvPts[pi];
+                const ddx = pt.x - lpx;
+                const ddz = pt.z - lpz;
+                if (ddx * ddx + ddz * ddz < probeRadSq) {
+                  hitProbe = true;
+                  break;
+                }
+              }
+              if (hitProbe) {
+                const curveGap = probeD - car.halfLen - 1.15;
+                if (curveGap < minPlayerGap) minPlayerGap = curveGap;
+                break;
+              }
+            }
+
+            if (minPlayerGap < Infinity) {
+              considerObs(minPlayerGap, pSpdAlong, 'player');
             }
           }
         }
 
-        // 6. Smooth IDM Longitudinal Acceleration & Integration
+        // 6. Smooth IDM Longitudinal Acceleration + Emergency ABS & Hard Anti-Penetration Clamp
         let accel = 0;
         if (forceHold) {
           car.v = 0;
@@ -4191,29 +4299,85 @@
         } else {
           const aMax = car.aMax || 2.0;
           const bComf = car.bComf || 2.8;
-          const bMax = car.bMax || 6.0;
+          let bMax = car.bMax || 6.4;
           const aFree = aMax * (1.0 - Math.pow(car.v / Math.max(1.0, vDes), 4));
           let aNet = aFree;
           if (obsGap < 46.0) {
-            const s0 = (obsIsRed || obsIsStop) ? 0.5 : (car.isBus ? 3.2 : 2.3);
-            const T = (obsIsRed || obsIsStop) ? 0.85 : 1.30;
+            const s0 = (obsIsRed || obsIsStop) ? 0.55 : (obsIsPlayer ? (car.isBus ? 3.4 : 2.6) : (car.isBus ? 3.1 : 2.2));
+            const T = (obsIsRed || obsIsStop) ? 0.85 : 1.35;
             const dv = car.v - obsSpd;
             const sStar = s0 + Math.max(0, car.v * T + (car.v * dv) / (2.0 * Math.sqrt(aMax * bComf)));
-            const effGap = Math.max(0.22, obsGap);
+            const effGap = Math.max(0.18, obsGap);
             aNet = aFree - aMax * Math.pow(sStar / effGap, 2);
-            if (obsGap < 0.75 && obsSpd < 0.4) {
+            // Emergency ABS braking if closing fast on a sudden cut-in or stopped player bus
+            if ((obsIsPlayer || obsIsCar) && obsGap < 7.5 && dv > 1.2) {
+              bMax = Math.max(bMax, 10.5);
+              const reqDecel = (dv * dv) / Math.max(0.8, 2.0 * Math.max(0.4, obsGap - 0.8));
+              aNet = Math.min(aNet, -Math.min(bMax, reqDecel * 1.15));
+            }
+            if (obsGap < 1.0 && obsSpd < 0.5) {
               aNet = -bMax;
             }
           }
           accel = Math.max(-bMax, Math.min(aMax, aNet));
           car.v = Math.max(0, Math.min(baseVMax * 1.05, car.v + accel * stepDt));
+
+          // Hard anti-penetration barrier: NEVER allow an AI vehicle to drive through the player's bus or another car
+          if (obsIsPlayer || obsIsCar) {
+            const hardStopGap = obsIsPlayer ? 0.75 : 0.35;
+            if (obsGap <= hardStopGap) {
+              car.v = Math.min(car.v, obsSpd > 0.35 ? obsSpd * 0.75 : 0);
+              if (obsSpd <= 0.35) {
+                car.v = 0;
+                accel = -bMax;
+              }
+            } else if (obsGap < hardStopGap + 1.4 && car.v > obsSpd) {
+              const safeMaxV = obsSpd + (obsGap - hardStopGap) * 1.45;
+              if (car.v > safeMaxV) {
+                car.v = Math.max(0, safeMaxV);
+                accel = -bMax;
+              }
+            }
+          }
         }
 
         car.accel = accel;
-        car.yielding = obsIsYield && car.v < 1.0;
+        car.yielding = (obsIsYield || (obsIsPlayer && obsGap < 8.0)) && car.v < 1.0;
 
-        car.d = (car.d + car.v * stepDt) % car.totalLen;
-        if (car.d < 0) car.d += car.totalLen;
+        let stepDist = car.v * stepDt;
+        if ((obsIsPlayer || obsIsCar) && obsGap < stepDist + 0.30 && obsSpd < car.v) {
+          stepDist = Math.max(0, obsGap - 0.30);
+          if (stepDist <= 0.001) car.v = 0;
+        }
+
+        const rawNextD = car.d + stepDist;
+        if (!car.closedLoop && rawNextD >= car.totalLen) {
+          // Non-loop stretch reached its end: wrap cleanly only when start point is clear of player & other traffic
+          const p0 = car.path[0];
+          let startBlocked = Math.hypot(busC.x - p0.x, busC.z - p0.z) < (car.halfLen + BUS.length * 0.5 + 16.0);
+          if (!startBlocked) {
+            for (let k = 0; k < nCars; k++) {
+              if (k === i) continue;
+              const o = trafficCars[k];
+              if (o.waitingRespawn) continue;
+              if (Math.hypot(o.x - p0.x, o.z - p0.z) < (car.halfLen + (o.halfLen || 2.2) + 12.0)) {
+                startBlocked = true;
+                break;
+              }
+            }
+          }
+          if (startBlocked) {
+            car.waitingRespawn = true;
+            car.v = 0;
+            car.mesh.visible = false;
+            continue;
+          }
+          car.d = rawNextD - car.totalLen;
+        } else {
+          car.d = rawNextD % car.totalLen;
+          if (car.d < 0) car.d += car.totalLen;
+        }
+
         const pose = samplePathAtDist(car.path, car.d);
         const pRightX = -Math.sin(pose.heading);
         const pRightZ = Math.cos(pose.heading);
@@ -4221,6 +4385,7 @@
         car.x = pose.x + pRightX * latOff;
         car.z = pose.z + pRightZ * latOff;
         car.heading = pose.heading + yawBias;
+        car.mesh.visible = true;
         car.mesh.position.set(car.x, 0, car.z);
         car.mesh.rotation.y = -car.heading;
 
@@ -4236,20 +4401,49 @@
           car.rightIndMat.color.setHex(rightOn ? 0xfbbf24 : 0x451a03);
         }
       } else {
-        // Simple linear lane traffic on Give Way practice courses (scales with density selector)
-        const spd = (car.speed || 7.0) * modeSpdScale;
-        car.d += spd * stepDt;
+        // Linear lane traffic on Give Way practice courses (also brakes cleanly for player bus!)
+        const targetSpd = (car.speed || 7.0) * modeSpdScale;
+        const dfX = car.dirVec.x;
+        const dfZ = car.dirVec.z;
+        const drX = -dfZ;
+        const drZ = dfX;
+        let blockedGap = Infinity;
+        for (let pi = 0; pi < playerEnvPts.length; pi++) {
+          const pt = playerEnvPts[pi];
+          const ex = pt.x - car.x;
+          const ez = pt.z - car.z;
+          const along = ex * dfX + ez * dfZ;
+          if (along <= 0) continue;
+          const lat = ex * drX + ez * drZ;
+          if (Math.abs(lat) < (car.halfW || 0.9) + 0.65) {
+            const g = along - (car.halfLen || 2.2) - 0.75;
+            if (g < blockedGap) blockedGap = g;
+          }
+        }
+        let curV = (car.v !== undefined) ? car.v : targetSpd;
+        if (blockedGap < 18.0) {
+          const safeV = blockedGap <= 0.75 ? 0 : Math.min(targetSpd, Math.sqrt(Math.max(0, 2 * 4.5 * (blockedGap - 0.75))));
+          curV = Math.max(0, Math.min(curV, safeV));
+        } else {
+          curV = Math.min(targetSpd, curV + 2.5 * stepDt);
+        }
+        car.v = curV;
+        car.d += curV * stepDt;
         if (car.d > car.endD) car.d = car.startD + (car.d - car.endD);
         car.x = car.originPt.x + car.dirVec.x * car.d + car.nrmVec.x * car.laneOffsetS;
         car.z = car.originPt.z + car.dirVec.z * car.d + car.nrmVec.z * car.laneOffsetS;
         car.mesh.position.set(car.x, 0, car.z);
+        if (car.brakeMat) {
+          car.brakeMat.color.setHex(blockedGap < 16.0 ? 0xff2222 : 0x7f1d1d);
+        }
       }
 
       // Oriented Bounding-Box Collision Check (accurate for both 4.4m Taxis & 11.2m Double-Deck Buses!)
+      if (!car.mesh.visible) continue;
       const chX = Math.cos(car.heading || 0);
       const chZ = Math.sin(car.heading || 0);
-      const hitHalfL = (car.halfLen || 2.2) + 0.35;
-      const hitHalfW = (car.halfW || 0.9) + 0.35;
+      const hitHalfL = (car.halfLen || 2.2) + 0.20;
+      const hitHalfW = (car.halfW || 0.9) + 0.20;
       for (let j = 0; j < spanCheckPts.length; j++) {
         const bp = spanCheckPts[j];
         const rx = bp.x - car.x;
@@ -11029,54 +11223,387 @@
     }
 
     // 17. Realistic HK Bus Exam Traffic AI (Courses 13 & 14; disabled in 2-Lane Turning Practice)
-    //     Includes: Lane 1 KMB Double-Deck Buses & Green Minibuses pulling into real TD bus stops,
-    //     smooth IDM car-following & red-light queues, clockwise 新田圍迴旋處 traffic, slip-road Give-Way traffic & live density control.
+    //     Uses an Official HKSAR TD Divider-Snapped Lane Centerline Solver (SHATIN_TD_MARKINGS.whiteLines +
+    //     central refuge islands/barriers) so AI vehicles stay centered inside the real painted lanes,
+    //     pull cleanly into kerbside bus bays, queue at red lights, and navigate 新田圍迴旋處.
     if (!isSimplified) {
-      const buildTrafficStretches = (predicate, laneOffFn, reverseDir) => {
-        const stretches = [];
-        let cur = [];
-        for (let i = 0; i < nS; i++) {
-          const s = samples[i];
-          if (predicate(s) && !s.isTaper) {
-            const lb = getLaneBounds(s);
-            const effW = lb.w / (s.nLanes || 2);
-            const off = laneOffFn(s, lb, effW);
-            cur.push({ x: s.x + s.rx * off, z: s.z + s.rz * off });
-          } else {
-            if (cur.length >= 6) stretches.push(reverseDir ? cur.reverse() : cur);
-            cur = [];
-          }
-        }
-        if (cur.length >= 6) stretches.push(reverseDir ? cur.reverse() : cur);
-        return stretches;
-      };
-
       const polyLength = (pts) => {
         let acc = 0;
         for (let i = 1; i < pts.length; i++) acc += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z);
         return acc;
       };
 
-      // Build full closed-loop Lane 1 path & cumulative distance table for bus-stop matching
+      const tdMark = (typeof window !== 'undefined' && window.SHATIN_TD_MARKINGS) ? window.SHATIN_TD_MARKINGS : null;
+
+      // Build fast spatial grid of official HKSAR TD painted lane dividers + Chap Wai Kon St physical barrier
+      const CELL = 24.0;
+      const divGrid = new Map();
+      const bayGrid = new Map();
+      const addSegToGrid = (grid, ax, az, bx, bz, prio) => {
+        const dx = bx - ax;
+        const dz = bz - az;
+        const len = Math.hypot(dx, dz);
+        if (len < 0.25) return;
+        const seg = { ax, az, bx, bz, ux: dx / len, uz: dz / len, prio };
+        const minCx = Math.floor(Math.min(ax, bx) / CELL);
+        const maxCx = Math.floor(Math.max(ax, bx) / CELL);
+        const minCz = Math.floor(Math.min(az, bz) / CELL);
+        const maxCz = Math.floor(Math.max(az, bz) / CELL);
+        for (let cx = minCx; cx <= maxCx; cx++) {
+          for (let cz = minCz; cz <= maxCz; cz++) {
+            const key = `${cx},${cz}`;
+            let bucket = grid.get(key);
+            if (!bucket) { bucket = []; grid.set(key, bucket); }
+            bucket.push(seg);
+          }
+        }
+      };
+
+      if (tdMark && tdMark.whiteLines && tdMark.whiteLines.length > 0) {
+        const divStylePrio = { N: 1, N2: 1, W: 1, G2: 1, B: 1, S: 1, DW: 2 };
+        for (let wi = 0; wi < tdMark.whiteLines.length; wi++) {
+          const st = tdMark.whiteLines[wi][0];
+          const pts = tdMark.whiteLines[wi][1];
+          if (!pts || pts.length < 2) continue;
+          if (st === 'BAY') {
+            for (let k = 0; k < pts.length - 1; k++) {
+              addSegToGrid(bayGrid, pts[k][0], pts[k][1], pts[k + 1][0], pts[k + 1][1], 1);
+            }
+          } else if (divStylePrio[st]) {
+            const prio = divStylePrio[st];
+            for (let k = 0; k < pts.length - 1; k++) {
+              addSegToGrid(divGrid, pts[k][0], pts[k][1], pts[k + 1][0], pts[k + 1][1], prio);
+            }
+          }
+        }
+      }
+
+      // Include official Chap Wai Kon St (插桅杆街) central steel barrier as priority-3 separator
+      const cwkBarrierPts = [
+        [-565.53, -34.57], [-559.22, -41.05], [-513.61, -87.82],
+        [-399.44, -204.14], [-366.48, -237.21], [-348.52, -255.27]
+      ];
+      for (let k = 0; k < cwkBarrierPts.length - 1; k++) {
+        addSegToGrid(divGrid, cwkBarrierPts[k][0], cwkBarrierPts[k][1], cwkBarrierPts[k + 1][0], cwkBarrierPts[k + 1][1], 3);
+      }
+
+      const queryGridHits = (grid, s, minLat, maxLat) => {
+        const cx0 = Math.floor(s.x / CELL);
+        const cz0 = Math.floor(s.z / CELL);
+        const raw = [];
+        for (let dxC = -1; dxC <= 1; dxC++) {
+          for (let dzC = -1; dzC <= 1; dzC++) {
+            const bucket = grid.get(`${cx0 + dxC},${cz0 + dzC}`);
+            if (!bucket) continue;
+            for (let bi = 0; bi < bucket.length; bi++) {
+              const seg = bucket[bi];
+              const align = Math.abs(seg.ux * s.tx + seg.uz * s.tz);
+              if (align < 0.78) continue;
+              const aAl = (seg.ax - s.x) * s.tx + (seg.az - s.z) * s.tz;
+              const bAl = (seg.bx - s.x) * s.tx + (seg.bz - s.z) * s.tz;
+              let lat = null;
+              if (aAl * bAl <= 0) {
+                const denom = bAl - aAl;
+                const t = Math.abs(denom) > 1e-4 ? (-aAl / denom) : 0.5;
+                const aLt = (seg.ax - s.x) * s.rx + (seg.az - s.z) * s.rz;
+                const bLt = (seg.bx - s.x) * s.rx + (seg.bz - s.z) * s.rz;
+                lat = aLt + (bLt - aLt) * t;
+              } else {
+                const minAl = Math.min(Math.abs(aAl), Math.abs(bAl));
+                if (minAl <= 3.6) {
+                  const aLt = (seg.ax - s.x) * s.rx + (seg.az - s.z) * s.rz;
+                  const bLt = (seg.bx - s.x) * s.rx + (seg.bz - s.z) * s.rz;
+                  if (Math.abs(aLt - bLt) < 1.1) {
+                    lat = (Math.abs(aAl) <= Math.abs(bAl)) ? aLt : bLt;
+                  }
+                }
+              }
+              if (lat !== null && lat >= minLat && lat <= maxLat) {
+                raw.push({ lat, prio: seg.prio });
+              }
+            }
+          }
+        }
+        if (raw.length <= 1) return raw;
+        raw.sort((a, b) => a.lat - b.lat);
+        const merged = [];
+        for (let ri = 0; ri < raw.length; ri++) {
+          const item = raw[ri];
+          if (merged.length > 0 && item.lat - merged[merged.length - 1].lat < 1.25) {
+            const prev = merged[merged.length - 1];
+            if (item.prio > prev.prio) {
+              prev.lat = item.lat;
+              prev.prio = item.prio;
+            } else if (item.prio === prev.prio) {
+              prev.lat = 0.5 * (prev.lat + item.lat);
+            }
+          } else {
+            merged.push({ lat: item.lat, prio: item.prio });
+          }
+        }
+        return merged;
+      };
+
+      const partitionLanes = (leftEdge, rightEdge, divHits) => {
+        if (rightEdge - leftEdge < 2.2) return [];
+        const interior = [];
+        for (let i = 0; i < divHits.length; i++) {
+          const d = divHits[i].lat;
+          if (d >= leftEdge + 2.05 && d <= rightEdge - 2.05) {
+            if (interior.length === 0 || d - interior[interior.length - 1] >= 2.05) {
+              interior.push(d);
+            }
+          }
+        }
+        const bounds = [leftEdge, ...interior, rightEdge];
+        const centers = [];
+        for (let k = 0; k < bounds.length - 1; k++) {
+          const a = bounds[k];
+          const b = bounds[k + 1];
+          const w = b - a;
+          if (w < 2.05) continue;
+          if (w <= 5.55) {
+            centers.push({ c: 0.5 * (a + b), l: a, r: b, w, hasDiv: interior.length > 0 });
+          } else {
+            // Subdivide wide unmarked span evenly into standard ~3.35m HK lanes
+            const subN = Math.max(2, Math.round(w / 3.35));
+            const subW = w / subN;
+            for (let j = 0; j < subN; j++) {
+              const sa = a + j * subW;
+              centers.push({ c: sa + subW * 0.5, l: sa, r: sa + subW, w: subW, hasDiv: false });
+            }
+          }
+        }
+        return centers;
+      };
+
+      // Solve exact TD-snapped lateral lane centers at every sample along the route
+      const l1Off = new Float64Array(nS);
+      const l1HasTd = new Uint8Array(nS);
+      const l1FwdRight = new Float64Array(nS);
+      const l2Off = new Array(nS).fill(null);
+      const l3Off = new Array(nS).fill(null);
+      const oppOff = new Array(nS).fill(null);
+      const sampleDivLats = new Array(nS);
+
+      for (let i = 0; i < nS; i++) {
+        const s = samples[i];
+        const lb = getLaneBounds(s);
+        const effW = lb.w / (s.nLanes || 2);
+        const yhSplit = getYuenHongLaneSplit(s);
+        const isTwoWay = ((s.oppLanes || 0) >= 1) || ((s.nm || '').includes('牛皮沙街') && s.csdiRight > 12.0);
+        const isRb = (s.nm || '').includes('迴旋處');
+        const cL = (s.csdiLeft !== undefined) ? s.csdiLeft : lb.l;
+        const cR = (s.csdiRight !== undefined) ? s.csdiRight : lb.r;
+
+        const divHits = queryGridHits(divGrid, s, cL - 0.3, cR + 0.3);
+        const bayHits = queryGridHits(bayGrid, s, cL + 1.5, cL + 4.4);
+        sampleDivLats[i] = divHits;
+
+        // If a kerbside bus-bay dashed line sits left of Lane 1, cruise outside the bay until pulling in
+        let fwdLeft = cL;
+        if (bayHits.length > 0) {
+          const bayLat = bayHits[0].lat;
+          const hasNextLaneDiv = divHits.some((h) => h.lat >= bayLat + 2.5 && h.lat <= bayLat + 4.8);
+          if (hasNextLaneDiv) fwdLeft = bayLat;
+        }
+
+        let fwdRight = cR;
+        let oppLeft = null;
+        let oppRight = null;
+        if (yhSplit) {
+          fwdRight = yhSplit.islandL;
+          oppLeft = yhSplit.islandR;
+          oppRight = cR;
+        } else if (isTwoWay) {
+          const expSplit = ((s.oppLanes || 0) >= 1)
+            ? (lb.l + (s.fwdLanes || 1) * effW)
+            : ((s.laneRight !== undefined) ? s.laneRight : (cL + (cR - cL) * 0.5));
+          const barrier = divHits.find((h) => h.prio === 3 && h.lat > fwdLeft + 2.4 && h.lat < cR - 2.4);
+          if (barrier) {
+            fwdRight = barrier.lat - 0.38;
+            oppLeft = barrier.lat + 0.38;
+            oppRight = cR;
+          } else {
+            let bestDw = null;
+            let bestDwDiff = 4.6;
+            for (let hi = 0; hi < divHits.length; hi++) {
+              if (divHits[hi].prio !== 2) continue;
+              const dLat = divHits[hi].lat;
+              if (dLat <= fwdLeft + 2.3 || dLat >= cR - 2.3) continue;
+              const diff = Math.abs(dLat - expSplit);
+              if (diff < bestDwDiff) { bestDwDiff = diff; bestDw = dLat; }
+            }
+            if (bestDw !== null) {
+              fwdRight = bestDw - 0.16;
+              oppLeft = bestDw + 0.16;
+              oppRight = cR;
+            } else {
+              fwdRight = Math.min(cR - 2.4, Math.max(fwdLeft + 2.4, expSplit));
+              oppLeft = fwdRight;
+              oppRight = cR;
+            }
+          }
+        }
+        l1FwdRight[i] = fwdRight;
+
+        const fwdDivs = divHits.filter((h) => h.lat > fwdLeft + 1.8 && h.lat < fwdRight - 1.8);
+        const fwdLanes = partitionLanes(fwdLeft, fwdRight, fwdDivs);
+
+        // Fallback Lane 1 offset if TD geometry is missing
+        const fallbackL1 = Math.max(cL + 1.38, Math.min(fwdRight - 1.25, lb.l + Math.min(effW * 0.5, 1.75)));
+        if (fwdLanes.length >= 1) {
+          l1Off[i] = Math.max(cL + 1.38, Math.min(fwdRight - 1.25, fwdLanes[0].c));
+          l1HasTd[i] = (fwdDivs.length > 0 && !s.inJunctionBox && !s.isCorner) ? 1 : 0;
+        } else {
+          l1Off[i] = fallbackL1;
+          l1HasTd[i] = 0;
+        }
+
+        const allowMultiLane = !s.inJunctionBox && !s.isCorner && !s.isTaper && !isRb;
+        if (allowMultiLane && (s.fwdLanes || s.nLanes || 2) >= 2 && fwdLanes.length >= 2) {
+          const c2 = fwdLanes[1].c;
+          if (c2 >= cL + 3.6 && c2 <= fwdRight - 1.25) l2Off[i] = c2;
+        }
+        if (allowMultiLane && (s.fwdLanes || s.nLanes || 2) >= 3 && fwdLanes.length >= 3) {
+          const c3 = fwdLanes[2].c;
+          if (c3 >= cL + 6.4 && c3 <= fwdRight - 1.25) l3Off[i] = c3;
+        }
+        if (allowMultiLane && isTwoWay && oppLeft !== null && oppRight !== null && (oppRight - oppLeft) >= 2.5) {
+          const oppDivs = divHits.filter((h) => h.lat > oppLeft + 1.8 && h.lat < oppRight - 1.8);
+          const oppLanes = partitionLanes(oppLeft, oppRight, oppDivs);
+          if (oppLanes.length >= 1) {
+            // HK RHD oncoming nearside lane sits closest to our far-right kerb (oppRight)
+            const cOpp = oppLanes[oppLanes.length - 1].c;
+            if (cOpp >= oppLeft + 1.25 && cOpp <= cR - 1.35) oppOff[i] = cOpp;
+          }
+        }
+      }
+
+      // Smoothly interpolate Lane 1 across short junction/dash gaps, then apply gentle 2-pass filter + anti-straddle guard
+      let lastTdIdx = -1;
+      for (let i = 0; i < nS; i++) {
+        if (l1HasTd[i]) {
+          if (lastTdIdx >= 0 && i - lastTdIdx > 1 && i - lastTdIdx <= 18) {
+            const a = l1Off[lastTdIdx];
+            const b = l1Off[i];
+            if (Math.abs(b - a) < 3.6) {
+              for (let k = lastTdIdx + 1; k < i; k++) {
+                const t = (k - lastTdIdx) / (i - lastTdIdx);
+                const cL = (samples[k].csdiLeft !== undefined) ? samples[k].csdiLeft : -samples[k].halfW;
+                l1Off[k] = Math.max(cL + 1.35, Math.min(l1FwdRight[k] - 1.20, a + (b - a) * t));
+              }
+            }
+          }
+          lastTdIdx = i;
+        }
+      }
+      for (let pass = 0; pass < 2; pass++) {
+        const tmp = Float64Array.from(l1Off);
+        for (let i = 1; i < nS - 1; i++) {
+          if (samples[i].nm !== samples[i - 1].nm || samples[i].nm !== samples[i + 1].nm) continue;
+          const sm = 0.25 * tmp[i - 1] + 0.5 * tmp[i] + 0.25 * tmp[i + 1];
+          const cL = (samples[i].csdiLeft !== undefined) ? samples[i].csdiLeft : -samples[i].halfW;
+          l1Off[i] = Math.max(cL + 1.35, Math.min(l1FwdRight[i] - 1.20, sm));
+        }
+      }
+      // Anti-straddle guard for Lane 1: never let smoothing push Lane 1 onto a real painted divider
+      for (let i = 0; i < nS; i++) {
+        if (samples[i].inJunctionBox || samples[i].isCorner) continue;
+        const cL = (samples[i].csdiLeft !== undefined) ? samples[i].csdiLeft : -samples[i].halfW;
+        const hits = sampleDivLats[i] || [];
+        for (let hi = 0; hi < hits.length; hi++) {
+          const dLat = hits[hi].lat;
+          if (Math.abs(l1Off[i] - dLat) < 0.85) {
+            if (dLat - 1.25 >= cL + 1.25) l1Off[i] = dLat - 1.25;
+            else if (dLat + 1.25 <= l1FwdRight[i] - 1.20) l1Off[i] = dLat + 1.25;
+          }
+        }
+      }
+
+      // Build full closed-loop Lane 1 path with anti-fold corner protection & cumulative distance table
       const lane1Pts = [];
       const lane1SampleD = new Float64Array(nS);
       let l1Acc = 0;
       for (let i = 0; i < nS; i++) {
         const s = samples[i];
-        const lb = getLaneBounds(s);
-        const effW = lb.w / (s.nLanes || 2);
-        const off = lb.l + Math.min(effW * 0.5, 1.75);
-        const px = s.x + s.rx * off;
-        const pz = s.z + s.rz * off;
-        if (i > 0) l1Acc += Math.hypot(px - lane1Pts[i - 1].x, pz - lane1Pts[i - 1].z);
+        let px = s.x + s.rx * l1Off[i];
+        let pz = s.z + s.rz * l1Off[i];
+        if (i > 0) {
+          const prev = lane1Pts[i - 1];
+          const fwdDot = (px - prev.x) * s.tx + (pz - prev.z) * s.tz;
+          if (fwdDot < 0.15) {
+            // Prevent inner-corner offset folding on tight turns
+            px = 0.5 * (prev.x + s.x + s.rx * (l1Off[i] * 0.4));
+            pz = 0.5 * (prev.z + s.z + s.rz * (l1Off[i] * 0.4));
+          }
+          l1Acc += Math.hypot(px - prev.x, pz - prev.z);
+        }
         lane1Pts.push({ x: px, z: pz });
         lane1SampleD[i] = l1Acc;
       }
       const lane1TotalLen = l1Acc;
 
+      // Helper to assemble clean, smoothed, non-folding stretches for Lane 2, Lane 3 & Oncoming
+      const buildSnappedStretches = (offArr, reverseDir) => {
+        const stretches = [];
+        let runIdx = [];
+        const flushRun = () => {
+          // Trim 1 edge sample if a run starts/ends right at a junction box so cars never overhang intersections
+          if (runIdx.length >= 8) {
+            const firstI = runIdx[0];
+            const lastI = runIdx[runIdx.length - 1];
+            if (firstI > 0 && (samples[firstI - 1].inJunctionBox || samples[firstI - 1].isCorner)) runIdx.shift();
+            if (lastI < nS - 1 && (samples[lastI + 1].inJunctionBox || samples[lastI + 1].isCorner)) runIdx.pop();
+          }
+          if (runIdx.length < 6) { runIdx = []; return; }
+          const vals = runIdx.map((idx) => offArr[idx]);
+          // Gentle 3-point smooth inside the stretch while maintaining >=0.85m clearance from painted dividers
+          const sm = vals.slice();
+          for (let k = 1; k < vals.length - 1; k++) {
+            const cand = 0.25 * vals[k - 1] + 0.5 * vals[k] + 0.25 * vals[k + 1];
+            const hits = sampleDivLats[runIdx[k]] || [];
+            const tooClose = hits.some((h) => Math.abs(cand - h.lat) < 0.85);
+            if (!tooClose) sm[k] = cand;
+          }
+          const pts = [];
+          for (let k = 0; k < runIdx.length; k++) {
+            const s = samples[runIdx[k]];
+            const px = s.x + s.rx * sm[k];
+            const pz = s.z + s.rz * sm[k];
+            if (pts.length > 0) {
+              const prev = pts[pts.length - 1];
+              const stepDot = (px - prev.x) * s.tx + (pz - prev.z) * s.tz;
+              if (stepDot < 0.20) continue; // Skip folded corner points
+            }
+            pts.push({ x: px, z: pz });
+          }
+          if (pts.length >= 6) stretches.push(reverseDir ? pts.reverse() : pts);
+          runIdx = [];
+        };
+
+        for (let i = 0; i < nS; i++) {
+          const val = offArr[i];
+          if (val === null) { flushRun(); continue; }
+          if (runIdx.length > 0) {
+            const prevI = runIdx[runIdx.length - 1];
+            const prevS = samples[prevI];
+            const curS = samples[i];
+            const hDot = prevS.tx * curS.tx + prevS.tz * curS.tz;
+            const latJump = Math.abs(val - offArr[prevI]);
+            const roadTurn = (curS.nm !== prevS.nm && hDot < 0.93);
+            if (i - prevI > 2 || hDot < 0.88 || latJump > 1.65 || roadTurn) {
+              flushRun();
+            }
+          }
+          runIdx.push(i);
+        }
+        flushRun();
+        return stretches;
+      };
+
       // Extract real kerbside bus stops along Lane 1 from official HKSAR TD BAY / B markings
       const routeBusStops = [];
-      const tdMark = (typeof window !== 'undefined' && window.SHATIN_TD_MARKINGS) ? window.SHATIN_TD_MARKINGS : null;
       if (tdMark && tdMark.whiteLines && tdMark.whiteLines.length > 0) {
         const bayLines = [];
         for (let wi = 0; wi < tdMark.whiteLines.length; wi++) {
@@ -11105,9 +11632,7 @@
           }
           if (nearSig) continue;
 
-          const lb = getLaneBounds(s);
-          const effW = lb.w / (s.nLanes || 2);
-          const lane1Off = lb.l + Math.min(effW * 0.5, 1.75);
+          const lane1Off = l1Off[i];
           let matchedBay = false;
           for (let bi = 0; bi < bayLines.length; bi++) {
             const pts = bayLines[bi].pts;
@@ -11133,9 +11658,9 @@
           }
           if (!matchedBay) continue;
 
-          // Compute safe kerbside pull-in offset (negative = pull LEFT toward kerb, never clipping kerb!)
+          // Compute safe kerbside pull-in offset relative to TD-snapped Lane 1 center (never clipping kerb!)
           const availLeft = Math.max(0, lane1Off - (s.csdiLeft + 1.38));
-          const pullInLat = -Math.min(1.05, Math.max(0.32, availLeft));
+          const pullInLat = -Math.min(1.15, Math.max(0.28, availLeft));
           const stopPt = lane1Pts[i];
           routeBusStops.push({
             d: curD,
@@ -11168,21 +11693,9 @@
         }
       }
 
-      const fwdL2Stretches = buildTrafficStretches(
-        (s) => (s.fwdLanes || s.nLanes || 2) >= 2 && !(s.nm || '').includes('迴旋處'),
-        (s, lb, effW) => lb.l + effW * 1.5,
-        false
-      );
-      const fwdL3Stretches = buildTrafficStretches(
-        (s) => (s.fwdLanes || s.nLanes || 2) >= 3 && !(s.nm || '').includes('迴旋處'),
-        (s, lb, effW) => lb.l + effW * 2.5,
-        false
-      );
-      const oppStretches = buildTrafficStretches(
-        (s) => (s.oppLanes || 0) >= 1 || ((s.nm || '').includes('牛皮沙街') && s.csdiRight > 12.0),
-        (s, lb, effW) => ((s.oppLanes || 0) >= 1) ? (lb.l + ((s.fwdLanes || 1) + 0.5) * effW) : (s.laneRight + 2.6),
-        true
-      );
+      const fwdL2Stretches = buildSnappedStretches(l2Off, false);
+      const fwdL3Stretches = buildSnappedStretches(l3Off, false);
+      const oppStretches = buildSnappedStretches(oppOff, true);
 
       // Clockwise ring path inside 新田圍迴旋處 (Sun Tin Wai Roundabout) for real HK Give-Way-to-Right practice
       let rbRingPts = null;
