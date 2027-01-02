@@ -70,11 +70,12 @@
         <span class="relative w-7 h-4 rounded-full bg-slate-700 border border-slate-600"></span>
         <span>Fisheye</span>
       </label>
-      <label class="toggle-pill flex items-center gap-1 cursor-pointer" title="Toggle oncoming main-road traffic on Give Way corners">
-        <input type="checkbox" id="toggleTraffic" class="hidden" checked />
-        <span class="relative w-7 h-4 rounded-full bg-slate-700 border border-slate-600"></span>
-        <span>Traffic</span>
-      </label>
+      <select id="trafficSelect" class="bg-slate-800 text-amber-200 text-[11px] font-semibold rounded-md px-1.5 py-1 border border-slate-600 outline-none cursor-pointer" title="AI Traffic Density (HK Taxis, Minibuses, Vans, KMB Buses stopping at bus stops, Roundabout & Give Way traffic)">
+        <option value="off">Traffic: Off</option>
+        <option value="light">Traffic: Light</option>
+        <option value="normal" selected>Traffic: Exam</option>
+        <option value="heavy">Traffic: Heavy</option>
+      </select>
       <label class="toggle-pill flex items-center gap-1 cursor-pointer">
         <input type="checkbox" id="toggleTrails" class="hidden" checked />
         <span class="relative w-7 h-4 rounded-full bg-slate-700 border border-slate-600"></span>

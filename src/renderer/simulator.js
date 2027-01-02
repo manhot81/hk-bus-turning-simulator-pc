@@ -454,7 +454,10 @@
   const camModeBtns = document.querySelectorAll('.cam-mode-btn');
   const toggleSound = document.getElementById('toggleSound');
   const toggleFisheye = document.getElementById('toggleFisheye');
-  const toggleTraffic = document.getElementById('toggleTraffic');
+  const trafficSelect = document.getElementById('trafficSelect');
+  const getTrafficMode = () => (trafficSelect ? (trafficSelect.value || 'normal') : 'normal');
+  const isTrafficEnabled = () => getTrafficMode() !== 'off';
+  let activeExamTrafficSpawner = null;
   const toggleTrails = document.getElementById('toggleTrails');
   const toggleRefs = document.getElementById('toggleRefs');
   const mirrorSizeBtn = document.getElementById('mirrorSizeBtn');
@@ -1780,6 +1783,7 @@
     if (roadData && roadData.trafficSignals) {
       roadData.trafficSignals.forEach((s) => { s.wasAhead = false; s.violatedCooldown = 0; });
     }
+    clearTrafficOverlapNearBus();
     updateLineTouchUI();
   }
 
@@ -3381,51 +3385,157 @@
     }
   }
 
-  function createTrafficCarMesh(colorHex, isHkTaxi) {
+  // Shared static materials for 60 FPS HK traffic fleet
+  const _trGlassMat = new THREE.MeshLambertMaterial({ color: 0x0f172a });
+  const _trWheelMat = new THREE.MeshLambertMaterial({ color: 0x111827 });
+  const _trHeadMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+  const _trTaxiSignMat = new THREE.MeshBasicMaterial({ color: 0xfef9c3 });
+  const _trRoofWhiteMat = new THREE.MeshLambertMaterial({ color: 0xf1f5f9 });
+  const _trMbGreenMat = new THREE.MeshLambertMaterial({ color: 0x15803d });
+  const _trLedAmberMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+
+  // Local frame: +X forward, -X rear, -Z left (kerbside HK RHD), +Z right (offside)
+  function createTrafficVehicleMesh(vType, colorHex) {
     const g = new THREE.Group();
-    const bodyMat = new THREE.MeshLambertMaterial({ color: colorHex });
-    const cabinMat = new THREE.MeshLambertMaterial({ color: isHkTaxi ? 0xe2e8f0 : colorHex });
-    const glassMat = new THREE.MeshLambertMaterial({ color: 0x0f172a });
-    const wheelMat = new THREE.MeshLambertMaterial({ color: 0x111827 });
-    const headMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
-    const tailMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+    const brakeMat = new THREE.MeshBasicMaterial({ color: 0x7f1d1d });
+    const leftIndMat = new THREE.MeshBasicMaterial({ color: 0x451a03 });
+    const rightIndMat = new THREE.MeshBasicMaterial({ color: 0x451a03 });
+    const addWheels = (xs, halfZ, r) => {
+      const geo = new THREE.CylinderGeometry(r, r, 0.24, 10);
+      xs.forEach((wx) => {
+        [-halfZ, halfZ].forEach((wz) => {
+          const w = new THREE.Mesh(geo, _trWheelMat);
+          w.rotation.x = Math.PI / 2;
+          w.position.set(wx, r, wz);
+          g.add(w);
+        });
+      });
+    };
+    const addLights = (xF, xR, yF, yR, zOff, szW) => {
+      const w = szW || 0.28;
+      [-zOff, zOff].forEach((z) => {
+        const hl = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.18, w), _trHeadMat);
+        hl.position.set(xF, yF, z);
+        g.add(hl);
+        const tl = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.20, w), brakeMat);
+        tl.position.set(xR, yR, z);
+        g.add(tl);
+      });
+      // Left (-Z) and Right (+Z) front & rear amber turn indicators
+      const indGeo = new THREE.BoxGeometry(0.10, 0.16, 0.22);
+      [[xF, yF, -zOff - 0.16, leftIndMat], [xR, yR, -zOff - 0.16, leftIndMat],
+       [xF, yF, zOff + 0.16, rightIndMat], [xR, yR, zOff + 0.16, rightIndMat]].forEach(([ix, iy, iz, mat]) => {
+        const ind = new THREE.Mesh(indGeo, mat);
+        ind.position.set(ix, iy, iz);
+        g.add(ind);
+      });
+    };
 
-    // Local car frame: +X forward, -X rear (aligned with travel heading directly via rotation.y = -heading)
-    const lower = new THREE.Mesh(new THREE.BoxGeometry(4.3, 0.72, 1.78), bodyMat);
-    lower.position.set(0, 0.62, 0);
-    g.add(lower);
-
-    const upper = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.56, 1.56), cabinMat);
-    upper.position.set(-0.2, 1.24, 0);
-    g.add(upper);
-
-    const glass = new THREE.Mesh(new THREE.BoxGeometry(2.34, 0.44, 1.59), glassMat);
-    glass.position.set(-0.2, 1.23, 0);
-    g.add(glass);
-
-    if (isHkTaxi) {
-      const sign = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.16, 0.56), new THREE.MeshBasicMaterial({ color: 0xfef9c3 }));
-      sign.position.set(-0.15, 1.60, 0);
-      g.add(sign);
+    let halfLen = 2.20;
+    let halfW = 0.89;
+    if (vType === 'bus') {
+      // Iconic HK KMB Double-Deck Bus (11.2m x 2.48m x 4.20m)
+      halfLen = 5.60;
+      halfW = 1.24;
+      const bodyMat = new THREE.MeshLambertMaterial({ color: colorHex || 0xd4a853 });
+      const body = new THREE.Mesh(new THREE.BoxGeometry(11.2, 3.65, 2.48), bodyMat);
+      body.position.set(0, 2.22, 0);
+      g.add(body);
+      const lowWin = new THREE.Mesh(new THREE.BoxGeometry(10.6, 0.88, 2.51), _trGlassMat);
+      lowWin.position.set(0.15, 1.55, 0);
+      g.add(lowWin);
+      const upWin = new THREE.Mesh(new THREE.BoxGeometry(10.9, 0.96, 2.51), _trGlassMat);
+      upWin.position.set(0.05, 3.22, 0);
+      g.add(upWin);
+      const frontWin = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.10, 2.26), _trGlassMat);
+      frontWin.position.set(5.61, 1.58, 0);
+      g.add(frontWin);
+      const frontUpWin = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.02, 2.26), _trGlassMat);
+      frontUpWin.position.set(5.61, 3.24, 0);
+      g.add(frontUpWin);
+      // Amber LED route display front & rear + roof A/C pod
+      const ledF = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.30, 1.45), _trLedAmberMat);
+      ledF.position.set(5.62, 2.42, 0);
+      g.add(ledF);
+      const ledR = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.24, 0.85), _trLedAmberMat);
+      ledR.position.set(-5.62, 3.72, 0);
+      g.add(ledR);
+      const acPod = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.26, 1.85), _trRoofWhiteMat);
+      acPod.position.set(-0.6, 4.16, 0);
+      g.add(acPod);
+      // Extra high-mount rear brake lights (visible over cars!)
+      [-0.86, 0.86].forEach((z) => {
+        const hiB = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.22, 0.30), brakeMat);
+        hiB.position.set(-5.62, 3.72, z);
+        g.add(hiB);
+      });
+      addLights(5.62, -5.62, 0.78, 0.92, 0.86, 0.34);
+      addWheels([-3.45, -2.05, 3.35], 1.22, 0.48);
+    } else if (vType === 'minibus') {
+      // Iconic HK Green Public Light Bus (7.0m x 2.06m x 2.65m)
+      halfLen = 3.50;
+      halfW = 1.03;
+      const creamMat = new THREE.MeshLambertMaterial({ color: 0xfef3c7 });
+      const lower = new THREE.Mesh(new THREE.BoxGeometry(7.0, 1.48, 2.06), creamMat);
+      lower.position.set(0, 1.12, 0);
+      g.add(lower);
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(7.03, 0.22, 2.09), _trMbGreenMat);
+      stripe.position.set(0, 1.05, 0);
+      g.add(stripe);
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.68, 1.98), _trMbGreenMat);
+      roof.position.set(-0.04, 2.20, 0);
+      g.add(roof);
+      const winBand = new THREE.Mesh(new THREE.BoxGeometry(6.55, 0.62, 2.09), _trGlassMat);
+      winBand.position.set(0.10, 1.68, 0);
+      g.add(winBand);
+      const routeBox = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.24, 0.88), _trLedAmberMat);
+      routeBox.position.set(3.48, 2.25, 0);
+      g.add(routeBox);
+      addLights(3.52, -3.52, 0.68, 0.78, 0.72, 0.28);
+      addWheels([-2.05, 2.15], 1.02, 0.38);
+    } else if (vType === 'van') {
+      // HK HiAce-style Light Goods Van (4.9m x 1.84m x 2.02m)
+      halfLen = 2.45;
+      halfW = 0.92;
+      const bodyMat = new THREE.MeshLambertMaterial({ color: colorHex || 0xf1f5f9 });
+      const body = new THREE.Mesh(new THREE.BoxGeometry(4.9, 1.64, 1.84), bodyMat);
+      body.position.set(0, 1.16, 0);
+      g.add(body);
+      const winBand = new THREE.Mesh(new THREE.BoxGeometry(4.35, 0.56, 1.87), _trGlassMat);
+      winBand.position.set(0.18, 1.48, 0);
+      g.add(winBand);
+      addLights(2.47, -2.47, 0.68, 0.78, 0.62, 0.28);
+      addWheels([-1.52, 1.56], 0.90, 0.35);
+    } else {
+      // HK Red Taxi or Private Sedan (4.4m x 1.78m)
+      const isHkTaxi = (vType === 'taxi');
+      halfLen = 2.20;
+      halfW = 0.89;
+      const bodyMat = new THREE.MeshLambertMaterial({ color: isHkTaxi ? 0xdc2626 : (colorHex || 0xe2e8f0) });
+      const cabinMat = new THREE.MeshLambertMaterial({ color: isHkTaxi ? 0xe2e8f0 : (colorHex || 0xe2e8f0) });
+      const lower = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.72, 1.78), bodyMat);
+      lower.position.set(0, 0.62, 0);
+      g.add(lower);
+      const upper = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.56, 1.56), cabinMat);
+      upper.position.set(-0.2, 1.24, 0);
+      g.add(upper);
+      const glass = new THREE.Mesh(new THREE.BoxGeometry(2.39, 0.44, 1.59), _trGlassMat);
+      glass.position.set(-0.2, 1.23, 0);
+      g.add(glass);
+      if (isHkTaxi) {
+        const sign = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.16, 0.56), _trTaxiSignMat);
+        sign.position.set(-0.15, 1.60, 0);
+        g.add(sign);
+      }
+      addLights(2.22, -2.22, 0.66, 0.68, 0.58, 0.28);
+      addWheels([-1.35, 1.35], 0.88, 0.32);
     }
 
-    [-0.58, 0.58].forEach((zOff) => {
-      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.18, 0.30), headMat);
-      hl.position.set(2.16, 0.66, zOff);
-      g.add(hl);
-      const tl = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.18, 0.30), tailMat);
-      tl.position.set(-2.16, 0.68, zOff);
-      g.add(tl);
-    });
+    return { group: g, brakeMat, leftIndMat, rightIndMat, halfLen, halfW, vType };
+  }
 
-    [[-1.35, -0.88], [-1.35, 0.88], [1.35, -0.88], [1.35, 0.88]].forEach(([wx, wz]) => {
-      const w = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.22, 12), wheelMat);
-      w.rotation.x = Math.PI / 2;
-      w.position.set(wx, 0.32, wz);
-      g.add(w);
-    });
-
-    return g;
+  function createTrafficCarMesh(colorHex, isHkTaxi) {
+    return createTrafficVehicleMesh(isHkTaxi ? 'taxi' : 'sedan', colorHex).group;
   }
 
   function spawnTrafficLane(originPt, dirVec, laneOffsetS, startD, endD, count, speedMps) {
@@ -3435,19 +3545,26 @@
     const totalLen = endD - startD;
     const spacing = totalLen / count;
     const palette = [
-      { color: 0xdc2626, taxi: true },   // Classic HK Urban Red Taxi
-      { color: 0xe2e8f0, taxi: false },  // Silver/White sedan
-      { color: 0x2563eb, taxi: false },  // Blue sedan
-      { color: 0x475569, taxi: false }   // Grey sedan
+      { vType: 'taxi', color: 0xdc2626 },
+      { vType: 'sedan', color: 0xe2e8f0 },
+      { vType: 'van', color: 0xf1f5f9 },
+      { vType: 'sedan', color: 0x2563eb }
     ];
 
     for (let i = 0; i < count; i++) {
       const style = palette[(trafficCars.length + i) % palette.length];
-      const mesh = createTrafficCarMesh(style.color, style.taxi);
+      const built = createTrafficVehicleMesh(style.vType, style.color);
+      const mesh = built.group;
       trafficGroup.add(mesh);
       const d0 = startD + i * spacing + 4;
       const car = {
         mesh,
+        vType: style.vType,
+        brakeMat: built.brakeMat,
+        leftIndMat: built.leftIndMat,
+        rightIndMat: built.rightIndMat,
+        halfLen: built.halfLen,
+        halfW: built.halfW,
         originPt,
         dirVec,
         nrmVec,
@@ -3456,6 +3573,8 @@
         endD,
         d: d0,
         speed: speedMps,
+        v: speedMps,
+        vMax: speedMps,
         heading,
         x: 0,
         z: 0
@@ -3473,23 +3592,28 @@
     const total = path[path.length - 1].cumLen || 1;
     let d = dist % total;
     if (d < 0) d += total;
-    for (let i = 0; i < path.length - 1; i++) {
-      const a = path[i];
-      const b = path[i + 1];
-      if (d <= b.cumLen || i === path.length - 2) {
-        const seg = Math.max(1e-5, b.cumLen - a.cumLen);
-        const t = Math.max(0, Math.min(1, (d - a.cumLen) / seg));
-        const x = a.x + (b.x - a.x) * t;
-        const z = a.z + (b.z - a.z) * t;
-        const heading = Math.atan2(b.z - a.z, b.x - a.x);
-        return { x, z, heading };
-      }
+    // Binary search for fast O(log N) sampling on 5-7.5km exam routes
+    let lo = 0;
+    let hi = path.length - 2;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (path[mid + 1].cumLen < d) lo = mid + 1;
+      else hi = mid;
     }
-    return { x: path[0].x, z: path[0].z, heading: 0 };
+    const a = path[lo];
+    const b = path[lo + 1];
+    const seg = Math.max(1e-5, b.cumLen - a.cumLen);
+    const t = Math.max(0, Math.min(1, (d - a.cumLen) / seg));
+    return {
+      x: a.x + (b.x - a.x) * t,
+      z: a.z + (b.z - a.z) * t,
+      heading: Math.atan2(b.z - a.z, b.x - a.x)
+    };
   }
 
-  function spawnPathTraffic(rawPts, count, speedMps) {
-    if (!trafficGroup || !rawPts || rawPts.length < 2) return;
+  function spawnPathTraffic(rawPts, count, speedMps, opts) {
+    if (!trafficGroup || !rawPts || rawPts.length < 2 || count <= 0) return;
+    const cfgOpts = opts || {};
     const path = [];
     let acc = 0;
     for (let i = 0; i < rawPts.length; i++) {
@@ -3499,30 +3623,91 @@
     const totalLen = acc;
     if (totalLen < 5) return;
 
-    const palette = [
-      { color: 0xdc2626, taxi: true },   // Classic HK Urban Red Taxi
-      { color: 0xe2e8f0, taxi: false },  // Silver sedan
-      { color: 0x2563eb, taxi: false }   // Blue sedan
+    const defaultMix = [
+      { vType: 'taxi', color: 0xdc2626 },
+      { vType: 'sedan', color: 0xe2e8f0 },
+      { vType: 'van', color: 0xf1f5f9 },
+      { vType: 'sedan', color: 0x2563eb },
+      { vType: 'taxi', color: 0xdc2626 },
+      { vType: 'sedan', color: 0x475569 }
     ];
+    const mix = (cfgOpts.vehicleMix && cfgOpts.vehicleMix.length > 0) ? cfgOpts.vehicleMix : defaultMix;
+    const phaseOff = cfgOpts.phaseOffset || 0;
 
     for (let i = 0; i < count; i++) {
-      const style = palette[(trafficCars.length + i) % palette.length];
-      const mesh = createTrafficCarMesh(style.color, style.taxi);
+      const style = mix[(trafficCars.length + i) % mix.length];
+      const isBus = (style.vType === 'bus' || style.vType === 'minibus');
+      const built = createTrafficVehicleMesh(style.vType, style.color);
+      const mesh = built.group;
       trafficGroup.add(mesh);
-      const d0 = (i / count) * totalLen;
+      const jitter = (((i * 37 + trafficCars.length * 13) % 11) - 5) * 0.014;
+      const d0 = (((i + 0.35 + phaseOff) / count) * totalLen) % totalLen;
       const pose = samplePathAtDist(path, d0);
+      const vBase = speedMps * (style.vType === 'bus' ? 0.86 : style.vType === 'minibus' ? 0.94 : 1.0) * (1.0 + jitter);
       mesh.position.set(pose.x, 0, pose.z);
       mesh.rotation.y = -pose.heading;
       trafficCars.push({
         mesh,
+        vType: style.vType,
+        isBus,
+        laneRole: cfgOpts.laneRole || 'general',
+        closedLoop: !!cfgOpts.closedLoop,
+        brakeMat: built.brakeMat,
+        leftIndMat: built.leftIndMat,
+        rightIndMat: built.rightIndMat,
+        halfLen: built.halfLen,
+        halfW: built.halfW,
         path,
         totalLen,
         d: d0,
-        speed: speedMps,
+        speed: vBase,
+        v: vBase * 0.65,
+        vMax: vBase,
+        accel: 0,
+        aMax: style.vType === 'bus' ? 1.20 : style.vType === 'minibus' ? 1.55 : 2.15,
+        bComf: style.vType === 'bus' ? 2.40 : 3.00,
+        bMax: style.vType === 'bus' ? 5.20 : 6.40,
         heading: pose.heading,
         x: pose.x,
-        z: pose.z
+        z: pose.z,
+        latOffset: 0,
+        stoppedAtRed: false,
+        launchDelay: 0,
+        yielding: false,
+        indState: 0,
+        busStops: isBus && cfgOpts.busStops ? cfgOpts.busStops : null,
+        busStopState: 'cruising',
+        targetStop: null,
+        lastStopIdx: -1,
+        dwellTimer: 0,
+        pullOutWait: 0,
+        pullOutDist: 0
       });
+    }
+  }
+
+  // Push any AI vehicle clear of the player's bus right after spawn, reset, or checkpoint jump
+  function clearTrafficOverlapNearBus() {
+    if (!trafficCars || trafficCars.length === 0) return;
+    for (let i = 0; i < trafficCars.length; i++) {
+      const car = trafficCars[i];
+      if (!car.path) continue;
+      const dist = Math.hypot(car.x - busState.x, car.z - busState.z);
+      const minClear = car.halfLen + BUS.length * 0.5 + 14.0;
+      if (dist < minClear) {
+        car.d = (car.d + 36.0) % car.totalLen;
+        const pose = samplePathAtDist(car.path, car.d);
+        car.x = pose.x;
+        car.z = pose.z;
+        car.heading = pose.heading;
+        car.latOffset = 0;
+        car.busStopState = 'cruising';
+        car.targetStop = null;
+        car.indState = 0;
+        car.v = car.vMax * 0.55;
+        car.mesh.position.set(car.x, 0, car.z);
+        car.mesh.rotation.y = -car.heading;
+      }
     }
   }
 
@@ -3731,65 +3916,355 @@
   }
 
   function updateTraffic(dt) {
-    const showTraffic = !!(toggleTraffic && toggleTraffic.checked);
+    const mode = getTrafficMode();
+    const showTraffic = (mode !== 'off');
     if (trafficGroup) trafficGroup.visible = showTraffic;
     if (!showTraffic || trafficCars.length === 0) return;
 
+    const stepDt = Math.min(Math.max(dt || 0.016, 0.001), 0.05);
+    const modeSpdScale = (mode === 'heavy') ? 0.90 : (mode === 'light') ? 1.04 : 1.0;
+    const blinkOn = (Math.floor(Date.now() / 380) % 2 === 0);
+
+    const bfX = Math.cos(busState.heading);
+    const bfZ = Math.sin(busState.heading);
     const spanCheckPts = [
-      localToWorld(0, BUS.zFront + 0.4),
+      localToWorld(0, BUS.zFront + 0.25),
       localToWorld(0, BUS.zFront * 0.5),
       localToWorld(0, 0),
       localToWorld(0, BUS.zRear * 0.5),
-      localToWorld(0, BUS.zRear - 0.4)
+      localToWorld(0, BUS.zRear - 0.25)
     ];
 
     const signals = roadData && roadData.trafficSignals;
+    const nCars = trafficCars.length;
 
-    for (let i = 0; i < trafficCars.length; i++) {
+    const wrapAngleDiff = (a) => {
+      let d = a;
+      while (d > Math.PI) d -= Math.PI * 2;
+      while (d < -Math.PI) d += Math.PI * 2;
+      return d;
+    };
+    const pathDeltaAhead = (fromD, toD, totalLen, isClosed) => {
+      let dd = toD - fromD;
+      if (isClosed) {
+        if (dd < -totalLen * 0.5) dd += totalLen;
+        else if (dd > totalLen * 0.5) dd -= totalLen;
+      }
+      return dd;
+    };
+
+    for (let i = 0; i < nCars; i++) {
       const car = trafficCars[i];
       if (car.path) {
-        let stopForRed = false;
-        if (signals && signals.length > 0 && car.x !== undefined) {
-          const cfX = Math.cos(car.heading || 0);
-          const cfZ = Math.sin(car.heading || 0);
-          for (let s = 0; s < signals.length; s++) {
-            const sig = signals[s];
-            if (sig.phase !== 'RED' && sig.phase !== 'RED_AMBER') continue;
-            const dx = sig.stopX - car.x;
-            const dz = sig.stopZ - car.z;
-            const ahead = dx * sig.tx + dz * sig.tz;
-            if (ahead > 1.8 && ahead < 9.5) {
-              const align = cfX * sig.tx + cfZ * sig.tz;
-              const lat = Math.abs(dx * sig.rx + dz * sig.rz);
-              if (align > 0.75 && lat <= 8.5) { stopForRed = true; break; }
+        const cfX = Math.cos(car.heading || 0);
+        const cfZ = Math.sin(car.heading || 0);
+        const crX = -cfZ;
+        const crZ = cfX;
+        const baseVMax = (car.vMax || car.speed || 9.0) * modeSpdScale;
+        let vDes = baseVMax;
+
+        // 1. Curve speed lookahead so AI buses & cars corner smoothly at authentic speeds
+        const lookPose = samplePathAtDist(car.path, car.d + (car.isBus ? 16.0 : 12.0));
+        const turnAng = Math.abs(wrapAngleDiff(lookPose.heading - car.heading));
+        if (turnAng > 0.14) {
+          const minTurnSpd = car.isBus ? 4.2 : 5.0;
+          vDes = Math.min(vDes, Math.max(minTurnSpd, baseVMax * (1.0 - turnAng * 0.60)));
+        }
+
+        let obsGap = Infinity;
+        let obsSpd = vDes;
+        let obsIsRed = false;
+        let obsIsStop = false;
+        let obsIsYield = false;
+        const considerObs = (gap, spd, kind) => {
+          if (gap < obsGap) {
+            obsGap = gap;
+            obsSpd = spd;
+            obsIsRed = (kind === 'red');
+            obsIsStop = (kind === 'stop');
+            obsIsYield = (kind === 'yield');
+          }
+        };
+
+        // 2. Bus / Minibus Bus-Stop Pull-In, Boarding Dwell & Mirror-Checked Pull-Out
+        let forceHold = false;
+        let yawBias = 0;
+        if (car.busStops && car.busStops.length > 0) {
+          if (car.busStopState === 'cruising') {
+            car.indState = 0;
+            for (let si = 0; si < car.busStops.length; si++) {
+              if (si === car.lastStopIdx) continue;
+              const st = car.busStops[si];
+              const aheadSt = pathDeltaAhead(car.d, st.d, car.totalLen, car.closedLoop);
+              if (aheadSt > 26.0 && aheadSt < 52.0) {
+                car.lastStopIdx = si;
+                // Ensure no other AI bus is already occupying this stop bay
+                let bayBusy = false;
+                for (let k = 0; k < nCars; k++) {
+                  if (k === i) continue;
+                  const o = trafficCars[k];
+                  if (o.busStopState && o.busStopState !== 'cruising' && o.targetStop && Math.hypot(o.x - st.x, o.z - st.z) < 28.0) {
+                    bayBusy = true;
+                    break;
+                  }
+                }
+                const stopProb = (car.vType === 'bus') ? 0.72 : 0.62;
+                if (!bayBusy && Math.random() < stopProb) {
+                  car.busStopState = 'approaching';
+                  car.targetStop = st;
+                  car.indState = -1; // Left indicator ON approaching bus stop
+                }
+                break;
+              }
+            }
+          } else if (car.busStopState === 'approaching' && car.targetStop) {
+            const st = car.targetStop;
+            const distToStop = pathDeltaAhead(car.d, st.d, car.totalLen, car.closedLoop);
+            car.indState = -1;
+            if (distToStop < -3.0 || distToStop > 70.0) {
+              car.busStopState = 'cruising';
+              car.targetStop = null;
+              car.indState = 0;
+            } else {
+              // Smooth lateral pull-in over the final 24m before stopping
+              const u = Math.max(0, Math.min(1, (24.0 - distToStop) / 20.0));
+              const smoothU = u * u * (3 - 2 * u);
+              const prevLat = car.latOffset || 0;
+              car.latOffset = st.pullInLat * smoothU;
+              if (car.v > 0.4) yawBias = Math.max(-0.14, Math.min(0.14, ((car.latOffset - prevLat) / Math.max(0.15, car.v * stepDt)) * 0.55));
+              considerObs(Math.max(0.15, distToStop), 0, 'stop');
+              if (distToStop <= 2.4 && car.v < 0.25) {
+                car.busStopState = 'dwelling';
+                car.dwellTimer = 6.5 + Math.random() * 4.5;
+                car.v = 0;
+              }
+            }
+          } else if (car.busStopState === 'dwelling') {
+            forceHold = true;
+            car.indState = -1;
+            car.dwellTimer -= stepDt;
+            if (car.dwellTimer <= 2.2) {
+              car.busStopState = 'pulling_out_wait';
+              car.indState = 1; // Right indicator ON warning passing traffic
+              car.pullOutWait = 0;
+            }
+          } else if (car.busStopState === 'pulling_out_wait') {
+            forceHold = true;
+            car.indState = 1;
+            car.dwellTimer -= stepDt;
+            car.pullOutWait += stepDt;
+            // Right-mirror check: yield if player bus or approaching Lane 1/2 traffic is alongside right flank
+            let flankBlocked = false;
+            const pdx = busState.x - car.x;
+            const pdz = busState.z - car.z;
+            if (pdx * pdx + pdz * pdz < 400) {
+              const pAlong = pdx * cfX + pdz * cfZ;
+              const pLat = pdx * crX + pdz * crZ;
+              if (pAlong > -16.0 && pAlong < 9.5 && pLat > -1.2 && pLat < 4.5 && busState.speed > 0.6) {
+                flankBlocked = true;
+              }
+            }
+            if (!flankBlocked) {
+              for (let k = 0; k < nCars; k++) {
+                if (k === i) continue;
+                const o = trafficCars[k];
+                const odx = o.x - car.x;
+                const odz = o.z - car.z;
+                if (odx * odx + odz * odz > 324) continue;
+                const oAlong = odx * cfX + odz * cfZ;
+                const oLat = odx * crX + odz * crZ;
+                if (oAlong > -14.0 && oAlong < 7.0 && oLat > -0.8 && oLat < 3.6 && (o.v || 0) > 1.2) {
+                  flankBlocked = true;
+                  break;
+                }
+              }
+            }
+            if (car.dwellTimer <= 0 && (!flankBlocked || car.pullOutWait > 5.0)) {
+              car.busStopState = 'pulling_out';
+              car.pullOutDist = 0;
+              forceHold = false;
+            }
+          } else if (car.busStopState === 'pulling_out') {
+            car.indState = (car.pullOutDist < 14.0) ? 1 : 0;
+            car.pullOutDist += car.v * stepDt;
+            const startLat = car.targetStop ? car.targetStop.pullInLat : car.latOffset;
+            const u = Math.max(0, Math.min(1, 1.0 - car.pullOutDist / 18.0));
+            const smoothU = u * u * (3 - 2 * u);
+            const prevLat = car.latOffset || 0;
+            car.latOffset = startLat * smoothU;
+            if (car.v > 0.4) yawBias = Math.max(-0.14, Math.min(0.14, ((car.latOffset - prevLat) / Math.max(0.15, car.v * stepDt)) * 0.55));
+            if (car.pullOutDist >= 18.0) {
+              car.latOffset = 0;
+              car.busStopState = 'cruising';
+              car.targetStop = null;
+              car.indState = 0;
             }
           }
         }
-        const effSpd = stopForRed ? 0 : car.speed;
-        car.d = (car.d + effSpd * dt) % car.totalLen;
+
+        // 3. Red / Amber Traffic Light Stop-Line Braking + Staggered Green Launch Delay
+        let redBlockingNow = false;
+        if (!forceHold && signals && signals.length > 0 && car.laneRole !== 'roundabout') {
+          for (let s = 0; s < signals.length; s++) {
+            const sig = signals[s];
+            const isRedLike = (sig.phase === 'RED' || sig.phase === 'RED_AMBER');
+            const isAmber = (sig.phase === 'AMBER');
+            if (!isRedLike && !isAmber) continue;
+            const dx = sig.stopX - car.x;
+            const dz = sig.stopZ - car.z;
+            if (dx * dx + dz * dz > 2600) continue;
+            const ahead = dx * sig.tx + dz * sig.tz;
+            if (ahead > 0.5 && ahead < 46.0) {
+              const align = cfX * sig.tx + cfZ * sig.tz;
+              const lat = Math.abs(dx * sig.rx + dz * sig.rz);
+              if (align > 0.72 && lat <= 9.0) {
+                if (isAmber && ahead < 10.5 && car.v > 5.0) continue; // Past dilemma zone on amber
+                const stopGap = ahead - car.halfLen - 1.5;
+                if (stopGap > -1.5) {
+                  redBlockingNow = true;
+                  considerObs(Math.max(0.15, stopGap), 0, 'red');
+                }
+              }
+            }
+          }
+        }
+        if (car.stoppedAtRed && !redBlockingNow) {
+          car.launchDelay = 0.35 + ((i * 0.23) % 0.65);
+        }
+        car.stoppedAtRed = (redBlockingNow && car.v < 0.35 && obsGap < 4.5);
+
+        // 4. Same-Lane AI Vehicle Queuing & Cross-Traffic Yielding
+        if (!forceHold) {
+          for (let k = 0; k < nCars; k++) {
+            if (k === i) continue;
+            const o = trafficCars[k];
+            const dx = o.x - car.x;
+            const dz = o.z - car.z;
+            const d2 = dx * dx + dz * dz;
+            if (d2 > 2304) continue; // > 48m
+            const along = dx * cfX + dz * cfZ;
+            if (along <= 0.2) continue;
+            const lat = dx * crX + dz * crZ;
+            const hDot = cfX * Math.cos(o.heading || 0) + cfZ * Math.sin(o.heading || 0);
+            if (hDot > 0.72) {
+              // Same direction: check lateral lane overlap (accounts for bus pulled into bay!)
+              if (Math.abs(lat) < (car.halfW + (o.halfW || 0.9) + 0.45)) {
+                const gap = along - car.halfLen - (o.halfLen || 2.2);
+                considerObs(gap, o.v || 0, 'car');
+              }
+            } else if (along < 15.0 && Math.abs(lat) < (car.halfW + (o.halfW || 0.9) + 1.35)) {
+              // Crossing vehicle inside junction or roundabout
+              const gap = along - car.halfLen - (o.halfW || 0.9) - 1.2;
+              considerObs(gap, 0, 'yield');
+            }
+          }
+
+          // 5. Player Bus Awareness (AI smoothly queues behind your bus or yields in junctions)
+          const pdx = busState.x - car.x;
+          const pdz = busState.z - car.z;
+          if (pdx * pdx + pdz * pdz < 2500) {
+            const along = pdx * cfX + pdz * cfZ;
+            if (along > 0.3) {
+              const lat = pdx * crX + pdz * crZ;
+              const pDot = cfX * bfX + cfZ * bfZ;
+              const sinP = Math.sqrt(Math.max(0, 1 - pDot * pDot));
+              const pExt = Math.abs(pDot) * (BUS.length * 0.5) + sinP * BUS.halfWidth;
+              const pLatW = Math.abs(pDot) * BUS.halfWidth + sinP * (BUS.length * 0.5);
+              if (Math.abs(lat) < (car.halfW + pLatW + 0.50)) {
+                const gap = along - car.halfLen - pExt - 0.75;
+                const pSpdAlong = Math.max(0, busState.speed * pDot);
+                considerObs(gap, pSpdAlong, pDot > 0.65 ? 'car' : 'yield');
+              }
+            }
+          }
+        }
+
+        // 6. Smooth IDM Longitudinal Acceleration & Integration
+        let accel = 0;
+        if (forceHold) {
+          car.v = 0;
+          accel = -1.5;
+        } else if (car.launchDelay > 0) {
+          car.launchDelay = Math.max(0, car.launchDelay - stepDt);
+          car.v = 0;
+          accel = -1.2;
+        } else {
+          const aMax = car.aMax || 2.0;
+          const bComf = car.bComf || 2.8;
+          const bMax = car.bMax || 6.0;
+          const aFree = aMax * (1.0 - Math.pow(car.v / Math.max(1.0, vDes), 4));
+          let aNet = aFree;
+          if (obsGap < 46.0) {
+            const s0 = (obsIsRed || obsIsStop) ? 0.5 : (car.isBus ? 3.2 : 2.3);
+            const T = (obsIsRed || obsIsStop) ? 0.85 : 1.30;
+            const dv = car.v - obsSpd;
+            const sStar = s0 + Math.max(0, car.v * T + (car.v * dv) / (2.0 * Math.sqrt(aMax * bComf)));
+            const effGap = Math.max(0.22, obsGap);
+            aNet = aFree - aMax * Math.pow(sStar / effGap, 2);
+            if (obsGap < 0.75 && obsSpd < 0.4) {
+              aNet = -bMax;
+            }
+          }
+          accel = Math.max(-bMax, Math.min(aMax, aNet));
+          car.v = Math.max(0, Math.min(baseVMax * 1.05, car.v + accel * stepDt));
+        }
+
+        car.accel = accel;
+        car.yielding = obsIsYield && car.v < 1.0;
+
+        car.d = (car.d + car.v * stepDt) % car.totalLen;
+        if (car.d < 0) car.d += car.totalLen;
         const pose = samplePathAtDist(car.path, car.d);
-        car.x = pose.x;
-        car.z = pose.z;
-        car.heading = pose.heading;
+        const pRightX = -Math.sin(pose.heading);
+        const pRightZ = Math.cos(pose.heading);
+        const latOff = car.latOffset || 0;
+        car.x = pose.x + pRightX * latOff;
+        car.z = pose.z + pRightZ * latOff;
+        car.heading = pose.heading + yawBias;
         car.mesh.position.set(car.x, 0, car.z);
         car.mesh.rotation.y = -car.heading;
+
+        // 7. Live Brake Lights & Blinking Left/Right Amber Turn Signals
+        if (car.brakeMat) {
+          const brakeLit = (car.accel < -0.55) || (car.v < 0.35 && (car.stoppedAtRed || forceHold || obsGap < 4.5));
+          car.brakeMat.color.setHex(brakeLit ? 0xff2222 : 0x7f1d1d);
+        }
+        if (car.leftIndMat && car.rightIndMat) {
+          const leftOn = blinkOn && (car.indState === -1 || car.indState === 2);
+          const rightOn = blinkOn && (car.indState === 1 || car.indState === 2);
+          car.leftIndMat.color.setHex(leftOn ? 0xfbbf24 : 0x451a03);
+          car.rightIndMat.color.setHex(rightOn ? 0xfbbf24 : 0x451a03);
+        }
       } else {
-        car.d += car.speed * dt;
+        // Simple linear lane traffic on Give Way practice courses (scales with density selector)
+        const spd = (car.speed || 7.0) * modeSpdScale;
+        car.d += spd * stepDt;
         if (car.d > car.endD) car.d = car.startD + (car.d - car.endD);
         car.x = car.originPt.x + car.dirVec.x * car.d + car.nrmVec.x * car.laneOffsetS;
         car.z = car.originPt.z + car.dirVec.z * car.d + car.nrmVec.z * car.laneOffsetS;
         car.mesh.position.set(car.x, 0, car.z);
       }
 
+      // Oriented Bounding-Box Collision Check (accurate for both 4.4m Taxis & 11.2m Double-Deck Buses!)
+      const chX = Math.cos(car.heading || 0);
+      const chZ = Math.sin(car.heading || 0);
+      const hitHalfL = (car.halfLen || 2.2) + 0.35;
+      const hitHalfW = (car.halfW || 0.9) + 0.35;
       for (let j = 0; j < spanCheckPts.length; j++) {
         const bp = spanCheckPts[j];
-        if (Math.hypot(bp.x - car.x, bp.z - car.z) < 2.25) {
+        const rx = bp.x - car.x;
+        const rz = bp.z - car.z;
+        if (rx * rx + rz * rz > (hitHalfL + 1.5) * (hitHalfL + 1.5)) continue;
+        const localX = rx * chX + rz * chZ;
+        const localZ = -rx * chZ + rz * chX;
+        if (Math.abs(localX) < hitHalfL && Math.abs(localZ) < hitHalfW) {
           telemetry.trafficHit = true;
           if (!telemetry.trafficHitAlerted) {
             telemetry.trafficHitAlerted = true;
             playCurbThump();
             moza.pulseCurbHaptic();
           }
+          break;
         }
       }
     }
@@ -5736,7 +6211,7 @@
     ctx.fillRect(mapX(13), mapY(48.5), mapX(25) - mapX(13), 4);
 
     // Learner traffic cars (yellow dots)
-    if (toggleTraffic && toggleTraffic.checked && trafficCars.length > 0) {
+    if (isTrafficEnabled() && trafficCars.length > 0) {
       ctx.fillStyle = '#facc15';
       for (let i = 0; i < trafficCars.length; i++) {
         ctx.beginPath();
@@ -10553,7 +11028,9 @@
       }
     }
 
-    // 17. Direction-Accurate HK Traffic: Forward ONLY in forward lanes >= 2, Oncoming in reverse on two-way streets! (Disabled in 2-Lane Turning Practice)
+    // 17. Realistic HK Bus Exam Traffic AI (Courses 13 & 14; disabled in 2-Lane Turning Practice)
+    //     Includes: Lane 1 KMB Double-Deck Buses & Green Minibuses pulling into real TD bus stops,
+    //     smooth IDM car-following & red-light queues, clockwise 新田圍迴旋處 traffic, slip-road Give-Way traffic & live density control.
     if (!isSimplified) {
       const buildTrafficStretches = (predicate, laneOffFn, reverseDir) => {
         const stretches = [];
@@ -10580,44 +11057,244 @@
         return acc;
       };
 
+      // Build full closed-loop Lane 1 path & cumulative distance table for bus-stop matching
+      const lane1Pts = [];
+      const lane1SampleD = new Float64Array(nS);
+      let l1Acc = 0;
+      for (let i = 0; i < nS; i++) {
+        const s = samples[i];
+        const lb = getLaneBounds(s);
+        const effW = lb.w / (s.nLanes || 2);
+        const off = lb.l + Math.min(effW * 0.5, 1.75);
+        const px = s.x + s.rx * off;
+        const pz = s.z + s.rz * off;
+        if (i > 0) l1Acc += Math.hypot(px - lane1Pts[i - 1].x, pz - lane1Pts[i - 1].z);
+        lane1Pts.push({ x: px, z: pz });
+        lane1SampleD[i] = l1Acc;
+      }
+      const lane1TotalLen = l1Acc;
+
+      // Extract real kerbside bus stops along Lane 1 from official HKSAR TD BAY / B markings
+      const routeBusStops = [];
+      const tdMark = (typeof window !== 'undefined' && window.SHATIN_TD_MARKINGS) ? window.SHATIN_TD_MARKINGS : null;
+      if (tdMark && tdMark.whiteLines && tdMark.whiteLines.length > 0) {
+        const bayLines = [];
+        for (let wi = 0; wi < tdMark.whiteLines.length; wi++) {
+          const st = tdMark.whiteLines[wi][0];
+          if (st !== 'BAY' && st !== 'B') continue;
+          const pts = tdMark.whiteLines[wi][1];
+          if (!pts || pts.length < 2) continue;
+          let blen = 0;
+          for (let k = 1; k < pts.length; k++) blen += Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]);
+          if (blen < 14.0) continue;
+          bayLines.push({ st, pts, len: blen });
+        }
+        const sigList = trafficSignals || [];
+        let lastStopD = -999;
+        for (let i = 10; i < nS - 10; i += 2) {
+          const s = samples[i];
+          if (s.inJunctionBox || s.isCorner || (s.nm || '').includes('迴旋處') || (s.nm || '').includes('支路')) continue;
+          if ((s.fwdLanes || s.nLanes || 2) < 2) continue;
+          const curD = lane1SampleD[i];
+          if (curD - lastStopD < 135.0) continue;
+          // Keep clear of traffic light stop lines so stopped buses never block intersections
+          let nearSig = false;
+          for (let si = 0; si < sigList.length; si++) {
+            const sg = sigList[si];
+            if (Math.hypot(sg.stopX - s.x, sg.stopZ - s.z) < 26.0) { nearSig = true; break; }
+          }
+          if (nearSig) continue;
+
+          const lb = getLaneBounds(s);
+          const effW = lb.w / (s.nLanes || 2);
+          const lane1Off = lb.l + Math.min(effW * 0.5, 1.75);
+          let matchedBay = false;
+          for (let bi = 0; bi < bayLines.length; bi++) {
+            const pts = bayLines[bi].pts;
+            for (let k = 0; k < pts.length - 1; k++) {
+              const mx = 0.5 * (pts[k][0] + pts[k + 1][0]);
+              const mz = 0.5 * (pts[k][1] + pts[k + 1][1]);
+              const dx = mx - s.x;
+              const dz = mz - s.z;
+              if (dx * dx + dz * dz > 196) continue;
+              const along = dx * s.tx + dz * s.tz;
+              if (Math.abs(along) > 10.0) continue;
+              const lat = dx * s.rx + dz * s.rz;
+              if (lat < s.csdiLeft - 1.5 || lat > lane1Off + 1.8) continue;
+              const bdx = pts[k + 1][0] - pts[k][0];
+              const bdz = pts[k + 1][1] - pts[k][1];
+              const bl = Math.hypot(bdx, bdz) || 1;
+              if (Math.abs((bdx / bl) * s.tx + (bdz / bl) * s.tz) > 0.78) {
+                matchedBay = true;
+                break;
+              }
+            }
+            if (matchedBay) break;
+          }
+          if (!matchedBay) continue;
+
+          // Compute safe kerbside pull-in offset (negative = pull LEFT toward kerb, never clipping kerb!)
+          const availLeft = Math.max(0, lane1Off - (s.csdiLeft + 1.38));
+          const pullInLat = -Math.min(1.05, Math.max(0.32, availLeft));
+          const stopPt = lane1Pts[i];
+          routeBusStops.push({
+            d: curD,
+            x: stopPt.x,
+            z: stopPt.z,
+            pullInLat,
+            nm: s.nm || ''
+          });
+          lastStopD = curD;
+
+          // Place subtle 3D HK Bus Stop Pole (巴士站牌) on sidewalk beside the bus stop
+          const poleOff = s.csdiLeft - 0.62;
+          const bx = s.x + s.rx * poleOff;
+          const bz = s.z + s.rz * poleOff;
+          if (!isInsideCutout(bx, bz, 2.0)) {
+            const bsGroup = new THREE.Group();
+            const post = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 2.85, 8), new THREE.MeshLambertMaterial({ color: 0xe2e8f0 }));
+            post.position.y = 1.425;
+            bsGroup.add(post);
+            const flag = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.56, 0.42), new THREE.MeshLambertMaterial({ color: 0xdc2626 }));
+            flag.position.set(0, 2.68, 0);
+            bsGroup.add(flag);
+            const panel = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.34, 0.34), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+            panel.position.set(0, 2.70, 0);
+            bsGroup.add(panel);
+            bsGroup.position.set(bx, 0, bz);
+            bsGroup.rotation.y = -Math.atan2(s.tz, s.tx);
+            roadGroup.add(bsGroup);
+          }
+        }
+      }
+
       const fwdL2Stretches = buildTrafficStretches(
-        (s) => (s.fwdLanes || s.nLanes || 2) >= 2,
+        (s) => (s.fwdLanes || s.nLanes || 2) >= 2 && !(s.nm || '').includes('迴旋處'),
         (s, lb, effW) => lb.l + effW * 1.5,
         false
       );
-      fwdL2Stretches.forEach((pts) => {
-        const len = polyLength(pts);
-        if (len >= 95) {
-          const cnt = Math.max(1, Math.min(6, Math.round(len / 750)));
-          spawnPathTraffic(pts, cnt, 32 / 3.6);
-        }
-      });
-
       const fwdL3Stretches = buildTrafficStretches(
-        (s) => (s.fwdLanes || s.nLanes || 2) >= 3,
+        (s) => (s.fwdLanes || s.nLanes || 2) >= 3 && !(s.nm || '').includes('迴旋處'),
         (s, lb, effW) => lb.l + effW * 2.5,
         false
       );
-      fwdL3Stretches.forEach((pts) => {
-        const len = polyLength(pts);
-        if (len >= 150) {
-          const cnt = Math.max(1, Math.min(5, Math.round(len / 950)));
-          spawnPathTraffic(pts, cnt, 39 / 3.6);
-        }
-      });
-
       const oppStretches = buildTrafficStretches(
-        (s) => (s.oppLanes || 0) >= 1,
-        (s, lb, effW) => lb.l + ((s.fwdLanes || 1) + 0.5) * effW,
+        (s) => (s.oppLanes || 0) >= 1 || ((s.nm || '').includes('牛皮沙街') && s.csdiRight > 12.0),
+        (s, lb, effW) => ((s.oppLanes || 0) >= 1) ? (lb.l + ((s.fwdLanes || 1) + 0.5) * effW) : (s.laneRight + 2.6),
         true
       );
-      oppStretches.forEach((pts) => {
-        const len = polyLength(pts);
-        if (len >= 55) {
-          const cnt = Math.max(2, Math.min(4, Math.round(len / 140)));
-          spawnPathTraffic(pts, cnt, 25 / 3.6);
+
+      // Clockwise ring path inside 新田圍迴旋處 (Sun Tin Wai Roundabout) for real HK Give-Way-to-Right practice
+      let rbRingPts = null;
+      if (cfg.roundabout) {
+        const rb = cfg.roundabout;
+        const rMid = (rb.ringR || 10.35) + 0.25;
+        rbRingPts = [];
+        const nSeg = 32;
+        for (let k = 0; k <= nSeg; k++) {
+          const ang = (k / nSeg) * Math.PI * 2; // Clockwise in XZ (+X east, +Z south)
+          rbRingPts.push({ x: rb.x + Math.cos(ang) * rMid, z: rb.z + Math.sin(ang) * rMid });
         }
-      });
+      }
+
+      const lane1Mix = [
+        { vType: 'bus', color: 0xd4a853 },     // KMB Champagne Gold Double-Deck
+        { vType: 'taxi', color: 0xdc2626 },    // HK Urban Red Taxi
+        { vType: 'minibus', color: 0x15803d }, // HK Green Minibus (專線小巴)
+        { vType: 'van', color: 0xf1f5f9 },     // White HiAce Van
+        { vType: 'bus', color: 0xc81e1e },     // KMB Red Double-Deck
+        { vType: 'sedan', color: 0xe2e8f0 },
+        { vType: 'minibus', color: 0x15803d },
+        { vType: 'taxi', color: 0xdc2626 }
+      ];
+      const fastLaneMix = [
+        { vType: 'taxi', color: 0xdc2626 },
+        { vType: 'sedan', color: 0xe2e8f0 },
+        { vType: 'sedan', color: 0x2563eb },
+        { vType: 'van', color: 0xcbd5e1 },
+        { vType: 'sedan', color: 0x475569 },
+        { vType: 'minibus', color: 0x15803d }
+      ];
+      const rbMix = [
+        { vType: 'taxi', color: 0xdc2626 },
+        { vType: 'sedan', color: 0xe2e8f0 },
+        { vType: 'minibus', color: 0x15803d },
+        { vType: 'van', color: 0xf1f5f9 }
+      ];
+
+      const spawnExamTrafficForMode = (mode) => {
+        clearTraffic();
+        if (mode === 'off') return;
+        const mult = (mode === 'light') ? 0.55 : (mode === 'heavy') ? 1.65 : 1.0;
+
+        // 1. Lane 1 Full Loop (KMB Buses & Minibuses stopping at real bus stops + Taxis/Vans)
+        if (lane1TotalLen >= 300) {
+          const l1Base = Math.round(lane1TotalLen / 560);
+          const l1Cnt = Math.max(3, Math.min(22, Math.round(l1Base * mult)));
+          spawnPathTraffic(lane1Pts, l1Cnt, 36 / 3.6, {
+            laneRole: 'lane1',
+            closedLoop: true,
+            vehicleMix: lane1Mix,
+            busStops: routeBusStops,
+            phaseOffset: 0.12
+          });
+        }
+
+        // 2. Lane 2 Forward Traffic (smooth queuing & passing past bus stops)
+        fwdL2Stretches.forEach((pts) => {
+          const len = polyLength(pts);
+          if (len >= 95) {
+            const cnt = Math.max(1, Math.min(12, Math.round((len / 480) * mult)));
+            spawnPathTraffic(pts, cnt, 40 / 3.6, {
+              laneRole: 'lane2',
+              vehicleMix: fastLaneMix,
+              phaseOffset: 0.27
+            });
+          }
+        });
+
+        // 3. Lane 3 Forward Traffic (arterial fast lane)
+        fwdL3Stretches.forEach((pts) => {
+          const len = polyLength(pts);
+          if (len >= 150) {
+            const cnt = Math.max(1, Math.min(9, Math.round((len / 640) * mult)));
+            spawnPathTraffic(pts, cnt, 46 / 3.6, {
+              laneRole: 'lane3',
+              vehicleMix: fastLaneMix,
+              phaseOffset: 0.43
+            });
+          }
+        });
+
+        // 4. Oncoming Traffic on two-way roads (源順圍, 源康街, 插桅杆街, 牛皮沙街)
+        oppStretches.forEach((pts) => {
+          const len = polyLength(pts);
+          if (len >= 55) {
+            const cnt = Math.max(1, Math.min(7, Math.round((len / 130) * mult)));
+            spawnPathTraffic(pts, cnt, 28 / 3.6, {
+              laneRole: 'oncoming',
+              vehicleMix: fastLaneMix,
+              phaseOffset: 0.19
+            });
+          }
+        });
+
+        // 5. Clockwise Roundabout Traffic inside 新田圍迴旋處 (Give-Way-to-Right practice!)
+        if (rbRingPts) {
+          const rbCnt = (mode === 'light') ? 1 : (mode === 'heavy') ? 3 : 2;
+          spawnPathTraffic(rbRingPts, rbCnt, 21 / 3.6, {
+            laneRole: 'roundabout',
+            closedLoop: true,
+            vehicleMix: rbMix,
+            phaseOffset: 0.35
+          });
+        }
+
+        clearTrafficOverlapNearBus();
+      };
+
+      activeExamTrafficSpawner = spawnExamTrafficForMode;
+      spawnExamTrafficForMode(getTrafficMode());
     }
 
     // Split yellow lines around open crossroads cutouts (or use CSDI 1:1000 surveyed kerb-aligned yellow lines)
@@ -10813,12 +11490,14 @@
       ctx.fillText(lm.mapLabel, lx, ly);
     });
 
-    // Traffic dots
-    if (toggleTraffic && toggleTraffic.checked && trafficCars.length > 0) {
-      ctx.fillStyle = '#facc15';
+    // Traffic dots (orange = HK Bus/Minibus, pulsing red-orange when stopping at bus stop; yellow = Taxi/Car/Van)
+    if (isTrafficEnabled() && trafficCars.length > 0) {
       for (let i = 0; i < trafficCars.length; i++) {
+        const tc = trafficCars[i];
+        const stoppingAtBay = tc.busStopState && tc.busStopState !== 'cruising';
+        ctx.fillStyle = stoppingAtBay ? '#fb7185' : (tc.isBus ? '#f97316' : '#facc15');
         ctx.beginPath();
-        ctx.arc(mapX(trafficCars[i].x), mapY(trafficCars[i].z), 2.1, 0, Math.PI * 2);
+        ctx.arc(mapX(tc.x), mapY(tc.z), tc.isBus ? 2.8 : 2.1, 0, Math.PI * 2);
         ctx.fill();
       }
     }
@@ -13223,6 +13902,7 @@
       roadGroup.rotation.set(0, 0, 0);
       if (groundMesh) groundMesh.visible = true;
       clearTraffic();
+      activeExamTrafficSpawner = null;
 
       if (sc && sc.isGiveWay) {
         return buildGiveWayScenario(sc);
@@ -14965,6 +15645,15 @@
       toggleFisheye.checked = fisheyeEnabled;
       toggleFisheye.addEventListener('change', () => {
         setFisheyeEnabled(!!toggleFisheye.checked);
+      });
+    }
+    if (trafficSelect) {
+      trafficSelect.addEventListener('change', () => {
+        const m = getTrafficMode();
+        if (activeExamTrafficSpawner) {
+          activeExamTrafficSpawner(m);
+        }
+        if (trafficGroup) trafficGroup.visible = (m !== 'off');
       });
     }
     const unlockAudio = () => {
