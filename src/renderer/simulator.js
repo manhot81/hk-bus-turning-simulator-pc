@@ -90,6 +90,9 @@
         amtClutchLockKmh: 10.0,
         aeroDrag: 0.0014,
         airHiss: true,
+        hbApplyDur: 0.20,
+        hbReleaseDelay: 0.42,
+        hbReleaseRamp: 0.40,
         diveGain: 0.0068,
         squatGain: 0.0046,
         maxPitchRad: 0.040
@@ -155,6 +158,9 @@
         coastDrag: 0.16,
         aeroDrag: 0.0016,
         airHiss: true,
+        hbApplyDur: 0.24,
+        hbReleaseDelay: 0.52,
+        hbReleaseRamp: 0.45,
         diveGain: 0.0085,
         squatGain: 0.0055,
         maxPitchRad: 0.044
@@ -709,8 +715,10 @@
     signalTimer: 0,
     signalLit: false,
     signalCancelArmed: false,
-    // Handbrake / parking brake state
-    handbrakeOn: false
+    // Handbrake / parking brake state (handbrakeEff 0..1 models pneumatic spring-brake chamber fill & release lag)
+    handbrakeOn: false,
+    handbrakeEff: 0,
+    hbReleaseTimer: 0
   };
 
   function resetPowertrainState() {
@@ -730,6 +738,8 @@
     busState.signalLit = false;
     busState.signalCancelArmed = false;
     busState.handbrakeOn = false;
+    busState.handbrakeEff = 0;
+    busState.hbReleaseTimer = 0;
     if (gasBarFill) gasBarFill.style.width = '0%';
     if (gasEffBarFill) gasEffBarFill.style.width = '0%';
     if (brakeBarFill) brakeBarFill.style.width = '0%';
@@ -1143,7 +1153,8 @@
       const inGearFrac = Math.max(0, Math.min(1.08, (absKmh - gFloor) / Math.max(8, gTop - gFloor)));
       const gearBaseRpm = p.idleRpm + inGearFrac * (p.shiftRpm - p.idleRpm);
       // Smooth torque-converter & Hill-Start biting-point load against Handbrake (P)
-      const hbSlip = busState.handbrakeOn ? 520 : 340;
+      const hbHolding = busState.handbrakeOn || busState.handbrakeEff > 0.25;
+      const hbSlip = hbHolding ? 520 : 340;
       const tcSlip = effGas * hbSlip * Math.max(0, 1 - absKmh / 16.0);
       const shiftDip = (busState.shiftTimer > 0) ? -220 : 0;
       targetRpm = Math.max(p.idleRpm, gearBaseRpm + tcSlip + shiftDip);
@@ -1154,7 +1165,7 @@
     engineAudio.rpm += (targetRpm - engineAudio.rpm) * (1 - Math.exp(-dt / Math.max(0.04, tau)));
 
     const rpmNorm = Math.max(0, Math.min(1, (engineAudio.rpm - p.idleRpm) / Math.max(300, p.maxRpm - p.idleRpm)));
-    const load = Math.max(effGas, busState.handbrakeOn && gasAmount > 0.05 ? gasAmount * 0.8 : 0);
+    const load = Math.max(effGas, (busState.handbrakeOn || busState.handbrakeEff > 0.25) && gasAmount > 0.05 ? gasAmount * 0.8 : 0);
 
     // Smooth, deep cabin fundamental frequency (strictly low-frequency range)
     const baseHz = p.baseHzIdle + rpmNorm * (p.baseHzMax - p.baseHzIdle);
@@ -1205,23 +1216,23 @@
       const now = ctx.currentTime;
 
       if (isAirBrake) {
-        // Authentic HK bus pneumatic spring-brake air exhaust / charge puff
-        const dur = engaged ? 0.25 : 0.15;
+        // Authentic HK bus pneumatic spring-brake air exhaust (engage) / chamber pressurization hiss (release)
+        const dur = engaged ? 0.26 : 0.55;
         const sr = ctx.sampleRate || 44100;
         const len = Math.max(1, Math.floor(sr * dur));
         const buf = ctx.createBuffer(1, len, sr);
         const ch = buf.getChannelData(0);
         for (let i = 0; i < len; i++) {
-          ch[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.45));
+          ch[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * (engaged ? 0.42 : 0.55)));
         }
         const src = ctx.createBufferSource();
         src.buffer = buf;
         const filter = ctx.createBiquadFilter();
         filter.type = 'bandpass';
-        filter.frequency.setValueAtTime(engaged ? 1400 : 2150, now);
+        filter.frequency.setValueAtTime(engaged ? 1400 : 1850, now);
         filter.Q.setValueAtTime(1.2, now);
         const gain = ctx.createGain();
-        gain.gain.setValueAtTime(engaged ? 0.22 : 0.14, now);
+        gain.gain.setValueAtTime(engaged ? 0.22 : 0.16, now);
         gain.gain.exponentialRampToValueAtTime(0.0008, now + dur);
         src.connect(filter);
         filter.connect(gain);
@@ -1634,30 +1645,47 @@
 
   function syncHandbrakeUI() {
     const on = !!busState.handbrakeOn;
-    if (handbrakeDashMat) handbrakeDashMat.color.setHex(on ? 0xf43f5e : 0x450a0a);
-    if (hudHandbrake) hudHandbrake.classList.toggle('hidden', !on);
+    const releasing = !on && (busState.handbrakeEff > 0.05);
+    if (handbrakeDashMat) handbrakeDashMat.color.setHex(on ? 0xf43f5e : (releasing ? 0xf59e0b : 0x450a0a));
+    if (hudHandbrake) hudHandbrake.classList.toggle('hidden', !on && !releasing);
     if (btnHandbrake) {
       btnHandbrake.className = on
         ? 'w-full min-h-[38px] flex items-center justify-between px-3 rounded-xl bg-rose-700 hover:bg-rose-600 border border-rose-300 text-white text-xs font-extrabold shadow-[0_0_12px_rgba(244,63,94,0.65)] transition-colors'
-        : 'w-full min-h-[38px] flex items-center justify-between px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 text-xs font-extrabold shadow-sm transition-colors';
+        : (releasing
+          ? 'w-full min-h-[38px] flex items-center justify-between px-3 rounded-xl bg-amber-700 hover:bg-amber-600 border border-amber-300 text-amber-50 text-xs font-extrabold shadow-[0_0_10px_rgba(245,158,11,0.55)] transition-colors'
+          : 'w-full min-h-[38px] flex items-center justify-between px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 text-xs font-extrabold shadow-sm transition-colors');
     }
     if (handbrakeIcon) {
       handbrakeIcon.className = on
         ? 'inline-flex items-center justify-center px-1.5 py-0.5 rounded bg-rose-950 border border-rose-200 text-[10px] font-extrabold text-rose-100'
-        : 'inline-flex items-center justify-center px-1.5 py-0.5 rounded bg-slate-900 border border-slate-600 text-[10px] font-extrabold text-slate-300';
+        : (releasing
+          ? 'inline-flex items-center justify-center px-1.5 py-0.5 rounded bg-amber-950 border border-amber-200 text-[10px] font-extrabold text-amber-100'
+          : 'inline-flex items-center justify-center px-1.5 py-0.5 rounded bg-slate-900 border border-slate-600 text-[10px] font-extrabold text-slate-300');
     }
     if (handbrakeBtnState) {
-      handbrakeBtnState.textContent = on ? 'ENGAGED · [P]' : 'OFF · [P]';
+      handbrakeBtnState.textContent = on ? 'ENGAGED · [P]' : (releasing ? 'RELEASING...' : 'OFF · [P]');
       handbrakeBtnState.className = on
         ? 'text-[10px] font-mono font-extrabold text-rose-100'
-        : 'text-[10px] font-mono text-slate-400';
+        : (releasing ? 'text-[10px] font-mono font-extrabold text-amber-100' : 'text-[10px] font-mono text-slate-400');
     }
   }
 
   function setHandbrake(on, silent) {
     const next = !!on;
     const changed = next !== busState.handbrakeOn;
+    const dyn = BUS.dynamics || VEHICLES.bus.dynamics;
     busState.handbrakeOn = next;
+    if (silent) {
+      busState.handbrakeEff = next ? 1 : 0;
+      busState.hbReleaseTimer = 0;
+    } else if (changed) {
+      if (next) {
+        busState.hbReleaseTimer = 0;
+      } else {
+        // Pneumatic spring-brake chamber pressurization delay before parking shoes begin retracting
+        busState.hbReleaseTimer = dyn.hbReleaseDelay !== undefined ? dyn.hbReleaseDelay : 0.04;
+      }
+    }
     if (next && controls.cruiseOn) setCruise(false);
     if (changed && !silent) {
       const isAir = !!(BUS.dynamics && BUS.dynamics.airHiss);
@@ -13703,14 +13731,36 @@
     const steerScrub = (Math.abs(busState.steerDeg) / 45) * 0.12 * Math.min(1, absSpeed / 2.0);
     const passiveDrag = rollingDrag + engineDrag + dyn.aeroDrag * absSpeed * absSpeed + steerScrub;
 
+    // Step pneumatic spring-brake parking brake actuator (chamber fill delay + progressive shoe retraction)
+    const prevHbReleasing = !busState.handbrakeOn && busState.handbrakeEff > 0.05;
+    if (busState.handbrakeOn) {
+      const applyDur = Math.max(0.05, dyn.hbApplyDur !== undefined ? dyn.hbApplyDur : 0.12);
+      busState.hbReleaseTimer = 0;
+      busState.handbrakeEff = Math.min(1, busState.handbrakeEff + dt / applyDur);
+    } else if (busState.hbReleaseTimer > 0) {
+      busState.hbReleaseTimer = Math.max(0, busState.hbReleaseTimer - dt);
+    } else if (busState.handbrakeEff > 0) {
+      const relRamp = Math.max(0.05, dyn.hbReleaseRamp !== undefined ? dyn.hbReleaseRamp : 0.12);
+      busState.handbrakeEff = Math.max(0, busState.handbrakeEff - dt / relRamp);
+    }
+    const nowHbReleasing = !busState.handbrakeOn && busState.handbrakeEff > 0.05;
+    if (nowHbReleasing !== prevHbReleasing && typeof syncHandbrakeUI === 'function') {
+      syncHandbrakeUI();
+    }
+    const hbMaxDecel = Math.max(4.6, dyn.maxBrake * 0.82);
+    const hbActiveDecel = busState.handbrakeEff > 0.004 ? hbMaxDecel * Math.pow(busState.handbrakeEff, 1.15) : 0;
+    // During the final pneumatic release tail (0 < handbrakeEff <= 0.35), smoothly drag against throttle without abrupt jump
+    if (!busState.handbrakeOn && busState.handbrakeEff > 0.004 && busState.handbrakeEff <= 0.35) {
+      brakeDecel = Math.max(brakeDecel, hbActiveDecel);
+    }
+
     let stateTag = 'IDLE';
     let stateTone = 'slate';
 
-    // Apply forces cleanly: handbrake & service braking hold firmly on 1:10 hills without unintended reversing
-    if (busState.handbrakeOn) {
-      if (controls.cruiseOn) setCruise(false);
-      const hbDecel = Math.max(4.6, dyn.maxBrake * 0.82);
-      const holdCap = Math.max(hbDecel, brakeDecel) + passiveDrag;
+    // Apply forces cleanly: handbrake (including pneumatic release hold phase) & service braking hold firmly on 1:10 hills
+    if (busState.handbrakeOn || busState.handbrakeEff > 0.35) {
+      if (busState.handbrakeOn && controls.cruiseOn) setCruise(false);
+      const holdCap = Math.max(hbActiveDecel, brakeDecel) + passiveDrag;
       if (absSpeed <= 0.02) {
         busState.speed = 0;
       } else {
@@ -13721,7 +13771,10 @@
           busState.speed = nextSpeed;
         }
       }
-      if (onSlope && gradeAccel < -0.25 && controls.gear === 'D' && busState.effGas >= 0.25) {
+      if (!busState.handbrakeOn) {
+        stateTag = 'RELEASING (P)';
+        stateTone = 'amber';
+      } else if (onSlope && gradeAccel < -0.25 && controls.gear === 'D' && busState.effGas >= 0.25) {
         stateTag = 'BITING · REL (P)';
         stateTone = 'amber';
       } else if (onSlope && gradeAccel < -0.25 && controls.gear === 'D' && busState.effGas > 0.04) {
