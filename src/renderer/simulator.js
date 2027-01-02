@@ -63,7 +63,8 @@
         frontFisheye: { fov: 104, pos: [-0.56, 2.74, -3.26], target: [-0.30, 0.20, -3.95] }
       },
       dynamics: {
-        specLabel: '5.5t Diesel · Air-Hyd + Retarder · No Creep',
+        specLabel: '5.5t Diesel AMT · Air-Hyd + Retarder · No Creep',
+        isAmt: true,
         gasLagIn: 0.36,
         gasLagOut: 0.26,
         gasExp: 1.30,
@@ -74,15 +75,20 @@
         shiftDur: 0.24,
         creepKmh: 0,
         creepAccel: 0,
-        brakeLagIn: 0.21,
-        brakeLagOut: 0.24,
-        brakeExp: 1.45,
-        retarderEnd: 0.26,
-        retarderMax: 1.45,
-        maxBrake: 5.0,
-        rollingDrag: 0.13,
-        coastDrag: 0.42,
-        aeroDrag: 0.0020,
+        brakeDeadzone: 0.05,
+        brakeLagIn: 0.28,
+        brakeLagOut: 0.30,
+        brakeExp: 1.75,
+        retarderEnd: 0.36,
+        retarderMax: 0.90,
+        retarderExp: 1.35,
+        maxBrake: 3.75,
+        rollingDrag: 0.085,
+        coastDrag: 0.14,
+        amtGearEngineDrag: [0.24, 0.17, 0.13, 0.10],
+        amtClutchOpenKmh: 6.5,
+        amtClutchLockKmh: 10.0,
+        aeroDrag: 0.0014,
         airHiss: true,
         diveGain: 0.0068,
         squatGain: 0.0046,
@@ -137,15 +143,17 @@
         shiftDur: 0.32,
         creepKmh: 4.4,
         creepAccel: 0.52,
-        brakeLagIn: 0.32,
-        brakeLagOut: 0.36,
-        brakeExp: 1.52,
-        retarderEnd: 0.32,
-        retarderMax: 1.35,
-        maxBrake: 3.85,
-        rollingDrag: 0.11,
-        coastDrag: 0.28,
-        aeroDrag: 0.0022,
+        brakeDeadzone: 0.06,
+        brakeLagIn: 0.36,
+        brakeLagOut: 0.40,
+        brakeExp: 1.80,
+        retarderEnd: 0.38,
+        retarderMax: 0.85,
+        retarderExp: 1.35,
+        maxBrake: 3.25,
+        rollingDrag: 0.08,
+        coastDrag: 0.16,
+        aeroDrag: 0.0016,
         airHiss: true,
         diveGain: 0.0085,
         squatGain: 0.0055,
@@ -13644,18 +13652,23 @@
       busState.autoGear = 1;
     }
 
-    // Compute braking deceleration (retarder stage + progressive hydraulic/pneumatic service brake)
+    // Compute braking deceleration (valve free-play + curved retarder stage + progressive hydraulic/pneumatic service brake)
     let brakeDecel = 0;
     let inRetarderBand = false;
     let inAirServiceBand = false;
-    if (busState.effBrake > 0.008) {
+    const brakeDz = dyn.brakeDeadzone || 0;
+    const effBrakeNet = busState.effBrake > brakeDz
+      ? (busState.effBrake - brakeDz) / Math.max(0.05, 1 - brakeDz)
+      : 0;
+    if (effBrakeNet > 0.004) {
       if (dyn.retarderEnd > 0) {
-        const retFrac = Math.min(1, busState.effBrake / dyn.retarderEnd);
-        const retSpeedBlend = Math.min(1, Math.max(0.35, speedKmh / 6.0));
-        const retDecel = dyn.retarderMax * retFrac * retSpeedBlend;
+        const retFrac = Math.min(1, effBrakeNet / dyn.retarderEnd);
+        const retExp = dyn.retarderExp || 1.0;
+        const retSpeedBlend = Math.min(1, Math.max(0.40, speedKmh / 7.0));
+        const retDecel = dyn.retarderMax * Math.pow(retFrac, retExp) * retSpeedBlend;
         let airDecel = 0;
-        if (busState.effBrake > dyn.retarderEnd) {
-          const airFrac = (busState.effBrake - dyn.retarderEnd) / Math.max(0.05, 1 - dyn.retarderEnd);
+        if (effBrakeNet > dyn.retarderEnd) {
+          const airFrac = (effBrakeNet - dyn.retarderEnd) / Math.max(0.05, 1 - dyn.retarderEnd);
           airDecel = Math.max(0, dyn.maxBrake - dyn.retarderMax) * Math.pow(airFrac, dyn.brakeExp);
           inAirServiceBand = true;
         } else {
@@ -13663,19 +13676,31 @@
         }
         brakeDecel = retDecel + airDecel;
       } else {
-        brakeDecel = dyn.maxBrake * Math.pow(busState.effBrake, dyn.brakeExp) + 0.28 * busState.effBrake;
+        brakeDecel = dyn.maxBrake * Math.pow(effBrakeNet, dyn.brakeExp) + 0.28 * effBrakeNet;
       }
-      // Smooth anti-jerk stop modulation below 1.4 km/h under light braking
-      if (absSpeed < 0.39 && busState.effBrake < 0.5) {
-        brakeDecel *= 0.62 + 0.38 * (absSpeed / 0.39);
+      // Smooth anti-jerk stop modulation below 3.0 km/h under light-to-medium braking
+      if (absSpeed < 0.83 && effBrakeNet < 0.55) {
+        brakeDecel *= 0.68 + 0.32 * (absSpeed / 0.83);
       }
     }
 
     // Separate constant tire rolling resistance from lift-off engine braking (zero engine brake while pressing gas!)
     const rollingDrag = dyn.rollingDrag !== undefined ? dyn.rollingDrag : 0.12;
     const liftOffFrac = (controls.gear === 'N') ? 0 : Math.pow(Math.max(0, 1 - busState.effGas), 2);
-    const engineDrag = dyn.coastDrag * liftOffFrac;
-    const steerScrub = (Math.abs(busState.steerDeg) / 45) * 0.22 * Math.min(1, absSpeed / 2.0);
+    let engineDrag = dyn.coastDrag * liftOffFrac;
+    if (dyn.isAmt && Array.isArray(dyn.amtGearEngineDrag) && controls.gear !== 'N') {
+      // Authentic AMT (Automated Manual Transmission) coasting decay:
+      // 1) Gear-dependent diesel compression braking (lighter in cruising D3/D4, firmer in D1/D2)
+      // 2) Automated dry clutch opens below ~6.5 km/h (and during gear shifts) so bus glides freely on rolling resistance without stalling
+      const gearIdx = Math.min(dyn.amtGearEngineDrag.length - 1, Math.max(0, (busState.autoGear || 1) - 1));
+      const openKmh = dyn.amtClutchOpenKmh !== undefined ? dyn.amtClutchOpenKmh : 6.5;
+      const lockKmh = dyn.amtClutchLockKmh !== undefined ? dyn.amtClutchLockKmh : 10.0;
+      const clutchEngage = (busState.shiftTimer > 0)
+        ? 0
+        : Math.max(0, Math.min(1, (speedKmh - openKmh) / Math.max(0.5, lockKmh - openKmh)));
+      engineDrag = dyn.amtGearEngineDrag[gearIdx] * clutchEngage * liftOffFrac;
+    }
+    const steerScrub = (Math.abs(busState.steerDeg) / 45) * 0.12 * Math.min(1, absSpeed / 2.0);
     const passiveDrag = rollingDrag + engineDrag + dyn.aeroDrag * absSpeed * absSpeed + steerScrub;
 
     let stateTag = 'IDLE';
@@ -13706,9 +13731,11 @@
         stateTag = (rawGasPedal > 0.06 || quickRev) ? '(P) RELEASE!' : 'HANDBRAKE';
         stateTone = 'rose';
       }
-    } else if (brakeActiveInput || (brakeDecel > 0.12 && busState.effGas < 0.05)) {
+    } else if (brakeActiveInput || (brakeDecel > 0.08 && busState.effGas < 0.05)) {
       if (controls.cruiseOn && brakeActiveInput) setCruise(false);
-      const holdForce = brakeDecel + rollingDrag;
+      // Static service-brake clamping holds firmly on 1:10 slopes when stopped even though retarder fades at 0 km/h
+      const staticClamp = effBrakeNet > 0 ? dyn.maxBrake * Math.pow(effBrakeNet, 1.35) : 0;
+      const holdForce = Math.max(brakeDecel, staticClamp) + rollingDrag;
       if (absSpeed <= 0.02) {
         if (!onSlope || holdForce >= Math.abs(gradeAccel)) {
           busState.speed = 0;
@@ -13727,12 +13754,15 @@
       if (inRetarderBand) {
         stateTag = 'RETARDER';
         stateTone = 'amber';
-      } else if (inAirServiceBand || dyn.airHiss) {
+      } else if (inAirServiceBand || (dyn.airHiss && effBrakeNet > 0.04)) {
         stateTag = 'AIR BRAKE';
         stateTone = 'rose';
-      } else {
+      } else if (effBrakeNet > 0.004) {
         stateTag = 'BRAKE';
         stateTone = 'rose';
+      } else {
+        stateTag = absSpeed > 0.08 ? 'COAST' : 'IDLE';
+        stateTone = 'slate';
       }
     } else if (quickRev) {
       if (controls.cruiseOn) setCruise(false);
@@ -13991,8 +14021,8 @@
         ? Math.min(1, busState.digGasPedal + dt / 0.34)
         : Math.max(0, busState.digGasPedal - dt / 0.14);
       busState.digBrakePedal = digitalBrakeHeld
-        ? Math.min(1, busState.digBrakePedal + dt / 0.26)
-        : Math.max(0, busState.digBrakePedal - dt / 0.13);
+        ? Math.min(1, busState.digBrakePedal + dt / 0.38)
+        : Math.max(0, busState.digBrakePedal - dt / 0.14);
 
       const gasAmount = Math.max(busState.digGasPedal, hw.throttle);
       const brakeAmount = Math.max(busState.digBrakePedal, hw.brake);
