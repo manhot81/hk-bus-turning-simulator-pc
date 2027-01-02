@@ -40,10 +40,18 @@ jobs:
         shell: pwsh
         run: Get-ChildItem -Path dist -Filter *.exe | Format-Table Name, Length
 
+      - name: Resolve artifact suffix
+        shell: pwsh
+        env:
+          BRANCH_NAME: ${{ github.ref_name }}
+        run: |
+          $suffix = ($env:BRANCH_NAME -replace '^feat/', '' -replace '^stable/', '' -replace '[^a-zA-Z0-9._-]', '-')
+          "ARTIFACT_SUFFIX=$suffix" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
       - name: Upload Windows EXE build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: hk-bus-turning-simulator-windows-exe-${{ github.ref_name == 'feat/v2.11-junction-kerb-fixes' && 'v2.11-junction-kerb-fixes' || (github.ref_name == 'stable/v2.10-shtt-amt-physics' && 'v2.10.0-stable' || (github.ref_name == 'feat/v2.10-shtt-lanes-smooth-yellow' && 'v2.10-shtt-lanes-smooth-yellow' || (github.ref_name == 'stable/v2.9-hk-signals-real-widths' && 'v2.9.0-stable' || (github.ref_name == 'feat/v2.9-hk-traffic-lights' && 'v2.9-hk-traffic-lights' || (github.ref_name == 'stable/v2.8-td-signals-markings' && 'v2.8.0-stable' || (github.ref_name == 'feat/v2.8-next' && 'v2.8-td-ground-markings' || (github.ref_name == 'feat/v2.7-real-signals' && 'v2.7-real-signals' || (github.ref_name == 'stable/v2.6-hk-roads' && 'v2.6.0-stable' || (github.ref_name == 'feat/v2.6-real-lanes' && 'v2.6-real-lanes' || (github.ref_name == 'stable/v2.5-open3dhk-shatin' && 'v2.5.0-stable' || (github.ref_name == 'feat/v2.5-clean-facades' && 'v2.5-clean-facades' || (github.ref_name == 'feat/v2.4-v22-open3dhk' && 'v2.4-v22-open3dhk' || (github.ref_name == 'stable/v2.2-shatin-junctions' && 'v2.2.0-stable' || (github.ref_name == 'feat/v2.2-next' && 'v2.2-next' || (github.ref_name == 'feat/v2.1-next' && 'v2.1-next' || (github.ref_name == 'stable/v2.0-hksm-bus' && 'v2.0.0-stable' || (github.ref_name == 'feat/v2.0-next' && 'v2.0-hksm-bus' || (github.ref_name == 'feat/v1.9-next' && 'v1.9-hksm-maneuvers' || (github.ref_name == 'feat/v1.8-next' && 'v1.8-next' || (github.ref_name == 'feat/v1.7-next' && 'v1.7-turn-signals' || (github.ref_name == 'feat/v1.6-realistic-pedals' && 'v1.6-realistic-pedals' || (github.ref_name == 'feat/v1.5-csdi-shatin' && 'v1.5-csdi-shatin' || (github.ref_name == 'feat/v1.4-next' && 'v1.4-next' || (github.ref_name == 'feat/hksm-shatin-map' && 'v1.3-hksm-shatin-map' || (github.ref_name == 'feat/large-s-curve' && 'v1.2-large-s-curve' || github.ref_name))))))))))))))))))))))))) }}
+          name: hk-bus-turning-simulator-windows-exe-${{ env.ARTIFACT_SUFFIX }}
           path: dist/*.exe
           if-no-files-found: error
 
