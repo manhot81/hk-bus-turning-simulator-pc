@@ -170,8 +170,10 @@ SYMBOL_MAP = {
     "1119": ("MR", 5.4),
     "1115": ("GW", 2.8),
     "1141": ("SLOW", 4.4),
-    "1135": ("LOOK_L", 3.0),
-    "1136": ("LOOK_R", 3.0),
+    # Verified HK TPDM Vol 3: 1135 = 望右 LOOK RIGHT (kerbside looking right at oncoming HK LHT traffic),
+    # 1136 = 望左 LOOK LEFT (central refuge island looking left at oncoming traffic)
+    "1135": ("LOOK_R", 2.35),
+    "1136": ("LOOK_L", 2.35),
 }
 
 ARROW_PRIORITY = {

@@ -30,9 +30,10 @@
     if (symbolMatCache[kind]) return symbolMatCache[kind];
 
     const c = document.createElement('canvas');
-    const isText = (kind === 'SLOW' || kind === 'LOOK_L' || kind === 'LOOK_R');
-    c.width = isText ? 384 : 256;
-    c.height = 512;
+    const isLook = (kind === 'LOOK_L' || kind === 'LOOK_R');
+    const isSlow = (kind === 'SLOW');
+    c.width = isLook ? 512 : (isSlow ? 384 : 256);
+    c.height = isLook ? 256 : 512;
     const ctx = c.getContext('2d');
     ctx.clearRect(0, 0, c.width, c.height);
 
@@ -162,25 +163,26 @@
       ctx.fillText('SLOW', 0, 0);
       ctx.restore();
     } else if (kind === 'LOOK_L' || kind === 'LOOK_R') {
-      // Official HK TPDM 1135/1136 pedestrian crossing kerb warning (望左 LOOK LEFT / 望右 LOOK RIGHT)
+      // Official HK TPDM 1136 (望左 LOOK LEFT) / 1135 (望右 LOOK RIGHT) kerbside pedestrian warning
+      // Wide landscape layout parallel to kerb: text reads upright from kerb/island looking across carriageway
       const isLeft = (kind === 'LOOK_L');
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.font = '900 84px "Microsoft JhengHei", "Noto Sans TC", Arial, sans-serif';
-      ctx.fillText(isLeft ? '望左' : '望右', 192, 118);
+      ctx.font = '900 72px "Microsoft JhengHei", "Noto Sans TC", "PingFang HK", Arial, sans-serif';
+      ctx.fillText(isLeft ? '望左' : '望右', 256, 56);
       ctx.save();
-      ctx.translate(192, 248);
-      ctx.scale(0.76, 1.25);
-      ctx.font = '900 72px Arial, sans-serif';
+      ctx.translate(256, 134);
+      ctx.scale(0.92, 1.05);
+      ctx.font = '900 62px Arial, sans-serif';
       ctx.fillText(isLeft ? 'LOOK LEFT' : 'LOOK RIGHT', 0, 0);
       ctx.restore();
-      // Horizontal pointing arrow below text
+      // Crisp horizontal pointing arrow below text (left = -1, right = +1)
       const dir = isLeft ? -1 : 1;
-      ctx.fillRect(192 - 86, 372, 172, 24);
+      ctx.fillRect(256 - 118, 198, 236, 18);
       ctx.beginPath();
-      ctx.moveTo(192 + dir * 134, 384);
-      ctx.lineTo(192 + dir * 74, 344);
-      ctx.lineTo(192 + dir * 74, 424);
+      ctx.moveTo(256 + dir * 168, 207);
+      ctx.lineTo(256 + dir * 102, 178);
+      ctx.lineTo(256 + dir * 102, 236);
       ctx.closePath();
       ctx.fill();
     } else {
@@ -311,6 +313,119 @@
     pushStripQuad(posArr, x0 + nx * sepHalf, z0 + nz * sepHalf, x1 + nx * sepHalf, z1 + nz * sepHalf, lineHalfW, y);
   }
 
+  // Seamless mitered ribbon along a polyline (eliminates facet gaps and notches on tight curves)
+  function pushContinuousStrip(posArr, pts, halfW, y, lateralOffset) {
+    const n = pts.length;
+    if (n < 2) return;
+    const off = lateralOffset || 0;
+    const leftPts = new Array(n);
+    const rightPts = new Array(n);
+    for (let i = 0; i < n; i++) {
+      let nx = 0, nz = 0;
+      if (i > 0) {
+        const dx = pts[i][0] - pts[i - 1][0];
+        const dz = pts[i][1] - pts[i - 1][1];
+        const l = Math.hypot(dx, dz);
+        if (l > 1e-4) { nx += -dz / l; nz += dx / l; }
+      }
+      if (i < n - 1) {
+        const dx = pts[i + 1][0] - pts[i][0];
+        const dz = pts[i + 1][1] - pts[i][1];
+        const l = Math.hypot(dx, dz);
+        if (l > 1e-4) { nx += -dz / l; nz += dx / l; }
+      }
+      const nl = Math.hypot(nx, nz);
+      if (nl < 1e-4) {
+        nx = 0; nz = 1;
+      } else {
+        // Gentle miter compensation clamped to 1.25x so tight bends keep constant paint thickness
+        const scale = (i > 0 && i < n - 1) ? Math.min(1.25, 2.0 / Math.max(0.8, nl * nl * 0.5 + 1.0)) : 1.0;
+        nx = (nx / nl) * scale;
+        nz = (nz / nl) * scale;
+      }
+      const cx = pts[i][0] + nx * off;
+      const cz = pts[i][1] + nz * off;
+      leftPts[i] = [cx - nx * halfW, cz - nz * halfW];
+      rightPts[i] = [cx + nx * halfW, cz + nz * halfW];
+    }
+    for (let i = 0; i < n - 1; i++) {
+      const al = leftPts[i], ar = rightPts[i];
+      const bl = leftPts[i + 1], br = rightPts[i + 1];
+      posArr.push(
+        al[0], y, al[1],  bl[0], y, bl[1],  ar[0], y, ar[1],
+        ar[0], y, ar[1],  bl[0], y, bl[1],  br[0], y, br[1]
+      );
+    }
+  }
+
+  function pushContinuousTwinStrip(posArr, pts, sepHalf, lineHalfW, y) {
+    pushContinuousStrip(posArr, pts, lineHalfW, y, -sepHalf);
+    pushContinuousStrip(posArr, pts, lineHalfW, y, sepHalf);
+  }
+
+  // Spatial grid over all actual rendered road-side kerb polylines for continuous kerb-hugging snapping
+  function buildKerbFinder(kerbPolylines) {
+    if (!kerbPolylines || kerbPolylines.length === 0) return null;
+    const cell = 16.0;
+    const grid = new Map();
+    for (let pi = 0; pi < kerbPolylines.length; pi++) {
+      const poly = kerbPolylines[pi];
+      if (!poly || poly.length < 2) continue;
+      for (let i = 0; i < poly.length - 1; i++) {
+        const a = poly[i];
+        const b = poly[i + 1];
+        const ax = Array.isArray(a) ? a[0] : a.x;
+        const az = Array.isArray(a) ? a[1] : a.z;
+        const bx = Array.isArray(b) ? b[0] : b.x;
+        const bz = Array.isArray(b) ? b[1] : b.z;
+        const dx = bx - ax;
+        const dz = bz - az;
+        const len = Math.hypot(dx, dz);
+        if (len < 0.08) continue;
+        const seg = [ax, az, dx, dz, len * len, dx / len, dz / len];
+        const gx0 = Math.floor(Math.min(ax, bx) / cell);
+        const gx1 = Math.floor(Math.max(ax, bx) / cell);
+        const gz0 = Math.floor(Math.min(az, bz) / cell);
+        const gz1 = Math.floor(Math.max(az, bz) / cell);
+        for (let gx = gx0; gx <= gx1; gx++) {
+          for (let gz = gz0; gz <= gz1; gz++) {
+            const key = gx + ',' + gz;
+            let bucket = grid.get(key);
+            if (!bucket) { bucket = []; grid.set(key, bucket); }
+            bucket.push(seg);
+          }
+        }
+      }
+    }
+    const nearest = (x, z, maxDist) => {
+      const gx = Math.floor(x / cell);
+      const gz = Math.floor(z / cell);
+      let bestD2 = maxDist * maxDist;
+      let best = null;
+      for (let ix = gx - 1; ix <= gx + 1; ix++) {
+        for (let iz = gz - 1; iz <= gz + 1; iz++) {
+          const bucket = grid.get(ix + ',' + iz);
+          if (!bucket) continue;
+          for (let k = 0; k < bucket.length; k++) {
+            const s = bucket[k];
+            let t = ((x - s[0]) * s[2] + (z - s[1]) * s[3]) / s[4];
+            if (t < 0) t = 0;
+            else if (t > 1) t = 1;
+            const qx = s[0] + s[2] * t;
+            const qz = s[1] + s[3] * t;
+            const d2 = (x - qx) * (x - qx) + (z - qz) * (z - qz);
+            if (d2 < bestD2) {
+              bestD2 = d2;
+              best = { qx, qz, dist: Math.sqrt(d2), ux: s[5], uz: s[6] };
+            }
+          }
+        }
+      }
+      return best;
+    };
+    return { nearest };
+  }
+
   function buildAsphaltClassifier(samples, isInsideRoundabout, isInsideCutout) {
     if (!samples || samples.length === 0) return null;
     const cell = 24.0;
@@ -322,7 +437,7 @@
       const k = gx + ',' + gz;
       let arr = grid.get(k);
       if (!arr) { arr = []; grid.set(k, arr); }
-      arr.push(s);
+      arr.push({ s, idx: i });
     }
 
     // Two-way split offset helper (matches simulator.js getYuenHongLaneSplit / fwdLanes ratio)
@@ -341,7 +456,6 @@
     };
 
     // Classify a point against THIS route's exact rendered asphalt.
-    // Returns null if outside rendered asphalt, or { zone: 'fwd'|'opp'|'rb', sample, lat, inFwdHalf, inOppHalf, dotMatch }
     const classify = (x, z, dx, dz, mode) => {
       // mode: 'arrow' | 'white' | 'yellow' | 'look'
       const gx = Math.floor(x / cell);
@@ -358,7 +472,8 @@
           const bucket = grid.get(ix + ',' + iz);
           if (!bucket) continue;
           for (let bi = 0; bi < bucket.length; bi++) {
-            const s = bucket[bi];
+            const entry = bucket[bi];
+            const s = entry.s;
             const vx = x - s.x;
             const vz = z - s.z;
             const along = vx * s.tx + vz * s.tz;
@@ -368,7 +483,7 @@
             // 1. Check forward carriageway [csdiLeft, csdiRight]
             const cL = (s.csdiLeft !== undefined) ? s.csdiLeft : -s.halfW;
             const cR = (s.csdiRight !== undefined) ? s.csdiRight : s.halfW;
-            const padL = mode === 'yellow' ? 0.55 : (mode === 'look' ? 1.15 : (mode === 'white' ? 0.02 : -0.10));
+            const padL = mode === 'yellow' ? 0.65 : (mode === 'look' ? 1.45 : (mode === 'white' ? 0.02 : -0.10));
             const padR = padL;
             if (lat >= cL - padL && lat <= cR + padR) {
               if (mode === 'yellow') {
@@ -376,11 +491,11 @@
                 const distR = Math.abs(lat - cR);
                 const nearLeft = distL <= distR;
                 const dEdge = nearLeft ? distL : distR;
-                // Yellow kerbside no-stopping lines MUST belong to an actual kerbside (within 1.15 m of edge;
+                // Yellow kerbside no-stopping lines MUST belong to an actual kerbside (within 1.20 m of edge;
                 // skip open un-kerbed junction mouths so lines never float in mid-intersection!)
-                if (dEdge > 1.15) continue;
+                if (dEdge > 1.20) continue;
                 if (s.inJunctionBox && !(nearLeft ? s.csdiHitL : s.csdiHitR)) continue;
-                if (hasDir && Math.abs(dx * s.tx + dz * s.tz) < 0.45 && dEdge > 0.50) continue;
+                if (hasDir && Math.abs(dx * s.tx + dz * s.tz) < 0.35 && dEdge > 0.65) continue;
               }
               let dirOk = true;
               if (mode === 'arrow' && hasDir) {
@@ -397,7 +512,7 @@
               const d2 = along * along + Math.max(0, cL - lat, lat - cR) * 20;
               if (dirOk && d2 < bestFwdDist) {
                 bestFwdDist = d2;
-                bestFwd = { zone: 'fwd', s, lat, cL, cR };
+                bestFwd = { zone: 'fwd', s, idx: entry.idx, along, lat, cL, cR };
               }
             }
 
@@ -405,13 +520,13 @@
             if (s.oppAsphL !== null && s.oppAsphL !== undefined && s.oppAsphR !== null && s.oppAsphR !== undefined) {
               const oL = s.oppAsphL;
               const oR = s.oppAsphR;
-              const oPad = mode === 'yellow' ? 0.55 : (mode === 'look' ? 1.15 : (mode === 'white' ? 0.02 : -0.10));
+              const oPad = mode === 'yellow' ? 0.65 : (mode === 'look' ? 1.45 : (mode === 'white' ? 0.02 : -0.10));
               if (lat >= oL - oPad && lat <= oR + oPad) {
                 if (mode === 'yellow') {
                   const dEdgeOpp = Math.min(Math.abs(lat - oL), Math.abs(lat - oR));
-                  if (dEdgeOpp > 1.15) continue;
+                  if (dEdgeOpp > 1.20) continue;
                   if (s.inJunctionBox) continue;
-                  if (hasDir && Math.abs(dx * s.tx + dz * s.tz) < 0.45 && dEdgeOpp > 0.50) continue;
+                  if (hasDir && Math.abs(dx * s.tx + dz * s.tz) < 0.35 && dEdgeOpp > 0.65) continue;
                 }
                 let dirOk = true;
                 if (mode === 'arrow' && hasDir) {
@@ -421,7 +536,7 @@
                 const d2 = along * along + Math.max(0, oL - lat, lat - oR) * 20;
                 if (dirOk && d2 < bestOppDist) {
                   bestOppDist = d2;
-                  bestOpp = { zone: 'opp', s, lat, cL: oL, cR: oR };
+                  bestOpp = { zone: 'opp', s, idx: entry.idx, along, lat, cL: oL, cR: oR };
                 }
               }
             }
@@ -434,26 +549,63 @@
 
       // 3. Roundabout apron fallback (roundabout curves have wide circular asphalt; yellow lines never go on roundabout)
       if (mode !== 'yellow' && typeof isInsideRoundabout === 'function' && isInsideRoundabout(x, z, 2.2)) {
-        return { zone: 'rb', s: null, lat: 0, cL: -10, cR: 10 };
+        return { zone: 'rb', s: null, idx: -1, along: 0, lat: 0, cL: -10, cR: 10 };
       }
       // 4. Open crossroads apron (white junction guide lines only, not yellow lines or stray side arrows)
       if (mode === 'white' && typeof isInsideCutout === 'function' && isInsideCutout(x, z, 1.5)) {
-        return { zone: 'jct', s: null, lat: 0, cL: -10, cR: 10 };
+        return { zone: 'jct', s: null, idx: -1, along: 0, lat: 0, cL: -10, cR: 10 };
       }
       return null;
     };
 
-    return { classify };
+    // Smoothly interpolate kerb edge & road frame between adjacent samples (eliminates discrete sample jumps)
+    const interpEdge = (x, z, hit, isLeft) => {
+      const s0 = hit.s;
+      const i0 = hit.idx;
+      let s1 = s0;
+      let t = 0;
+      if (i0 >= 0 && samples.length >= 2) {
+        const i1 = hit.along >= 0 ? Math.min(samples.length - 1, i0 + 1) : Math.max(0, i0 - 1);
+        const cand = samples[i1];
+        if (cand && cand !== s0 && (cand.nm || '') === (s0.nm || '')) {
+          const segLen = Math.hypot(cand.x - s0.x, cand.z - s0.z);
+          if (segLen > 0.25 && segLen < 12.0) {
+            const rawT = ((x - s0.x) * (cand.x - s0.x) + (z - s0.z) * (cand.z - s0.z)) / (segLen * segLen);
+            if (rawT > 0 && rawT < 1) {
+              s1 = cand;
+              t = rawT;
+            }
+          }
+        }
+      }
+      const cx = s0.x + (s1.x - s0.x) * t;
+      const cz = s0.z + (s1.z - s0.z) * t;
+      let rx = s0.rx + (s1.rx - s0.rx) * t;
+      let rz = s0.rz + (s1.rz - s0.rz) * t;
+      const rl = Math.hypot(rx, rz) || 1.0;
+      rx /= rl; rz /= rl;
+      const lat = (x - cx) * rx + (z - cz) * rz;
+      const edge0 = (hit.zone === 'opp')
+        ? (isLeft ? (s0.oppAsphL ?? hit.cL) : (s0.oppAsphR ?? hit.cR))
+        : (isLeft ? (s0.csdiLeft ?? -s0.halfW) : (s0.csdiRight ?? s0.halfW));
+      const edge1 = (hit.zone === 'opp')
+        ? (isLeft ? (s1.oppAsphL ?? edge0) : (s1.oppAsphR ?? edge0))
+        : (isLeft ? (s1.csdiLeft ?? -s1.halfW) : (s1.csdiRight ?? s1.halfW));
+      const edge = (Math.abs(edge1 - edge0) < 3.5) ? (edge0 + (edge1 - edge0) * t) : edge0;
+      return { lat, edge, rx, rz };
+    };
+
+    return { classify, interpEdge };
   }
 
   // Subdivide a polyline so no segment exceeds maxStep meters, then clip to contiguous runs on asphalt.
-  // For official TD yellow kerbside lines (DTAD_RST_ZONE_LINE, which TD drafts cartographically ~0.55m inward
-  // on 1:1000 Traffic Aids Drawings), snap road-parallel segments tightly onto the actual HK kerb face per
-  // TPDM Vol 3 RM1040/RM1041 (~0.14-0.18m clear of the granite kerb) while preserving exact start/end & Y1/Y2 type.
-  function clipPolylineToAsphalt(pts, classifier, mode, style) {
+  // For official TD yellow kerbside lines (DTAD_RST_ZONE_LINE, drafted cartographically ~0.55m inward on 1:1000 drawings),
+  // continuously hug the actual rendered HK kerbstone polylines (TPDM Vol 3 RM1040/RM1041: ~0.13-0.19m clear of granite kerb)
+  // and smooth curves so bends render as silky-smooth arcs with zero staircase steps.
+  function clipPolylineToAsphalt(pts, classifier, mode, style, kerbFinder) {
     if (!pts || pts.length < 2) return [];
     if (!classifier) return [pts];
-    const maxStep = 2.6;
+    const maxStep = (mode === 'yellow') ? 0.85 : 2.6;
     const dense = [pts[0]];
     for (let i = 0; i < pts.length - 1; i++) {
       const a = pts[i], b = pts[i + 1];
@@ -470,6 +622,10 @@
     let cur = [];
     let curZone = null;
     let curSide = null;
+    const isDouble = (style === 'Y2');
+    const kerbClear = isDouble ? 0.27 : 0.21; // Measured from kerb centerline (granite inner face at 0.08m)
+    const minClear = isDouble ? 0.22 : 0.16;
+
     for (let i = 0; i < dense.length; i++) {
       const p = dense[i];
       let sdx = null, sdz = null;
@@ -489,36 +645,48 @@
           const distR = Math.abs(hit.lat - hit.cR);
           const isLeft = distL <= distR;
           sideTag = isLeft ? 'L' : 'R';
-          const isDouble = (style === 'Y2');
-          // Real CSDI kerbstone centerline sits at cL + 0.12 (inner face cL + 0.20);
-          // synthesized kerb centerline sits at cL - 0.06 (inner face cL + 0.02).
-          const hasRealKerb = (hit.zone === 'opp') ? true : (isLeft ? !!hit.s.csdiHitL : !!hit.s.csdiHitR);
-          const kerbOffset = hasRealKerb ? (isDouble ? 0.38 : 0.32) : (isDouble ? 0.26 : 0.20);
-          const targetLat = isLeft ? (hit.cL + kerbOffset) : (hit.cR - kerbOffset);
-          const alignDot = (sdx !== null) ? Math.abs(sdx * hit.s.tx + sdz * hit.s.tz) : 1.0;
-          if (alignDot >= 0.55) {
-            // Snap road-parallel cartographic TD yellow line cleanly onto the real HK kerb face
-            const shift = targetLat - hit.lat;
-            px += hit.s.rx * shift;
-            pz += hit.s.rz * shift;
-          } else {
-            // Turning corner yellow line: only keep strictly inside kerb face without forcing parallel projection
-            const minLat = hit.cL + (hasRealKerb ? 0.28 : 0.18);
-            const maxLat = hit.cR - (hasRealKerb ? 0.28 : 0.18);
-            if (minLat < maxLat) {
-              if (hit.lat < minLat) {
-                const shift = minLat - hit.lat;
-                px += hit.s.rx * shift;
-                pz += hit.s.rz * shift;
-              } else if (hit.lat > maxLat) {
-                const shift = hit.lat - maxLat;
-                px -= hit.s.rx * shift;
-                pz -= hit.s.rz * shift;
+          const inwardX = isLeft ? hit.s.rx : -hit.s.rx;
+          const inwardZ = isLeft ? hit.s.rz : -hit.s.rz;
+
+          let snappedToKerb = false;
+          if (kerbFinder) {
+            const q = kerbFinder.nearest(p[0], p[1], 1.45);
+            if (q) {
+              let nx, nz;
+              if (q.dist >= 0.04) {
+                nx = (p[0] - q.qx) / q.dist;
+                nz = (p[1] - q.qz) / q.dist;
+              } else {
+                // Right on kerb centerline: project asphalt inward normal perpendicular to kerb tangent
+                const dotT = inwardX * q.ux + inwardZ * q.uz;
+                nx = inwardX - q.ux * dotT;
+                nz = inwardZ - q.uz * dotT;
+                const nl = Math.hypot(nx, nz) || 1.0;
+                nx /= nl; nz /= nl;
+              }
+              // Accept kerb snap when normal faces the asphalt side (allows full 90°+ left/right corner turns)
+              if (nx * inwardX + nz * inwardZ > -0.35) {
+                px = q.qx + nx * kerbClear;
+                pz = q.qz + nz * kerbClear;
+                snappedToKerb = true;
               }
             }
           }
+
+          if (!snappedToKerb) {
+            // Smooth continuous sample-interpolated fallback (zero discrete sample-boundary steps)
+            const ie = classifier.interpEdge(p[0], p[1], hit, isLeft);
+            const hasRealKerb = (hit.zone === 'opp') ? true : (isLeft ? !!hit.s.csdiHitL : !!hit.s.csdiHitR);
+            const edgeOff = hasRealKerb ? (isDouble ? 0.36 : 0.30) : (isDouble ? 0.25 : 0.19);
+            const targetLat = isLeft ? (ie.edge + edgeOff) : (ie.edge - edgeOff);
+            const alignDot = (sdx !== null) ? Math.abs(sdx * hit.s.tx + sdz * hit.s.tz) : 1.0;
+            const blend = Math.min(1.0, Math.max(0.0, (alignDot - 0.30) / 0.45));
+            const shift = (targetLat - ie.lat) * blend;
+            px += ie.rx * shift;
+            pz += ie.rz * shift;
+          }
         }
-        const jumpTooBig = (cur.length > 0 && Math.hypot(px - cur[cur.length - 1][0], pz - cur[cur.length - 1][1]) > 4.5);
+        const jumpTooBig = (cur.length > 0 && Math.hypot(px - cur[cur.length - 1][0], pz - cur[cur.length - 1][1]) > 3.2);
         const sideSwitched = (mode === 'yellow' && curSide !== null && sideTag !== null && sideTag !== curSide);
         if (cur.length > 0 && (jumpTooBig || sideSwitched || (curZone !== null && hit.zone !== curZone && hit.zone !== 'rb' && curZone !== 'rb'))) {
           if (cur.length >= 2) runs.push({ pts: cur, zone: curZone });
@@ -538,6 +706,35 @@
       }
     }
     if (cur.length >= 2) runs.push({ pts: cur, zone: curZone });
+
+    // Smooth yellow runs with 3 endpoint-preserving Laplacian passes & re-enforce kerb clearance so bends are pure curves
+    if (mode === 'yellow') {
+      for (let ri = 0; ri < runs.length; ri++) {
+        const rp = runs[ri].pts;
+        if (rp.length < 4) continue;
+        for (let pass = 0; pass < 3; pass++) {
+          const next = rp.map((pt) => [pt[0], pt[1]]);
+          for (let k = 1; k < rp.length - 1; k++) {
+            next[k][0] = rp[k - 1][0] * 0.22 + rp[k][0] * 0.56 + rp[k + 1][0] * 0.22;
+            next[k][1] = rp[k - 1][1] * 0.22 + rp[k][1] * 0.56 + rp[k + 1][1] * 0.22;
+          }
+          for (let k = 1; k < rp.length - 1; k++) {
+            rp[k][0] = next[k][0];
+            rp[k][1] = next[k][1];
+          }
+        }
+        if (kerbFinder) {
+          for (let k = 1; k < rp.length - 1; k++) {
+            const q = kerbFinder.nearest(rp[k][0], rp[k][1], minClear);
+            if (q && q.dist > 0.01 && q.dist < minClear) {
+              const sc = minClear / q.dist;
+              rp[k][0] = q.qx + (rp[k][0] - q.qx) * sc;
+              rp[k][1] = q.qz + (rp[k][1] - q.qz) * sc;
+            }
+          }
+        }
+      }
+    }
     return runs;
   }
 
@@ -587,6 +784,7 @@
     const classifier = (opts && opts.samples)
       ? buildAsphaltClassifier(opts.samples, opts.isInsideRoundabout, opts.isInsideCutout)
       : null;
+    const kerbFinder = (opts && opts.kerbPolylines) ? buildKerbFinder(opts.kerbPolylines) : null;
 
     const tdGroup = new THREE.Group();
     tdGroup.name = 'shatin-td-markings';
@@ -606,8 +804,8 @@
       MR: 1.55,
       GW: 1.55,
       SLOW: 2.15,
-      LOOK_L: 1.25,
-      LOOK_R: 1.25
+      LOOK_L: 2.35,
+      LOOK_R: 2.35
     };
     const geoCache = {};
     const getPlaneGeo = (w, h) => {
@@ -625,8 +823,8 @@
       const lenM = a[4] || 4.2;
       if (!isNearRoute(x, z, 24.0)) continue;
 
+      const isLook = (kind === 'LOOK_L' || kind === 'LOOK_R');
       if (classifier) {
-        const isLook = (kind === 'LOOK_L' || kind === 'LOOK_R');
         const rad = angDeg * (Math.PI / 180.0);
         const adx = Math.cos(rad);
         const adz = -Math.sin(rad);
@@ -635,12 +833,15 @@
       }
 
       const w = widthByKind[kind] || 1.55;
+      const h = isLook ? 1.15 : lenM;
       const mat = getSymbolMaterial(kind, renderer);
-      const mesh = new THREE.Mesh(getPlaneGeo(w, lenM), mat);
+      const mesh = new THREE.Mesh(getPlaneGeo(w, h), mat);
       mesh.rotation.x = -Math.PI / 2;
       // Verified dTAD ANGLE = CCW degrees from East (+X):
-      // With Rx(-PI/2) * Rz(theta), local +Y maps to (-sin(theta), 0, -cos(theta)) == (cos(A), 0, -sin(A)) when theta = A - PI/2
-      mesh.rotation.z = (angDeg - 90.0) * (Math.PI / 180.0);
+      // - For directional arrows/SLOW/GW, local +Y (forward arrow tip) aligns to (cos A, -sin A) -> theta = A - 90 deg.
+      // - For kerbside LOOK_L/LOOK_R (TPDM 1135/1136), ANGLE is the text baseline (+X) parallel to the kerb
+      //   so pedestrians standing on the kerb/island read the text upright looking across the road -> theta = A.
+      mesh.rotation.z = (isLook ? angDeg : (angDeg - 90.0)) * (Math.PI / 180.0);
       mesh.position.set(x, 0.032, z);
       tdGroup.add(mesh);
     }
@@ -725,16 +926,14 @@
       if (!rawPts || rawPts.length < 2) continue;
       if (!isNearRoute(rawPts[0][0], rawPts[0][1], 28.0) && !isNearRoute(rawPts[rawPts.length - 1][0], rawPts[rawPts.length - 1][1], 28.0)) continue;
 
-      const runs = clipPolylineToAsphalt(rawPts, classifier, 'yellow', style);
+      const runs = clipPolylineToAsphalt(rawPts, classifier, 'yellow', style, kerbFinder);
       for (let ri = 0; ri < runs.length; ri++) {
         const runPts = runs[ri].pts;
         const zone = runs[ri].zone;
-        for (let k = 0; k < runPts.length - 1; k++) {
-          if (style === 'Y2') {
-            pushTwinStripQuad(yellowTris, runPts[k][0], runPts[k][1], runPts[k + 1][0], runPts[k + 1][1], 0.095, 0.048, 0.027);
-          } else {
-            pushStripQuad(yellowTris, runPts[k][0], runPts[k][1], runPts[k + 1][0], runPts[k + 1][1], 0.056, 0.027);
-          }
+        if (style === 'Y2') {
+          pushContinuousTwinStrip(yellowTris, runPts, 0.095, 0.048, 0.027);
+        } else {
+          pushContinuousStrip(yellowTris, runPts, 0.056, 0.027, 0);
         }
         if (yellowScoringOut && zone === 'fwd' && runPts.length >= 2) {
           yellowScoringOut.push(runPts.map((p) => ({ x: p[0], z: p[1] })));

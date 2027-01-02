@@ -7155,23 +7155,24 @@
       for (let ci = 0; ci < csdiData.kerbs.length; ci++) {
         let ch = csdiData.kerbs[ci];
         if (!ch || ch.length < 2) continue;
-        // Skip incomplete 5-pt refuge nose K146 (replaced by full 2-part HK Pedestrian Refuge Island on 源康街)
-        // and loose 10m hospital-entrance spur K188 jutting into Ngan Shing St Lane 1 (replaced by smooth K60 extension)
-        if (ci === 146 || ci === 188) continue;
+        // Skip incomplete 5-pt refuge nose K146 (replaced by full 2-part HK Pedestrian Refuge Island on 源康街),
+        // loose 10m hospital-entrance spur K188, and fragmented Sha Tin Tau Rd median pieces K231/K232/K233
+        // (replaced below by the complete exact LandsD B1000 central median polygons 1108688552 & 1108688533)
+        if (ci === 146 || ci === 188 || ci === 231 || ci === 232 || ci === 233) continue;
         // Targeted 1:1000 CSDI kerb refinements for clean HK bus lane clearances & smooth turn fillets:
-        // - Sha Kok Estate (沙角邨): K34[15..16] juts 2.8m into 4->5L Lane 1; K33 juts into 4L NE Lane 1
+        // - Sha Kok Estate (沙角邨): K34[15..16] juts 2.8m into 4->5L Lane 1; K34[7..14] smooth left-turn slip road fillet; K33 juts into 4L NE Lane 1
         // - Tai Chung Kiu Rd (大涌橋路): K29[42..45] juts 3.6m into 4L Lane 1; K29[28..38] smooth left-turn slip road; K32[8] pinches 5L NB approach
         // - Yuen Hong St -> Siu Lek Yuen Rd (源康街→小瀝源路): K126[8..13] dense C1-smooth rounded left corner
-        // - Garden Rivera (河畔花園): bridge the 8.3m missing left-apex gap between K0[13] and K35[6] smoothly
+        // - Garden Rivera (河畔花園): bridge K0[13]..K35[6] using exact 2024 TD Y97 arc (+0.48m east to real kerb face)
         // - Sha Tin Wai Rd -> Ngan Shing St (沙田圍路→銀城街): smooth K60[15..21] corner & extend seamlessly along hospital hoarding
-        // - Che Kung Miu -> Sha Tin Tau Rd left turn (車公廟路→沙田頭路): K225 ends abruptly 10m before corner with missing W44/45 left kerb -> extend with C1-tangent R=10m corner arc & smooth left kerb
-        // - Sha Tin Tau Rd SB right lane (沙田頭路): K233[0] is a loose spur jutting into the right lane; K231/K232 pinch into the right lane despite wide central median
+        // - Che Kung Miu -> Sha Tin Tau Rd left turn (車公廟路→沙田頭路): exact 2024 TD kerb curve derived from Y180/Y197/Y22/Y96/Y129 (+0.55m outward)
         if (ci === 34 && ch.length > 16) {
           ch = ch.map((p, idx) => {
             if (idx === 15) return [-1584.7, 309.0];
             if (idx === 16) return [-1573.4, 316.2];
             return p;
           });
+          ch = smoothSubdivideCorner(ch, 7, 15, 4);
         } else if (ci === 33) {
           ch = ch.map((p) => [p[0] - 1.15, p[1] - 1.05]);
         } else if (ci === 29 && ch.length > 45) {
@@ -7186,11 +7187,15 @@
         } else if (ci === 126 && ch.length > 14) {
           ch = smoothSubdivideCorner(ch, 8, 13, 4);
         } else if (ci === 0 && ch.length >= 14) {
-          // Bridge 8.3m Garden Rivera left-turn apex gap cleanly from K0[13] (-1597.7,249.7) to K35[6] (-1598.0,258.0)
+          // Bridge Garden Rivera left-turn apex gap using exact 2024 TD Y97 arc (+0.48m east to real kerb face)
           ch = ch.concat([
-            [-1598.35, 251.6], [-1598.70, 253.8], [-1598.50, 255.9], [-1598.00, 258.0]
+            [-1597.70, 250.42], [-1598.23, 251.61], [-1598.54, 252.85], [-1598.62, 254.14],
+            [-1598.49, 255.45], [-1598.34, 256.03], [-1597.88, 257.26], [-1597.45, 258.15]
           ]);
-          ch = smoothSubdivideCorner(ch, 12, ch.length - 1, 4);
+          ch = smoothSubdivideCorner(ch, 12, ch.length - 1, 3);
+        } else if (ci === 35 && ch.length >= 7) {
+          // Align K35[6] smoothly with the bridged Garden Rivera Y97 kerb endpoint [-1597.45, 258.15]
+          ch = ch.map((p, idx) => (idx === 6 ? [-1597.45, 258.15] : p));
         } else if (ci === 60 && ch.length >= 22) {
           // Smooth Sha Tin Wai Rd -> Ngan Shing St rounded left corner & continue seamlessly along Prince of Wales Hospital left kerb
           ch = ch.concat([
@@ -7200,33 +7205,17 @@
         } else if (ci === 32 && ch.length > 8) {
           ch = ch.map((p, idx) => (idx === 8 ? [-1699.6, 316.2] : p));
         } else if (ci === 225 && ch.length >= 14) {
-          // Extend K225[13] (-2510.5, 993.5) with a C1-tangent R~10m left-turn fillet into Sha Tin Tau Rd SB left edge
+          // Extend K225[13] (-2510.5, 993.5) with exact 2024 TD surveyed kerb curve (Y180+Y197+Y22+Y96+Y129 +0.55m outward, matching DTAD_RAILING_LINE)
           ch = ch.concat([
-            [-2512.4, 993.4], [-2514.1, 993.6], [-2515.6, 993.9], [-2516.9, 994.5],
-            [-2518.1, 995.3], [-2519.1, 996.3], [-2519.9, 997.5], [-2520.5, 999.0],
-            [-2521.0, 1000.6], [-2521.2, 1002.5],
-            [-2523.5, 1028.5], [-2525.6, 1054.6], [-2524.7, 1071.0], [-2521.7, 1086.9],
-            [-2517.7, 1099.2], [-2512.0, 1111.5], [-2506.0, 1122.9], [-2497.9, 1134.7],
-            [-2480.0, 1155.5], [-2461.2, 1176.5], [-2449.5, 1186.8]
+            [-2512.65, 992.83], [-2515.59, 993.45], [-2518.27, 994.79], [-2519.81, 996.03],
+            [-2521.19, 997.38], [-2522.27, 998.94], [-2523.06, 1000.68], [-2523.51, 1002.52],
+            [-2525.93, 1024.40], [-2526.65, 1032.76], [-2527.03, 1041.86], [-2527.05, 1046.74],
+            [-2526.78, 1055.84], [-2525.79, 1064.34], [-2524.20, 1072.75], [-2522.04, 1081.03],
+            [-2517.81, 1093.52], [-2515.23, 1100.02], [-2512.32, 1106.01], [-2508.10, 1113.58],
+            [-2501.23, 1124.07], [-2493.71, 1133.62], [-2489.16, 1139.12], [-2477.24, 1153.06],
+            [-2464.10, 1167.42], [-2451.61, 1180.11]
           ]);
-        } else if (ci === 233 && ch.length >= 20) {
-          // Drop the dangling east-protruding spur K233[0] (-2523.9, 1099.9) blocking Sha Tin Tau Rd SB right lane
-          // and ease K233[1..2] smoothly onto the median edge joining K231[0] (-2528.6, 1090.8)
-          ch = ch.slice(1).map((p, idx) => {
-            if (idx === 0) return [-2528.9, 1086.6];
-            if (idx === 1) return [-2530.7, 1080.2];
-            return p;
-          });
-          ch.unshift([-2528.6, 1090.8]);
-        } else if (ci === 231 && ch.length >= 6) {
-          // Shift K231 south end smoothly ~1.0m toward the wide central median so Sha Tin Tau Rd SB right lane is unobstructed
-          ch = ch.map((p, idx) => {
-            const f = idx === 0 ? 0 : Math.min(1, idx / 3);
-            return [p[0] - 0.90 * f, p[1] + 0.60 * f];
-          });
-        } else if (ci === 232 && ch.length >= 2) {
-          // Shift K232 ~1.2m toward the central median (still >5.3m clear of northbound W49) so W45 right lane is completely clear
-          ch = ch.map((p) => [p[0] - 0.95, p[1] + 0.75]);
+          ch = smoothSubdivideCorner(ch, 13, 22, 3);
         }
         const mid = ch[Math.floor(ch.length / 2)];
         if (distToThisRoute(mid[0], mid[1], 62) > 60 && distToThisRoute(ch[0][0], ch[0][1], 62) > 60 && distToThisRoute(ch[ch.length - 1][0], ch[ch.length - 1][1], 62) > 60) {
@@ -7267,6 +7256,19 @@
         }
       }
 
+      // Add exact 2024 TD surveyed SW kerb along Sha Tin Tau Rd NB south of side street (Y153+Y130 +0.55m SW)
+      if (cfg.id === 'suntinwai') {
+        const shttNbSouthKerb = smoothSubdivideCorner([
+          [-2472.62, 1183.75], [-2493.89, 1160.45], [-2508.77, 1144.07], [-2515.42, 1135.85],
+          [-2523.62, 1124.80], [-2530.07, 1114.06], [-2533.48, 1107.73], [-2535.17, 1106.09],
+          [-2537.36, 1105.42], [-2539.89, 1105.56], [-2542.56, 1107.55]
+        ], 5, 10, 3);
+        routeCsdiKerbs.push(shttNbSouthKerb);
+        for (let i = 0; i < shttNbSouthKerb.length - 1; i++) {
+          addKerbSegToGrid(shttNbSouthKerb[i][0], shttNbSouthKerb[i][1], shttNbSouthKerb[i + 1][0], shttNbSouthKerb[i + 1][1]);
+        }
+      }
+
       const routeCsdiIslands = [];
       for (let ii = 0; ii < csdiData.islands.length; ii++) {
         let ring = csdiData.islands[ii];
@@ -7288,6 +7290,55 @@
           const nxt = ring[(i + 1) % ring.length];
           addKerbSegToGrid(ring[i][0], ring[i][1], nxt[0], nxt[1]);
         }
+      }
+
+      // Add exact LandsD B1000 surveyed central median islands on Sha Tin Tau Rd (T7-SW-20B 1108688552 & 1108688533)
+      if (cfg.id === 'suntinwai') {
+        const shttMedNorth = [
+          [-2528.60, 1090.82], [-2525.86, 1098.30], [-2520.98, 1109.59], [-2517.06, 1117.06],
+          [-2512.81, 1124.04], [-2507.37, 1132.16], [-2501.54, 1139.94], [-2496.23, 1146.36],
+          [-2490.18, 1153.06], [-2487.28, 1156.06], [-2485.97, 1154.82], [-2488.85, 1151.88],
+          [-2494.88, 1145.30], [-2500.62, 1138.46], [-2505.64, 1131.92], [-2511.40, 1123.73],
+          [-2517.03, 1114.42], [-2521.66, 1105.10], [-2525.70, 1094.99], [-2528.61, 1086.11],
+          [-2531.14, 1076.26], [-2532.61, 1068.99], [-2533.48, 1062.80], [-2534.21, 1054.49],
+          [-2534.67, 1043.32], [-2534.37, 1034.11], [-2533.73, 1025.97], [-2532.86, 1017.95],
+          [-2531.78, 1009.37], [-2530.67, 1000.03], [-2529.44, 991.02], [-2529.54, 989.86],
+          [-2530.10, 989.62], [-2530.64, 989.86], [-2530.80, 990.16], [-2532.16, 1000.07],
+          [-2533.26, 1008.95], [-2534.38, 1017.69], [-2535.53, 1029.93], [-2536.14, 1042.12],
+          [-2536.16, 1048.16], [-2535.32, 1059.76], [-2534.45, 1067.31], [-2532.99, 1074.91],
+          [-2531.28, 1082.02], [-2529.14, 1089.15]
+        ];
+        const shttMedSouth = [
+          [-2484.16, 1159.31], [-2484.90, 1158.48], [-2483.87, 1157.52], [-2482.11, 1159.45],
+          [-2466.43, 1176.64], [-2455.62, 1185.34], [-2455.37, 1186.10], [-2455.49, 1186.60],
+          [-2456.73, 1187.83], [-2457.52, 1188.15], [-2458.21, 1187.88]
+        ];
+        [shttMedNorth, shttMedSouth].forEach((ring) => {
+          routeCsdiIslands.push(ring);
+          for (let i = 0; i < ring.length; i++) {
+            const nxt = ring[(i + 1) % ring.length];
+            addKerbSegToGrid(ring[i][0], ring[i][1], nxt[0], nxt[1]);
+          }
+        });
+      }
+
+      // Add exact LandsD B1000 surveyed 2-part Pedestrian Refuge Island at Yuen Shun Circuit entrance (T7-SE-12C 1108689077 & 1108689080)
+      if (cfg.id === 'laiho') {
+        const ysIslSw = [
+          [-326.65, 207.98], [-327.52, 206.86], [-328.49, 207.53], [-328.82, 207.91],
+          [-328.83, 208.42], [-328.52, 208.81], [-328.03, 208.91], [-327.58, 208.67]
+        ];
+        const ysIslNe = [
+          [-321.54, 202.64], [-320.69, 203.78], [-319.71, 203.13], [-319.37, 202.76],
+          [-319.35, 202.26], [-319.65, 201.86], [-320.14, 201.74], [-320.59, 201.97]
+        ];
+        [ysIslSw, ysIslNe].forEach((ring) => {
+          routeCsdiIslands.push(ring);
+          for (let i = 0; i < ring.length; i++) {
+            const nxt = ring[(i + 1) % ring.length];
+            addKerbSegToGrid(ring[i][0], ring[i][1], nxt[0], nxt[1]);
+          }
+        });
       }
 
       // Ray-cast left & right from every route sample against real 1:1000 surveyed kerbs & islands
@@ -7810,8 +7861,8 @@
         const VALID_ARR = { S: 1, L: 1, R: 1, SL: 1, SR: 1, LR: 1, SLR: 1, ML: 1, MR: 1 };
         for (let ai = 0; ai < tdArrows.length; ai++) {
           const a = tdArrows[ai];
-          if (!VALID_ARR[a[3]]) continue;
-          const rad = a[2] * (Math.PI / 180.0);
+          if (!VALID_ARR[a[2]]) continue;
+          const rad = a[3] * (Math.PI / 180.0);
           const entry = [a[0], a[1], Math.cos(rad), -Math.sin(rad)];
           const key = `${Math.floor(a[0] / tdCell)},${Math.floor(a[1] / tdCell)}`;
           let bucket = tdArrGrid.get(key);
@@ -7821,6 +7872,7 @@
 
         const isCustomSvCorner = (x, z) => (
           (x >= -248 && x <= -168 && z >= -125 && z <= -25) ||
+          (x >= -334 && x <= -315 && z >= 198 && z <= 214) ||
           (x >= -760 && x <= -720 && z >= -668 && z <= -640) ||
           (x >= -1610 && x <= -1588 && z >= 240 && z <= 270) ||
           (x >= -590 && x <= -555 && z >= 455 && z <= 495)
@@ -8124,11 +8176,41 @@
               }
               sub.push(b);
             }
-            const out = new Array(sub.length);
+            const dispX = new Float64Array(sub.length);
+            const dispZ = new Float64Array(sub.length);
+            let anyMoved = false;
             for (let k = 0; k < sub.length; k++) {
               const np = pushVertexIfIntruding(sub[k]);
-              if (np !== sub[k]) touched = true;
-              out[k] = np;
+              if (np !== sub[k]) {
+                dispX[k] = np[0] - sub[k][0];
+                dispZ[k] = np[1] - sub[k][1];
+                anyMoved = true;
+                touched = true;
+              }
+            }
+            if (anyMoved && sub.length >= 3) {
+              // Feather displacement transitions into adjacent unpushed kerb vertices so kerbs never make sharp steps
+              for (let pass = 0; pass < 2; pass++) {
+                const nx = new Float64Array(dispX);
+                const nz = new Float64Array(dispZ);
+                for (let k = 1; k < sub.length - 1; k++) {
+                  const mCur = Math.hypot(dispX[k], dispZ[k]);
+                  if (mCur < 0.02) {
+                    const ax = 0.35 * (dispX[k - 1] + dispX[k + 1]);
+                    const az = 0.35 * (dispZ[k - 1] + dispZ[k + 1]);
+                    nx[k] = ax;
+                    nz[k] = az;
+                  }
+                }
+                dispX.set(nx);
+                dispZ.set(nz);
+              }
+            }
+            const out = new Array(sub.length);
+            for (let k = 0; k < sub.length; k++) {
+              out[k] = (dispX[k] !== 0 || dispZ[k] !== 0)
+                ? [sub[k][0] + dispX[k], sub[k][1] + dispZ[k]]
+                : sub[k];
             }
             if (touched) routeCsdiKerbs[ci] = out;
           }
@@ -8408,14 +8490,15 @@
         addApronQuad([[-1596.0, 244.0], [-1605.0, 246.0], [-1604.5, 263.5], [-1592.0, 266.5]]);
         {
           const grLeftCurve = smoothSubdivideCorner([
-            [-1593.5, 243.6], [-1597.7, 249.7], [-1598.35, 251.6], [-1598.70, 253.8],
-            [-1598.50, 255.9], [-1598.00, 258.0], [-1596.5, 260.6], [-1591.4, 266.8]
-          ], 0, 7, 3);
-          // Single yellow kerbside line on asphalt (skip when official TD yellow lines loaded) & W-beam guardrail behind kerb (-0.52m)
+            [-1593.5, 243.6], [-1597.70, 249.70], [-1597.70, 250.42], [-1598.23, 251.61],
+            [-1598.54, 252.85], [-1598.62, 254.14], [-1598.49, 255.45], [-1598.34, 256.03],
+            [-1597.88, 257.26], [-1597.45, 258.15], [-1596.50, 260.60], [-1591.40, 266.80]
+          ], 0, 11, 2);
+          // Single yellow kerbside line on asphalt (skip when official TD yellow lines loaded) & W-beam guardrail behind kerb (-0.55m)
           if (!hasTdFullYellow) {
             addLineAlongPoly(offsetPolyline(grLeftCurve, 0.26), 0.14, yellowMat, 0.028);
           }
-          addWBeamGuardrail(offsetPolyline(grLeftCurve, -0.52));
+          addWBeamGuardrail(offsetPolyline(grLeftCurve, -0.55));
           // Crisp white stop line across the 1-lane slip road right at NT050 traffic light (skip if official TD RM1011 loaded)
           if (!hasTdSignals) {
             addFlatStrip(-1598.6, 251.0, -1603.4, 251.8, 0.34, whiteMat, 0.029);
@@ -8427,6 +8510,23 @@
         }
 
         if (cfg.id === 'laiho') {
+          // ===== 0. 牛皮沙街 → 轉入 源順圍 安全島 (Yuen Shun Circuit Entrance Staggered Pedestrian Refuge Island) =====
+          // Raised SW & NE island halves (T7-SE-12C 1108689077 & 1108689080) are in routeCsdiIslands; add dropped tactile pad & HK Keep-Left bollards
+          {
+            const ysUx = 0.8088, ysUz = -0.5880;
+            const ysRx = -ysUz, ysRz = ysUx;
+            const ysPt = (s, lat) => [-336.5 + ysUx * s + ysRx * lat, 215.6 + ysUz * s + ysRz * lat];
+            // Flush concrete refuge corridor + yellow tactile paving strips between SW island (s=12.45) and NE island (s=19.72)
+            addApronQuad([ysPt(12.45, -1.78), ysPt(12.45, -0.34), ysPt(19.72, -0.28), ysPt(19.72, -1.72)], islandTopMat, 0.024);
+            addApronQuad([ysPt(13.20, -1.76), ysPt(13.20, -1.36), ysPt(15.80, -1.34), ysPt(15.80, -1.74)], tactileYellowMat, 0.032);
+            addApronQuad([ysPt(16.40, -0.72), ysPt(16.40, -0.32), ysPt(19.00, -0.30), ysPt(19.00, -0.70)], tactileYellowMat, 0.032);
+            // Iconic HK Illuminated Keep-Left Bollards on both island noses (SW facing entering traffic, NE facing exiting traffic)
+            const ysBolSw = ysPt(11.35, -1.08);
+            addHkRefugeBollard(ysBolSw[0], ysBolSw[1], Math.atan2(-ysUx, -ysUz), 'keepLeft');
+            const ysBolNe = ysPt(20.75, -0.96);
+            addHkRefugeBollard(ysBolNe[0], ysBolNe[1], Math.atan2(ysUx, ysUz), 'keepLeft');
+          }
+
           // ===== 1. 源順圍 × 源康街 (3 Forward + 中間安全島 + 2 Opposite · Photo 1) =====
           const yhA = [-248.7, -32.5];
           const yhB = [-171.6, -115.2];
@@ -9264,13 +9364,22 @@
     // 9b. Attach 100% Official HKSAR Transport Department dTAD Road Markings
     //     (Full-Route Lane Lines, Double-White Lines, Bus Bays, Single/Double Yellow Lines, Turn Arrows, Give-Way Triangles, SLOW/慢駛, Yellow Boxes & Crossings)
     if (!isSimplified && typeof window !== 'undefined' && window.ShatinTdMarkingsRenderer && window.SHATIN_TD_MARKINGS) {
+      const kerbPolylines = [];
+      if (primaryLeftCurb && primaryLeftCurb.length >= 2) kerbPolylines.push(primaryLeftCurb);
+      if (primaryRightCurb && primaryRightCurb.length >= 2) kerbPolylines.push(primaryRightCurb);
+      if (extraCurbs && extraCurbs.length) {
+        for (let ci = 0; ci < extraCurbs.length; ci++) {
+          if (extraCurbs[ci] && extraCurbs[ci].length >= 2) kerbPolylines.push(extraCurbs[ci]);
+        }
+      }
       window.ShatinTdMarkingsRenderer.attach(roadGroup, renderer, cfg, {
         distToThisRoute,
         samples,
         isInsideRoundabout,
         isInsideCutout,
         examDoubleWhiteLines,
-        csdiYellowLinesOut
+        csdiYellowLinesOut,
+        kerbPolylines
       });
     }
 
